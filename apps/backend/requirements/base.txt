@@ -15,14 +15,14 @@ python-dotenv==1.2.4
 
 # Tâches asynchrones & cache
 celery==5.7.0
-redis==8.1.0
+redis==8.2.0
 
 # Stockage S3 (médias privés OVH)
 django-storages[s3]==1.14.6
-boto3==1.43.125
+boto3==1.44.12
 
 # Numéros de téléphone : normalisation E.164 (portage de libphonenumber de Google)
-phonenumbers==9.0.42
+phonenumbers==9.0.44
 
 # Génération PDF (factures)
 reportlab==4.5.1
@@ -30,11 +30,11 @@ reportlab==4.5.1
 # Factures fournisseur en PDF : mot de passe et nombre de pages contrôlés à l'envoi
 # (apps/ocr/pdf.py). Roue autonome (PDFium embarqué, aucune dépendance système),
 # même version que le service IA.
-pypdfium2==5.14.0
+pypdfium2==5.15.2
 
 # Montants et dates des messages WhatsApp dans la langue du commerçant (données CLDR,
 # comme Intl côté frontend) : format_currency, format_date, format_list.
-Babel==2.18.0
+Babel==2.19.0
 
 # Zakat : conversion grégorien ↔ hégirien (calendrier Umm al-Qura, 1343–1500 H).
 # Pur Python, sans dépendance ; sert à dater le hawl (apps/zakat/hawl.py).
@@ -46,7 +46,7 @@ django-axes==7.1.0
 # Client HTTP moderne (multipart pour le service IA — voir apps/ocr/ai_client.py).
 # `urllib.request` reste utilisé pour les sondes GET simples ; httpx s'ajoute
 # uniquement quand on doit POSTer un fichier binaire avec un timeout net.
-httpx==0.28.1
+httpx==0.29.0
 
 # Suivi des erreurs : actif seulement si SENTRY_DSN est défini (apps/core/sentry.py)
 sentry-sdk==2.74.0
