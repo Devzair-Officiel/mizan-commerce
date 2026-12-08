@@ -18,6 +18,7 @@ from rest_framework.exceptions import ValidationError
 from apps.orders.models import Order
 from apps.products.models import ProductVariant
 
+from .errors import StockRuleError
 from .models import EXIT_TYPES, MOVEMENT_SIGNS, StockMovement
 from .units import UnitConversionError, content_in_unit, exact_quantity
 
@@ -51,7 +52,7 @@ _MONEY = DecimalField(max_digits=28, decimal_places=5)
 _CENT = Decimal('0.01')
 
 
-class InsufficientStockError(ValueError):
+class InsufficientStockError(StockRuleError):
     """Sortie manuelle au-delà du stock disponible.
 
     Une vente, elle, n'est jamais bloquée par le stock.
@@ -113,7 +114,7 @@ def _lock_target(
     if locked.stock_source_id is not None:
         # Rattaché entre la lecture et le verrou : verrouiller maintenant le
         # stock commun inverserait l'ordre des verrous (stock commun d'abord).
-        raise ValueError('Ce format vient de passer au stock commun : réessayez.')
+        raise StockRuleError('Ce format vient de passer au stock commun : réessayez.')
     return _Target(locked, qty, reason)
 
 
@@ -128,21 +129,25 @@ def _lock_pool(
     """Vente d'un format qui puise : son contenu, converti dans l'unité du
     stock commun, est retranché du stock commun (verrouillé)."""
     if movement_type not in DRAWING_TYPES:
-        raise ValueError(DRAWING_VARIANT_MESSAGE)
+        raise StockRuleError(DRAWING_VARIANT_MESSAGE)
     pool = ProductVariant.objects.select_for_update().filter(
         pk=source_id, shop=shop,
     ).first()
     if pool is None:
-        raise ValueError("Le stock commun n'appartient pas à cette boutique.")
+        raise StockRuleError("Le stock commun n'appartient pas à cette boutique.")
     # Relu sous le verrou du stock commun : le rattachement ne peut plus changer.
     fresh = ProductVariant.objects.only(
         'stock_source_id', 'unit', 'base_quantity', 'packaging_name',
     ).get(pk=variant.pk)
     if fresh.stock_source_id != pool.pk:
-        raise ValueError('Le stock commun de ce format a changé : réessayez.')
+        raise StockRuleError('Le stock commun de ce format a changé : réessayez.')
     label = f'{qty.normalize():f} × {fresh.packaging_name}'
+    # Unité et contenu sont vérifiés au rattachement et à chaque modification :
+    # leur refus garde son propre message. Le try ne porte que sur l'arrondi
+    # de la quantité retranchée, propre à cette vente.
+    content = content_in_unit(fresh, pool.unit)
     try:
-        drawn = exact_quantity(qty * content_in_unit(fresh, pool.unit))
+        drawn = exact_quantity(qty * content)
     except UnitConversionError:
         raise UnitConversionError(
             f'{label} ne se retranche pas exactement du stock commun en '
@@ -190,13 +195,13 @@ def create_movement(
 
     qty = Decimal(str(quantity))
     if movement_type != 'adjustment' and qty <= 0:
-        raise ValueError('La quantité doit être strictement positive.')
+        raise StockRuleError('La quantité doit être strictement positive.')
 
     if str(variant.shop_id) != str(shop.id):
-        raise ValueError("La variante n'appartient pas à cette boutique.")
+        raise StockRuleError("La variante n'appartient pas à cette boutique.")
 
     if variant.product.type != 'product':
-        raise ValueError(
+        raise StockRuleError(
             "Les mouvements de stock ne s'appliquent qu'aux articles."
         )
 
@@ -454,8 +459,10 @@ def build_levels_summary(shop: Shop) -> dict:
 
 # ─── Mouvements ─────────────────────────────────────────────────────────────
 
+# `search_packaging_name` : nom du format, vide pour le stock commun (son nom
+# est interne : une recherche ne doit pas le trouver).
 MOVEMENT_SEARCH_FIELDS = (
-    'variant__product__name', 'variant__packaging_name', 'variant__sku',
+    'variant__product__name', 'search_packaging_name', 'variant__sku',
     'variant__barcode', 'reason', 'supplier_name', 'invoice_number',
 )
 
@@ -472,7 +479,8 @@ PERIOD_DAYS: dict[str, int] = {'today': 0, '7d': 7, '30d': 30, '90d': 90}
 
 
 def movements_with_references(shop: Shop) -> QuerySet[StockMovement]:
-    """Mouvements de la boutique, avec le numéro et le statut de la commande liée."""
+    """Mouvements de la boutique, avec le numéro et le statut de la commande liée
+    et le nom de format cherchable (`MOVEMENT_SEARCH_FIELDS`)."""
     order = Order.objects.filter(pk=OuterRef('order_id'), shop=shop)
     return (
         StockMovement.objects.filter(shop=shop)
@@ -480,6 +488,11 @@ def movements_with_references(shop: Shop) -> QuerySet[StockMovement]:
         .annotate(
             order_number=Subquery(order.values('order_number')[:1]),
             order_status=Subquery(order.values('status')[:1]),
+            search_packaging_name=Case(
+                When(variant__is_stock_pool=True, then=Value('')),
+                default=F('variant__packaging_name'),
+                output_field=CharField(),
+            ),
         )
     )
 

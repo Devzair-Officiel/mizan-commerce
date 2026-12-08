@@ -868,6 +868,26 @@ class StockPoolReadTest(_PoolCase):
         self.assertEqual({(m['variant_name'], m['is_stock_pool']) for m in rows}, {('', True)})  # noqa: E501
         self.assertNotIn('~stock-commun', response.content.decode())
 
+    def test_movements_not_found_by_the_internal_name(self):
+        create_movement(self.shop, self.pot, 'reservation', 2, created_by=self.user)
+
+        def found(search):
+            return self.client.get(reverse('stock-movements'), {'search': search}).data['count']  # noqa: E501
+
+        self.assertEqual(found('miel'), 2)  # stock initial et réservation du pot
+        self.assertEqual((found('stock-commun'), found('~')), (0, 0))
+        self.assertEqual(found('pot 250'), 1)
+
+    def test_stock_refusals_share_one_error_class(self):
+        from .errors import StockRuleError
+
+        for error in (UnitConversionError, services.InsufficientStockError):
+            with self.subTest(error=error.__name__):
+                self.assertTrue(issubclass(error, StockRuleError))
+        self.assertTrue(issubclass(StockRuleError, ValueError))
+        with self.assertRaises(StockRuleError):
+            create_movement(self.shop, self.pool, 'in', Decimal('0'))
+
     def test_entry_exit_and_count_refuse_a_drawing_format_with_a_400(self):
         message = services.DRAWING_VARIANT_MESSAGE
         cases = (
@@ -900,16 +920,31 @@ class StockPoolReadTest(_PoolCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(self.stock(self.pool), Decimal('88.400'))
 
-    def test_inexact_content_names_the_format(self):
-        dose = ProductVariant.objects.create(
-            shop=self.shop, product=self.pool.product, packaging_name='Dose 0,5 g',
-            unit='g', base_quantity=Decimal('0.5'), selling_price='1.00',
+    def drawing(self, name: str, unit: str, content: str) -> ProductVariant:
+        # Rattachement posé directement, comme un contenu modifié après coup.
+        variant = ProductVariant.objects.create(
+            shop=self.shop, product=self.pool.product, packaging_name=name,
+            unit=unit, base_quantity=Decimal(content), selling_price='1.00',
         )
-        ProductVariant.objects.filter(pk=dose.pk).update(stock_source=self.pool)
-        dose.refresh_from_db()
+        ProductVariant.objects.filter(pk=variant.pk).update(stock_source=self.pool)
+        variant.refresh_from_db()
+        return variant
+
+    def test_inexact_quantity_names_the_format(self):
+        # 0,5 × 0,125 kg = 0,0625 kg : seul l'arrondi est propre à la vente.
+        sachet = self.drawing('Sachet 125 g', 'g', '125')
         with self.assertRaisesMessage(
             UnitConversionError,
-            '2 × Dose 0,5 g ne se retranche pas exactement du stock commun en kg',
+            '0.5 × Sachet 125 g ne se retranche pas exactement du stock commun en kg',
+        ):
+            create_movement(self.shop, sachet, 'reservation', Decimal('0.5'))
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+
+    def test_inexact_content_keeps_its_own_message(self):
+        # Contenu non convertible : hors du try, refus de la conversion même.
+        dose = self.drawing('Dose 0,5 g', 'g', '0.5')
+        with self.assertRaisesMessage(
+            UnitConversionError, "0.5 g ne s'exprime pas en kg avec 3 décimales",
         ):
             create_movement(self.shop, dose, 'reservation', 2)
         self.assertEqual(self.stock(self.pool), Decimal('87.250'))

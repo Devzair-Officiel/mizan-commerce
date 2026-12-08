@@ -3947,3 +3947,108 @@ class InvoiceUnrecognisedLineTest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(self._memory(), [])
         self.assertFalse(StockMovement.objects.exists())
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Stock commun (lot 2b) : candidat à part entière, sans préremplissage ; les
+# formats qui y puisent ne reçoivent jamais une facture.
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+def _candidate(variant: ProductVariant, **extra: object) -> dict:
+    return {
+        'variant_id': str(variant.pk), 'product_id': str(variant.product_id),
+        'product_name': variant.product.name,
+        'packaging_name': variant.display_packaging_name,
+        'match_kind': 'name_exact', 'similarity_score': 100, **extra,
+    }
+
+
+class StockPoolOcrTest(TestCase):
+    URL_NAME = 'ocr-result-validate'
+    _url = ValidateInvoiceReviewViewTest._url
+    _make_done_ocr = ValidateInvoiceReviewViewTest._make_done_ocr
+    _line = ValidateInvoiceReviewViewTest._line
+    _post = ValidateInvoiceReviewViewTest._post
+
+    def setUp(self) -> None:
+        from apps.stock.tests import honey
+
+        self.client = APIClient()
+        self.owner, self.shop = make_user_shop('ocr-pool@example.com')
+        self.document = make_document(self.shop, self.owner)
+        self.pool, self.pot, self.bucket = honey(self.shop, self.owner)
+        jam = _make_product(self.shop, 'Confiture')
+        self.jam = _make_variant(self.shop, jam, 'Pot')
+
+    def _match(self, *descriptions: str) -> list:
+        from .matching import match_invoice_lines_to_variants
+
+        extraction = _invoice_extraction([_invoice_line(d) for d in descriptions])
+        result = match_invoice_lines_to_variants(shop_id=self.shop.id, extraction=extraction)  # noqa: E501
+        return result.lines
+
+    def test_pool_is_a_candidate_drawing_formats_never(self) -> None:
+        pool_line, bucket_line = self._match('Miel', 'Miel Seau 4 kg')
+        (candidate,) = pool_line.candidates
+        self.assertEqual(
+            (candidate.variant_id, candidate.packaging_name, candidate.unit, candidate.is_stock_pool),  # noqa: E501
+            (str(self.pool.pk), '', 'kg', True),
+        )
+        drawing = {str(self.pot.pk), str(self.bucket.pk)}
+        for line in (pool_line, bucket_line):
+            ids = {c.variant_id for c in line.candidates}
+            self.assertFalse(ids & drawing)
+
+    def test_pool_candidate_is_never_prefilled(self) -> None:
+        ocr = self._make_done_ocr(lines_count=1)
+        ocr.structured_data['invoice']['lines'][0].update(quantity='2', unit_price='230.00')  # noqa: E501
+        pool = _candidate(self.pool, unit='kg', is_stock_pool=True)
+        ocr.structured_data['matching']['lines'] = [{
+            'invoice_line_index': 0,
+            # Candidat d'avant le stock commun : sans `unit` ni `is_stock_pool`.
+            'candidates': [pool, _candidate(self.jam)],
+            'association': pool,
+        }]
+        ocr.save(update_fields=['structured_data'])
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.get(f'/api/ocr/results/{ocr.pk}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        line = response.data['matching']['lines'][0]
+        invoice_line = response.data['invoice']['lines'][0]
+
+        def unit_and_prefill(candidate: dict) -> tuple:
+            return tuple(candidate[key] for key in (
+                'unit', 'is_stock_pool', 'prefill_quantity', 'prefill_unit_price',
+            ))
+
+        for candidate in (line['candidates'][0], line['association']):
+            self.assertEqual(unit_and_prefill(candidate), ('kg', True, None, None))
+        self.assertEqual(
+            unit_and_prefill(line['candidates'][1]),
+            ('piece', False, invoice_line['quantity'], invoice_line['unit_price']),
+        )
+        self.assertNotIn('~stock-commun', response.content.decode())
+
+    def test_review_on_a_drawing_format_is_a_400(self) -> None:
+        from apps.stock.services import DRAWING_VARIANT_MESSAGE
+
+        ocr = self._make_done_ocr(lines_count=1)
+        for variant in (self.pot, self.bucket):
+            with self.subTest(variant=variant.packaging_name):
+                payload = {'lines': [self._line(index=0, variant_id=variant.pk)]}
+                response = self._post(ocr.pk, payload)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data['detail'], DRAWING_VARIANT_MESSAGE)
+        ocr.refresh_from_db()
+        self.assertNotIn('review', ocr.structured_data)
+
+    def test_review_on_the_pool_is_accepted(self) -> None:
+        ocr = self._make_done_ocr(lines_count=1)
+        payload = {'lines': [self._line(
+            index=0, variant_id=self.pool.pk, quantity='8.000', unit_price='8.00',
+            line_total='64.00',
+        )]}
+        response = self._post(ocr.pk, payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertNotIn('~stock-commun', response.content.decode())

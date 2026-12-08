@@ -905,11 +905,52 @@ class OrderCreateStockPoolErrorTest(TestCase):
             'payment_status': 'paid',
         }, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('ne se retranche pas exactement', response.data['detail'])
-        self.assertIn('Dose 0,5 g', response.data['detail'])
+        # Contenu non convertible : refus de la conversion, hors du try de
+        # `_lock_pool` (qui n'enveloppe que l'arrondi de la quantité).
+        self.assertIn("0.5 g ne s'exprime pas en kg", response.data['detail'])
         self.assertEqual(Order.objects.count(), orders_before)
         self.assertEqual(StockMovement.objects.count(), movements_before)
         self.assertFalse(StockMovement.objects.filter(movement_type='reservation').exists())  # noqa: E501
         for variant, stock in ((self.pool, '87.250'), (self.variant, '50')):
             variant.refresh_from_db()
             self.assertEqual(variant.stock_quantity, Decimal(stock))
+
+    def test_pool_sold_directly_refused_on_creation(self):
+        from apps.stock.errors import POOL_NOT_FOR_SALE_MESSAGE
+
+        orders_before = Order.objects.count()
+        response = self.client.post(reverse('order-list'), {
+            'items': [
+                {'variant': str(self.variant.pk), 'quantity': 1},
+                {'variant': str(self.pool.pk), 'quantity': 2},
+            ],
+        }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['detail'], POOL_NOT_FOR_SALE_MESSAGE)
+        self.assertEqual(Order.objects.count(), orders_before)
+        self.variant.refresh_from_db()
+        self.assertEqual(self.variant.stock_quantity, Decimal('50'))
+
+    def test_pool_sold_directly_refused_on_added_line(self):
+        from apps.stock.errors import POOL_NOT_FOR_SALE_MESSAGE
+
+        order = services.create_order(shop=self.shop, user=self.user)
+        url = reverse('order-item-create', kwargs={'pk': order.pk})
+        response = self.client.post(
+            url, {'variant': str(self.pool.pk), 'quantity': 1}, format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['detail'], POOL_NOT_FOR_SALE_MESSAGE)
+        self.assertFalse(order.items.exists())
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.stock_quantity, Decimal('87.250'))
+
+    def test_other_value_error_is_not_a_refusal(self):
+        # Seule une `StockRuleError` devient une 400 : une ValueError
+        # quelconque est une erreur de programmation (500, message générique).
+        with patch.object(services, 'add_item', side_effect=ValueError('bogue')):
+            response = self.client.post(reverse('order-list'), {
+                'items': [{'variant': str(self.variant.pk), 'quantity': 1}],
+            }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertNotIn('bogue', response.content.decode())

@@ -15,6 +15,7 @@ HasOrdersModule = HasModulePermission.for_module('orders')
 HasOrdersPlan = HasPlanForFeature.for_feature('orders')
 from apps.customers.models import Customer  # noqa: E402
 from apps.products.models import ProductVariant  # noqa: E402
+from apps.stock.errors import StockRuleError  # noqa: E402
 from apps.notes.models import Note  # noqa: E402
 from . import services  # noqa: E402
 from .filters import ORDER_SEARCH_FIELDS, OrderOrderingFilter, annotate_ranks  # noqa: E402
@@ -59,11 +60,12 @@ class OrderListCreateView(generics.ListAPIView):
             except Customer.DoesNotExist:
                 return Response({'customer': 'Client introuvable.'}, status=status.HTTP_400_BAD_REQUEST)  # noqa: E501
 
-        # Le try enveloppe la transaction : sur une ValueError (stock commun qui ne se
-        # retranche pas exactement, par exemple), tout est annulé avant la 400.
+        # Le try enveloppe la transaction : sur un refus du stock (stock commun vendu
+        # directement, ou qui ne se retranche pas exactement), tout est annulé avant
+        # la 400. Toute autre ValueError reste une 500.
         try:
             order = self._create(shop, request.user, customer, d)
-        except ValueError as e:
+        except StockRuleError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         order.refresh_from_db()

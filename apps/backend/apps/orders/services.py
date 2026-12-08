@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from apps.core.audit import log_action
 from apps.products.models import ProductVariant
+from apps.stock.errors import POOL_NOT_FOR_SALE_MESSAGE, StockRuleError
 from apps.stock.services import create_movement
 from .models import Order, OrderItem
 from .timeline import (  # ré-exports pour la rétro-compat des imports `services.*`
@@ -174,11 +175,13 @@ def add_item(
     order = Order.objects.select_for_update().get(pk=order.pk)
 
     if order.status not in ('to_prepare', 'prepared'):
-        raise ValueError("Impossible d'ajouter un article à une commande non modifiable.")  # noqa: E501
+        raise StockRuleError("Impossible d'ajouter un article à une commande non modifiable.")  # noqa: E501
+    if variant is not None and variant.is_stock_pool:
+        raise StockRuleError(POOL_NOT_FOR_SALE_MESSAGE)
 
     if variant is None:
         if not product_name or unit_price is None:
-            raise ValueError('Ligne libre : nom et prix requis.')
+            raise StockRuleError('Ligne libre : nom et prix requis.')
         name = product_name
         v_name = ''
         price = unit_price

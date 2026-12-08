@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import enum
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -17,6 +18,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.core.audit import log_action
 from apps.core.images import validate_uploaded_image
 from apps.core.storage import (
     delete_object, download_bytes, get_signed_url, upload_fileobj,
@@ -43,7 +45,7 @@ __all__ = (
     'product_stock_totals', 'product_sales', 'SALES_DAYS',
     'create_service_from_line', 'ProductNameTakenError',
     'create_stock_pool', 'set_stock_source', 'check_stock_pools',
-    'check_variant_update', 'StockPoolInUseError',
+    'check_variant_update', 'StockPoolInUseError', 'UNCHANGED',
 )
 
 PRODUCT_SEARCH_FIELDS = ('name', 'variants__sku', 'variants__barcode')
@@ -329,11 +331,14 @@ def create_product(
     user: User,
     data: Mapping[str, object],
     variants: Sequence[Mapping[str, object]] = (),
+    stock_pool: Mapping[str, object] | None = None,
 ) -> Product:
-    """Article et ses formats en une transaction, tout ou rien.
+    """Article, son stock commun et ses formats en une transaction, tout ou rien.
 
     Le stock initial d'un format (`initial_stock` de sa ligne, articles
-    seulement) passe par une entrée de stock, au prix d'achat du format.
+    seulement) passe par une entrée de stock, au prix d'achat du format ; celui
+    du stock commun, dans son unité, à son prix d'achat par unité. Un format
+    qui puise (`uses_common_stock`) n'a pas de stock propre.
     La limite de la formule est vérifiée dans la même transaction.
     """
     from apps.subscriptions.limits import enforce_product_limit
@@ -341,10 +346,13 @@ def create_product(
     with transaction.atomic():
         enforce_product_limit(shop)
         product = Product.objects.create(shop=shop, **data)
+        pool = None if stock_pool is None else _create_pool(product, user, stock_pool)
         if variants:
-            _check_variant_rows(product, variants, current={})
+            _check_variant_rows(product, variants, current={}, pool=pool)
         for position, row in enumerate(variants):
-            _create_variant_row(product, user, row, position)
+            _create_variant_row(product, user, row, position, pool)
+        if pool is not None:
+            check_stock_pools(product)
     return product
 
 
@@ -525,21 +533,95 @@ _ROW_FIELDS = (
 )
 
 
+_ROW_ONLY_KEYS = ('id', 'initial_stock', 'uses_common_stock')
+
+
 def _create_variant_row(
-    product: Product, user: User, row: Mapping[str, object], position: int,
+    product: Product,
+    user: User,
+    row: Mapping[str, object],
+    position: int,
+    pool: ProductVariant | None = None,
 ) -> ProductVariant:
-    data = {k: v for k, v in row.items() if k not in ('id', 'initial_stock')}
+    """Nouveau format de la ligne : avec son stock initial, ou rattaché au
+    stock commun `pool` (vérifié par `_check_variant_rows`)."""
+    data = {k: v for k, v in row.items() if k not in _ROW_ONLY_KEYS}
     data.setdefault('position', position)
-    return create_variant(product, user, data, row.get('initial_stock'))
+    if not row.get('uses_common_stock'):
+        return create_variant(product, user, data, row.get('initial_stock'))
+    assert pool is not None  # refusé avant par `_drawing_row_errors`
+    variant = create_variant(product, user, data)
+    try:
+        return set_stock_source(variant, pool, user=user)
+    except ValidationError as exc:
+        raise ValidationError({'variants': {
+            position: {'uses_common_stock': exc.detail['stock_source']},
+        }}) from None
+
+
+EXISTING_TO_POOL_MESSAGE = (
+    'Un format existant garde son propre stock : ajoutez un nouveau format '
+    'qui puise dans le stock commun.'
+)
+DETACH_FROM_POOL_MESSAGE = (
+    "Ce format puise dans le stock commun : il ne s'en détache pas."
+)
+_DRAWING_FIELD_MESSAGES = {
+    'initial_stock': (
+        "Un format qui puise dans le stock commun n'a pas de stock propre : "
+        'saisissez le stock sur le stock commun.'
+    ),
+    'purchase_price': "Le prix d'achat se saisit sur le stock commun, par unité.",
+    'low_stock_threshold': "Le seuil d'alerte se règle sur le stock commun.",
+}
+
+
+def _drawing_row_errors(
+    row: Mapping[str, object],
+    known: ProductVariant | None,
+    pool: ProductVariant | None,
+) -> dict[str, list[str]]:
+    """Rattachement d'une ligne au stock commun : seul un nouveau format y
+    puise, sans stock, prix d'achat ni seuil propres, avec un contenu
+    convertible dans l'unité du stock commun ; un format existant ne change
+    pas de stock (conversion : lot 5)."""
+    from apps.stock.units import UnitConversionError, content_in_unit
+
+    wanted = row.get('uses_common_stock')
+    if known is not None:
+        if wanted is None or wanted == known.is_drawing:
+            return {}
+        message = EXISTING_TO_POOL_MESSAGE if wanted else DETACH_FROM_POOL_MESSAGE
+        return {'uses_common_stock': [message]}
+    if not wanted:
+        return {}
+    if pool is None:
+        return {'uses_common_stock': ["Créez d'abord le stock commun de l'article."]}
+    errors = {
+        field: [message] for field, message in _DRAWING_FIELD_MESSAGES.items()
+        if row.get(field)
+    }
+    missing = [field for field in ('unit', 'base_quantity') if field not in row]
+    for field in missing:
+        errors[field] = ['Indiquez le contenu du format.']
+    if not missing:
+        content = ProductVariant(unit=row['unit'], base_quantity=row['base_quantity'])
+        try:
+            content_in_unit(content, pool.unit)
+        except UnitConversionError as exc:
+            errors['base_quantity'] = [str(exc)]
+    return errors
 
 
 def _row_errors(
     product: Product,
     rows: Sequence[Mapping[str, object]],
     current: Mapping[uuid.UUID, ProductVariant],
+    pool: ProductVariant | None,
 ) -> dict[int, dict[str, list[str]]]:
     """Lignes invalides au regard de la base : format d'un autre article, stock
-    initial sur un format existant, référence prise par un autre article."""
+    initial sur un format existant, référence prise par un autre article,
+    rattachement au stock commun refusé."""
     skus = {row['sku'] for row in rows if row.get('sku')}
     taken = set(
         ProductVariant.objects.filter(shop=product.shop, sku__in=skus)
@@ -557,6 +639,8 @@ def _row_errors(
             ]}
         elif row.get('sku') in taken:
             errors[index] = {'sku': ['Cette référence est déjà utilisée par un autre article.']}  # noqa: E501
+        elif drawing := _drawing_row_errors(row, current.get(row_id), pool):
+            errors[index] = drawing
         seen.add(row_id)
     return errors
 
@@ -565,10 +649,11 @@ def _check_variant_rows(
     product: Product,
     rows: Sequence[Mapping[str, object]],
     current: Mapping[uuid.UUID, ProductVariant],
+    pool: ProductVariant | None,
 ) -> None:
     """Refuse le tableau entier si une ligne est invalide ou si aucun format ne
     reste en vente (l'article serait invendable)."""
-    errors = _row_errors(product, rows, current)
+    errors = _row_errors(product, rows, current, pool)
     if errors:
         raise ValidationError({'variants': errors})
 
@@ -636,10 +721,10 @@ def sync_variants(
     """
     with transaction.atomic():
         locked = ProductVariant.objects.select_for_update().filter(product=product)
-        current = {
-            v.pk: v for v in locked.order_by(*_POOL_FIRST) if not v.is_stock_pool
-        }
-        _check_variant_rows(product, rows, current)
+        variants = list(locked.order_by(*_POOL_FIRST))
+        pool = next((v for v in variants if v.is_stock_pool), None)
+        current = {v.pk: v for v in variants if not v.is_stock_pool}
+        _check_variant_rows(product, rows, current, pool)
         kept = {row.get('id') for row in rows}
         removed = [v for pk, v in current.items() if pk not in kept]
         if removed:
@@ -647,8 +732,16 @@ def sync_variants(
         _update_variant_rows(rows, current)
         for position, row in enumerate(rows):
             if not row.get('id'):
-                _create_variant_row(product, user, row, position)
+                _create_variant_row(product, user, row, position, pool)
         check_stock_pools(product)
+
+
+class _Unchanged(enum.Enum):
+    UNCHANGED = 'unchanged'
+
+
+# `stock_pool` absent de la requête : le stock commun ne change pas.
+UNCHANGED = _Unchanged.UNCHANGED
 
 
 def update_product(
@@ -656,8 +749,10 @@ def update_product(
     user: User,
     data: Mapping[str, object],
     variants: Sequence[Mapping[str, object]] | None = None,
+    stock_pool: Mapping[str, object] | None | Literal[_Unchanged.UNCHANGED] = UNCHANGED,  # noqa: E501
 ) -> Product:
-    """Informations de l'article et, avec `variants`, ses formats : une transaction.
+    """Informations de l'article et, avec `stock_pool` ou `variants`, son stock
+    commun et ses formats : une transaction, tout ou rien.
 
     Réactiver l'article (`is_active` à vrai) reprend un slot de la formule.
     """
@@ -669,8 +764,12 @@ def update_product(
         for field, value in data.items():
             setattr(product, field, value)
         product.save()
+        if stock_pool is not UNCHANGED:
+            _save_stock_pool(product, user, stock_pool)
         if variants is not None:
             sync_variants(product, user, variants)
+        elif stock_pool is not UNCHANGED:
+            check_stock_pools(product)
     return product
 
 
@@ -691,6 +790,10 @@ POOL_EXISTS_MESSAGE = 'Cet article a déjà un stock commun.'
 POOL_PRICE_MESSAGE = (
     'Le prix de vente de référence par unité doit être strictement positif.'
 )
+POOL_INITIAL_STOCK_MESSAGE = (
+    'Le stock commun se modifie par une entrée ou un inventaire.'
+)
+_POOL_FORM_FIELDS = ('selling_price', 'purchase_price', 'low_stock_threshold')
 
 
 def _pool_errors(
@@ -707,8 +810,8 @@ def _pool_errors(
 
 def create_stock_pool(
     product: Product,
-    unit: str,
-    selling_price: Decimal,
+    unit: str | None,
+    selling_price: Decimal | None,
     *,
     user: User | None = None,
     purchase_price: Decimal | None = None,
@@ -723,7 +826,9 @@ def create_stock_pool(
     from apps.stock.units import UNIT_FAMILIES
 
     errors = _pool_errors(Decimal('1'), selling_price)
-    if unit not in UNIT_FAMILIES:
+    if not unit:
+        errors['unit'] = ["Choisissez l'unité du stock commun."]
+    elif unit not in UNIT_FAMILIES:
         errors['unit'] = ['Unité inconnue.']
     if product.type != 'product':
         errors['product'] = ["Un service n'a pas de stock commun."]
@@ -738,9 +843,58 @@ def create_stock_pool(
     }
     try:
         with transaction.atomic():
-            return create_variant(product, user, data, initial_stock)
+            pool = create_variant(product, user, data, initial_stock)
     except IntegrityError:
         raise ValidationError({'product': [POOL_EXISTS_MESSAGE]}) from None
+    log_action(
+        shop_id=product.shop_id, user=user, action='stock_pool_created',
+        model_name='ProductVariant', obj_id=pool.pk, obj_repr=product.name[:200],
+        changes={'product_id': str(product.pk), 'unit': unit},
+    )
+    return pool
+
+
+def _create_pool(
+    product: Product, user: User, data: Mapping[str, object],
+) -> ProductVariant:
+    """Stock commun saisi dans le formulaire article ; erreurs sous `stock_pool`."""
+    try:
+        return create_stock_pool(
+            product, data.get('unit'), data.get('selling_price'), user=user,
+            purchase_price=data.get('purchase_price'),
+            low_stock_threshold=data.get('low_stock_threshold'),
+            initial_stock=data.get('initial_stock'),
+        )
+    except ValidationError as exc:
+        raise ValidationError({'stock_pool': exc.detail}) from None
+
+
+def _save_stock_pool(
+    product: Product, user: User, data: Mapping[str, object] | None,
+) -> None:
+    """Stock commun envoyé avec un article existant : créé s'il manque, sinon
+    modifié (prix et seuil ; l'unité ne change pas). Jamais supprimé, jamais
+    de stock initial : son stock change par une entrée ou un inventaire."""
+    pool = ProductVariant.objects.select_for_update().filter(
+        product=product, is_stock_pool=True,
+    ).first()
+    if data is None:
+        if pool is not None:
+            raise ValidationError({'stock_pool': ['Le stock commun ne se supprime pas.']})  # noqa: E501
+        return
+    if data.get('initial_stock'):
+        raise ValidationError({'stock_pool': {'initial_stock': [POOL_INITIAL_STOCK_MESSAGE]}})  # noqa: E501
+    if pool is None:
+        _create_pool(product, user, data)
+        return
+    try:
+        check_variant_update(pool, data)
+    except ValidationError as exc:
+        raise ValidationError({'stock_pool': exc.detail}) from None
+    fields = [field for field in _POOL_FORM_FIELDS if field in data]
+    for field in fields:
+        setattr(pool, field, data[field])
+    pool.save(update_fields=[*fields, 'updated_at'])
 
 
 def _stock_source_errors(variant: ProductVariant, pool: ProductVariant | None) -> list[str]:  # noqa: E501
@@ -768,7 +922,9 @@ def _stock_source_errors(variant: ProductVariant, pool: ProductVariant | None) -
     return []
 
 
-def set_stock_source(variant: ProductVariant, pool: ProductVariant) -> ProductVariant:
+def set_stock_source(
+    variant: ProductVariant, pool: ProductVariant, *, user: User | None = None,
+) -> ProductVariant:
     """Le format puise désormais dans le stock commun `pool`.
 
     Verrous : le stock commun d'abord, puis le format (même ordre que
@@ -786,6 +942,18 @@ def set_stock_source(variant: ProductVariant, pool: ProductVariant) -> ProductVa
             raise ValidationError({'stock_source': errors})
         locked.stock_source = locked_pool
         locked.save(update_fields=['stock_source', 'updated_at'])
+        log_action(
+            shop_id=locked.shop_id, user=user, action='variant_stock_source_set',
+            model_name='ProductVariant', obj_id=locked.pk,
+            obj_repr=locked.packaging_name[:200],
+            changes={
+                'product_id': str(locked.product_id),
+                'stock_source_id': str(locked_pool.pk),
+                'base_quantity': f'{locked.base_quantity.normalize():f}',
+                'unit': locked.unit,
+                'pool_unit': locked_pool.unit,
+            },
+        )
     variant.stock_source = locked_pool
     return locked
 
@@ -805,6 +973,8 @@ def check_variant_update(variant: ProductVariant, data: Mapping[str, object]) ->
     )
     if data.get('unit', pool.unit) != pool.unit:
         errors['unit'] = ["L'unité du stock commun ne change pas une fois créé."]
+    if data.get('packaging_name', pool.packaging_name) != pool.packaging_name:
+        errors['packaging_name'] = ["Le stock commun n'a pas de nom de format."]
     if errors:
         raise ValidationError(errors)
 

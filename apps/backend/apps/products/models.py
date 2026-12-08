@@ -44,6 +44,11 @@ class Product(models.Model):
     def __str__(self):
         return f'{self.name} ({self.shop})'
 
+    @property
+    def stock_pool(self) -> 'ProductVariant | None':
+        """Stock commun de l'article, lu parmi les formats (préchargés en liste)."""
+        return next((v for v in self.variants.all() if v.is_stock_pool), None)
+
 
 class ProductVariantQuerySet(models.QuerySet):
     def own_stock(self) -> 'ProductVariantQuerySet':

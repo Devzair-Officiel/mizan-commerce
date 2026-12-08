@@ -30,6 +30,15 @@ class ProductImagePrimarySerializer(serializers.Serializer):
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
+    # Stock propre du format ; pour un format qui puise, nombre de formats
+    # entiers que contient le stock commun (son stock en base reste à 0).
+    stock_quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, source='available_quantity', read_only=True,
+    )
+    available_quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, read_only=True,
+    )
+    stock_source = serializers.PrimaryKeyRelatedField(read_only=True)
     is_low_stock = serializers.BooleanField(read_only=True)
     is_out_of_stock = serializers.BooleanField(read_only=True)
     is_negative_stock = serializers.BooleanField(read_only=True)
@@ -45,9 +54,16 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             'stock_quantity', 'low_stock_threshold',
             'sku', 'barcode', 'position', 'is_active',
             'is_low_stock', 'is_out_of_stock', 'is_negative_stock', 'stock_state',
+            'is_stock_pool', 'stock_source', 'available_quantity',
             'can_delete', 'created_at', 'updated_at',
         )
-        read_only_fields = ('id', 'stock_quantity', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'is_stock_pool', 'created_at', 'updated_at')
+
+    def to_representation(self, instance: ProductVariant) -> dict:
+        data = super().to_representation(instance)
+        # Nom interne du stock commun : jamais en sortie.
+        data['packaging_name'] = instance.display_packaging_name
+        return data
 
     def get_can_delete(self, obj: ProductVariant) -> bool:
         # Calculé une fois par article : les formats de la fiche partagent leur produit.
@@ -109,6 +125,10 @@ class ProductVariantCreateSerializer(ProductVariantSerializer):
     )
 
     def validate(self, attrs: dict) -> dict:
+        if 'uses_common_stock' in self.initial_data:
+            raise serializers.ValidationError({'uses_common_stock': [
+                "Un format qui puise dans le stock commun s'ajoute depuis la fiche article.",  # noqa: E501
+            ]})
         product = self.context.get('product')
         if attrs.get('initial_stock') and product is not None and product.type == 'service':  # noqa: E501
             raise serializers.ValidationError(
@@ -153,6 +173,36 @@ class VariantRowSerializer(serializers.Serializer):
         max_digits=16, decimal_places=3, min_value=Decimal('0'),
         required=False, allow_null=True,
     )
+    # Nouveau format : puise dans le stock commun de l'article (sans stock
+    # propre). Format existant : son rattachement ne change pas ici.
+    uses_common_stock = serializers.BooleanField(required=False)
+
+
+class StockPoolSerializer(serializers.Serializer):
+    """Stock commun de l'article, en `unit` : lu avec son état, écrit depuis
+    le formulaire. Prix de vente de référence et prix d'achat par unité."""
+    id = serializers.UUIDField(read_only=True)
+    unit = serializers.ChoiceField(choices=Product.UNIT_CHOICES, required=False)
+    selling_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal('0'), required=False,
+    )
+    purchase_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal('0'),
+        required=False, allow_null=True,
+    )
+    low_stock_threshold = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal('0'),
+        required=False, allow_null=True,
+    )
+    stock_quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, read_only=True,
+    )
+    stock_state = serializers.CharField(read_only=True)
+    # Création de l'article seulement : ensuite, entrée ou inventaire.
+    initial_stock = serializers.DecimalField(
+        max_digits=16, decimal_places=3, min_value=Decimal('0'),
+        write_only=True, required=False, allow_null=True,
+    )
 
 
 def _duplicate_row_errors(rows: list[dict]) -> dict[int, dict[str, list[str]]]:
@@ -187,7 +237,9 @@ class VariantRowsField(serializers.ListField):
         )
 
     def to_representation(self, value) -> list:
-        return ProductVariantSerializer(value.all(), many=True, context=self.context).data  # noqa: E501
+        # Formats vendables : le stock commun a son propre objet (`stock_pool`).
+        variants = [v for v in value.all() if not v.is_stock_pool]
+        return ProductVariantSerializer(variants, many=True, context=self.context).data  # noqa: E501
 
     def to_internal_value(self, data) -> list[dict]:
         rows = super().to_internal_value(data)
@@ -214,13 +266,16 @@ def _primary_image_url(product: Product) -> str | None:
 
 
 def _variant_aggregates(product: Product) -> dict:
-    """Agrégats min/max/flags à partir des variantes actives.
+    """Agrégats min/max/flags à partir des variantes actives vendables (hors
+    stock commun ; un format qui puise prend l'état du stock commun).
 
     Volontairement pas de `total_stock` : depuis que le stock est compté en formats,
     sommer 50 bouteilles + 10 sacs n'a aucun sens commercial. Le front affiche
     `variant_count` + le détail par variante (voir VariantsManager).
     """
-    variants = [v for v in product.variants.all() if v.is_active]
+    variants = [
+        v for v in product.variants.all() if v.is_active and not v.is_stock_pool
+    ]
     if not variants:
         return {
             'min_selling_price': None,
@@ -259,6 +314,7 @@ def _product_stock_state(
 class ProductSerializer(serializers.ModelSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
     variants = VariantRowsField()
+    stock_pool = StockPoolSerializer(required=False, allow_null=True)
     # Agrégats calculés à partir des variantes (source de vérité depuis la migration v2).  # noqa: E501
     min_selling_price = serializers.SerializerMethodField()
     max_selling_price = serializers.SerializerMethodField()
@@ -290,6 +346,10 @@ class ProductSerializer(serializers.ModelSerializer):
         if 'variant' in attrs and 'variants' in attrs:
             raise serializers.ValidationError(
                 {'variants': ['Envoyez soit un format, soit le tableau des formats.']},
+            )
+        if 'stock_pool' in attrs and 'variant' in attrs:
+            raise serializers.ValidationError(
+                {'stock_pool': ['Le stock commun demande le tableau des formats.']},
             )
         if attrs.get('initial_stock') and 'variant' not in attrs:
             raise serializers.ValidationError(
@@ -389,7 +449,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'id', 'name', 'type', 'description',
             'is_active', 'is_low_stock', 'is_out_of_stock', 'is_negative_stock',
             'stock_state', 'min_selling_price', 'max_selling_price', 'variant_count',
-            'variants', 'images', 'primary_image', 'can_delete',
+            'variants', 'stock_pool', 'images', 'primary_image', 'can_delete',
             'stock_total', 'purchase_value', 'sales_30d',
             'variant', 'initial_stock',
             'created_at', 'updated_at',
