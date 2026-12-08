@@ -1059,3 +1059,223 @@ class ProductFormatsSyncTest(TestCase):
         response = self.client.patch(url, {'description': 'Lin lavé'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data['variants']), 3)
+
+
+# ─── Stock commun ───────────────────────────────────────────────────────────
+
+
+class _StockPoolCase(TestCase):
+    def setUp(self):
+        from rest_framework.exceptions import ValidationError
+
+        from . import services
+        from .models import ProductVariant
+
+        self.ValidationError = ValidationError
+        self.services = services
+        self.Variant = ProductVariant
+        self.user, self.shop = setup_user_shop('pool-products@example.com')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+        self.product = Product.objects.create(shop=self.shop, name='Miel')
+        self.pool = services.create_stock_pool(
+            self.product, 'kg', Decimal('11.50'), user=self.user,
+            initial_stock=Decimal('87.250'),
+        )
+        self.bucket = self.format('Seau 4 kg', 'kg', '4')
+
+    def format(self, name, unit, content, product=None):
+        product = product or self.product
+        return self.Variant.objects.create(
+            shop=product.shop, product=product, packaging_name=name, unit=unit,
+            base_quantity=Decimal(content), selling_price='50.00',
+        )
+
+    def refused(self, variant, pool, message):
+        with self.assertRaisesMessage(self.ValidationError, message):
+            self.services.set_stock_source(variant, pool)
+        variant.refresh_from_db()
+        self.assertIsNone(variant.stock_source_id)
+
+    def patch(self, variant, data):
+        url = reverse('product-variant-detail', args=[self.product.pk, variant.pk])
+        return self.client.patch(url, data, format='json')
+
+
+class CreateStockPoolTest(_StockPoolCase):
+    def test_created_with_content_one_and_initial_stock(self):
+        from apps.stock.models import StockMovement
+
+        self.assertTrue(self.pool.is_stock_pool)
+        self.assertEqual(
+            (self.pool.unit, self.pool.base_quantity, self.pool.selling_price),
+            ('kg', Decimal('1'), Decimal('11.50')),
+        )
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.stock_quantity, Decimal('87.250'))
+        self.assertTrue(StockMovement.objects.get(variant=self.pool).is_initial)
+
+    def test_reference_price_strictly_positive(self):
+        other = Product.objects.create(shop=self.shop, name='Huile')
+        for price in (Decimal('0'), Decimal('-1'), None):
+            with self.subTest(price=price):
+                with self.assertRaisesMessage(self.ValidationError, 'strictement positif'):  # noqa: E501
+                    self.services.create_stock_pool(other, 'L', price)
+        self.assertFalse(other.variants.exists())
+
+    def test_unknown_unit_service_and_second_pool_refused(self):
+        with self.assertRaisesMessage(self.ValidationError, 'Unité inconnue'):
+            oil = Product.objects.create(shop=self.shop, name='Huile')
+            self.services.create_stock_pool(oil, 'lb', Decimal('2'))
+        service = Product.objects.create(shop=self.shop, name='Atelier', type='service')
+        with self.assertRaisesMessage(self.ValidationError, "Un service n'a pas"):
+            self.services.create_stock_pool(service, 'piece', Decimal('2'))
+        with self.assertRaisesMessage(self.ValidationError, 'déjà un stock commun'):
+            self.services.create_stock_pool(self.product, 'kg', Decimal('2'))
+
+    def test_database_constraints(self):
+        from django.db import IntegrityError, transaction
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.Variant.objects.create(
+                shop=self.shop, product=self.product, packaging_name='Second',
+                selling_price='1', is_stock_pool=True,
+            )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.Variant.objects.create(
+                shop=self.shop, product=self.product, packaging_name='Boucle',
+                selling_price='1', is_stock_pool=True, stock_source=self.pool,
+            )
+
+
+class SetStockSourceTest(_StockPoolCase):
+    def test_compatible_format_draws_from_the_pool(self):
+        pot = self.format('Pot 250 g', 'g', '250')
+        self.services.set_stock_source(pot, self.pool)
+        pot.refresh_from_db()
+        self.assertEqual(pot.stock_source_id, self.pool.pk)
+        self.assertEqual(pot.content_in_pool(), Decimal('0.250'))
+        self.assertEqual(list(self.pool.drawing_variants.all()), [pot])
+        # Déjà rattaché : rien ne change.
+        self.services.set_stock_source(pot, self.pool)
+
+    def test_other_article_or_other_shop_refused(self):
+        other_product = Product.objects.create(shop=self.shop, name='Huile')
+        other_pool = self.services.create_stock_pool(other_product, 'kg', Decimal('3'))
+        self.refused(self.bucket, other_pool, 'même article')
+
+        _, other_shop = setup_user_shop('pool-products-other@example.com')
+        foreign = Product.objects.create(shop=other_shop, name='Miel')
+        foreign_pool = self.services.create_stock_pool(foreign, 'kg', Decimal('3'))
+        self.refused(self.bucket, foreign_pool, 'même article')
+        self.refused(self.format('Seau', 'kg', '4', product=foreign), self.pool, 'même article')  # noqa: E501
+
+    def test_source_must_be_an_active_pool_and_not_a_pool_itself(self):
+        pot = self.format('Pot 250 g', 'g', '250')
+        self.refused(self.bucket, pot, 'doit être le stock commun')
+        with self.assertRaisesMessage(self.ValidationError, 'ne puise pas dans un autre'):  # noqa: E501
+            self.services.set_stock_source(self.pool, self.pool)
+        self.Variant.objects.filter(pk=self.pool.pk).update(is_active=False)
+        self.refused(self.bucket, self.pool, 'désactivé')
+
+    def test_incompatible_units_and_inexact_content_refused(self):
+        self.refused(self.format('Bidon 1 L', 'L', '1'), self.pool, 'incompatibles')
+        self.refused(self.format('Pièce', 'piece', '1'), self.pool, 'incompatibles')
+        self.refused(self.format('Dosette', 'g', '0.5'), self.pool, '3 décimales')
+
+    def test_format_with_its_own_stock_refused(self):
+        from apps.stock.services import create_movement
+
+        create_movement(self.shop, self.bucket, 'in', 5)
+        self.refused(self.bucket, self.pool, 'encore son propre stock (5)')
+
+
+class StockPoolProtectionTest(_StockPoolCase):
+    def setUp(self):
+        super().setUp()
+        self.services.set_stock_source(self.bucket, self.pool)
+
+    def test_pool_not_deleted_while_formats_draw(self):
+        url = reverse('product-variant-detail', args=[self.product.pk, self.pool.pk])
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn('puisent dans ce stock commun', response.data['detail'])
+        self.bucket.is_active = False
+        self.bucket.save(update_fields=['is_active'])
+        with self.assertRaises(self.services.StockPoolInUseError):
+            self.services.delete_unused_variant(self.pool)
+        self.assertTrue(self.Variant.objects.filter(pk=self.pool.pk).exists())
+
+    def test_direct_pool_deletion_caught_by_the_database(self):
+        from django.db import IntegrityError, connection, transaction
+        from django.db.models import RestrictedError
+
+        product = Product.objects.create(shop=self.shop, name='Huile')
+        pool = self.services.create_stock_pool(product, 'L', Decimal('9'))
+        can = self.format('Bidon 5 L', 'L', '5', product=product)
+        self.services.set_stock_source(can, pool)
+        with self.assertRaises(IntegrityError) as raised, transaction.atomic():
+            pool.delete()
+            connection.check_constraints()
+        self.assertNotIsInstance(raised.exception, RestrictedError)
+        self.assertIn('stock_source', str(raised.exception))
+
+    def test_sync_cannot_remove_or_deactivate_the_pool(self):
+        bucket = {'id': self.bucket.pk, 'packaging_name': 'Seau 4 kg'}
+        with self.assertRaisesMessage(self.ValidationError, 'puisent dans ce stock commun'):  # noqa: E501
+            self.services.sync_variants(self.product, self.user, [bucket])
+        pool = {'id': self.pool.pk, 'packaging_name': self.pool.packaging_name}
+        with self.assertRaisesMessage(self.ValidationError, 'il reste actif'):
+            self.services.sync_variants(
+                self.product, self.user, [{**pool, 'is_active': False}, bucket],
+            )
+        self.pool.refresh_from_db()
+        self.assertTrue(self.pool.is_active)
+
+    def test_unused_article_deleted_with_its_pool_and_formats(self):
+        self.services.delete_unused_product(self.product)
+        self.assertFalse(self.Variant.objects.filter(product_id=self.product.pk).exists())
+
+    def test_shop_deleted_with_its_pool_and_formats(self):
+        from apps.orders import services as orders
+
+        order = orders.create_order(self.shop, self.user)
+        orders.add_item(order, self.bucket, 1, user=self.user)
+        orders.reserve_stock(order, self.user)
+        self.shop.delete()
+        self.assertFalse(self.Variant.objects.filter(pk=self.pool.pk).exists())
+
+    def test_patch_pool_deactivation_refused(self):
+        response = self.patch(self.pool, {'is_active': False})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('il reste actif', str(response.data['errors']['variants']))
+        self.pool.refresh_from_db()
+        self.assertTrue(self.pool.is_active)
+
+    def test_patch_pool_unit_content_or_price_refused(self):
+        cases = (
+            ({'unit': 'g'}, 'unit'),
+            ({'base_quantity': '2'}, 'base_quantity'),
+            ({'selling_price': '0'}, 'selling_price'),
+        )
+        for data, field in cases:
+            with self.subTest(field=field):
+                response = self.patch(self.pool, data)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(field, response.data['errors'])
+        self.pool.refresh_from_db()
+        self.assertEqual(
+            (self.pool.unit, self.pool.base_quantity, self.pool.selling_price),
+            ('kg', Decimal('1'), Decimal('11.50')),
+        )
+        response = self.patch(self.pool, {'selling_price': '12.00'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_patch_drawing_format_to_an_incompatible_unit_refused(self):
+        response = self.patch(self.bucket, {'unit': 'L'})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('incompatibles', str(response.data['errors']['variants']))
+        self.bucket.refresh_from_db()
+        self.assertEqual(self.bucket.unit, 'kg')
+        response = self.patch(self.bucket, {'selling_price': '45.00'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)

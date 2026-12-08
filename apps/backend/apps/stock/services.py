@@ -19,6 +19,7 @@ from apps.orders.models import Order
 from apps.products.models import ProductVariant
 
 from .models import EXIT_TYPES, MOVEMENT_SIGNS, StockMovement
+from .units import content_in_unit, exact_quantity
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -36,6 +37,10 @@ __all__ = [
 ]
 
 VALID_TYPES: frozenset[str] = frozenset(MOVEMENT_SIGNS.keys())
+
+# Seules les ventes passent par un format qui puise dans le stock commun ;
+# entrées, sorties et corrections se saisissent sur le stock commun.
+DRAWING_TYPES: frozenset[str] = frozenset({'reservation', 'release'})
 
 _QUANTITY = DecimalField(max_digits=16, decimal_places=3)
 _MONEY = DecimalField(max_digits=28, decimal_places=5)
@@ -79,6 +84,66 @@ class CountLine(NamedTuple):
     counted: Decimal
 
 
+class _Target(NamedTuple):
+    """Ligne verrouillée qui reçoit le mouvement, quantité et motif à écrire."""
+    variant: ProductVariant
+    quantity: Decimal
+    reason: str
+
+
+def _lock_target(
+    shop: Shop, variant: ProductVariant, movement_type: str, qty: Decimal, reason: str,
+) -> _Target:
+    """Verrouille le format, ou son stock commun s'il y puise.
+
+    Un format qui puise n'est jamais verrouillé : son stock n'est pas modifié,
+    et son rattachement ne change que sous le verrou du stock commun
+    (`set_stock_source`). Seul le stock commun est donc verrouillé.
+    """
+    source_id = ProductVariant.objects.values_list(
+        'stock_source_id', flat=True,
+    ).get(pk=variant.pk)
+    if source_id is not None:
+        return _lock_pool(shop, variant, source_id, movement_type, qty, reason)
+    locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
+    if locked.stock_source_id is not None:
+        # Rattaché entre la lecture et le verrou : verrouiller maintenant le
+        # stock commun inverserait l'ordre des verrous (stock commun d'abord).
+        raise ValueError('Ce format vient de passer au stock commun : réessayez.')
+    return _Target(locked, qty, reason)
+
+
+def _lock_pool(
+    shop: Shop,
+    variant: ProductVariant,
+    source_id: uuid.UUID,
+    movement_type: str,
+    qty: Decimal,
+    reason: str,
+) -> _Target:
+    """Vente d'un format qui puise : son contenu, converti dans l'unité du
+    stock commun, est retranché du stock commun (verrouillé)."""
+    if movement_type not in DRAWING_TYPES:
+        raise ValueError(
+            'Ce format puise dans le stock commun : saisissez les entrées, '
+            'sorties et corrections sur le stock commun.'
+        )
+    pool = ProductVariant.objects.select_for_update().filter(
+        pk=source_id, shop=shop,
+    ).first()
+    if pool is None:
+        raise ValueError("Le stock commun n'appartient pas à cette boutique.")
+    # Relu sous le verrou du stock commun : le rattachement ne peut plus changer.
+    fresh = ProductVariant.objects.only(
+        'stock_source_id', 'unit', 'base_quantity', 'packaging_name',
+    ).get(pk=variant.pk)
+    if fresh.stock_source_id != pool.pk:
+        raise ValueError('Le stock commun de ce format a changé : réessayez.')
+    drawn = exact_quantity(qty * content_in_unit(fresh, pool.unit))
+    label = f'{qty.normalize():f} × {fresh.packaging_name}'
+    return _Target(pool, drawn, f'{label} · {reason}' if reason else label)
+
+
 def create_movement(
     shop: Shop,
     variant: ProductVariant,
@@ -106,6 +171,12 @@ def create_movement(
     mouvement : la vérification `limit_to_available` (sorties manuelles) lit
     donc un stock que personne ne modifie en parallèle. Sans ce drapeau, le
     stock peut devenir négatif (réservation d'une commande).
+
+    Format qui puise dans un stock commun : seules la réservation et la
+    libération sont acceptées ; le mouvement est écrit sur le stock commun
+    (verrouillé), pour la quantité × le contenu du format, avec le libellé
+    « 2 × Seau 4 kg » devant le motif. `limit_to_available` porte sur la ligne
+    écrite.
     """
     if movement_type not in VALID_TYPES:
         raise ValueError(f'Type de mouvement invalide : {movement_type!r}.')
@@ -124,15 +195,17 @@ def create_movement(
 
     reference = reference or EntryReference()
     with transaction.atomic():
-        locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
-        if limit_to_available and locked.stock_quantity < qty:
-            raise InsufficientStockError(locked.stock_quantity)
+        target = _lock_target(shop, variant, movement_type, qty, reason)
+        stock = target.variant.stock_quantity
+        if limit_to_available and stock < target.quantity:
+            raise InsufficientStockError(stock)
+        drawing = target.variant.pk != variant.pk
         movement = StockMovement.objects.create(
             shop=shop,
-            variant=variant,
+            variant=target.variant if drawing else variant,
             movement_type=movement_type,
-            quantity=qty,
-            reason=reason,
+            quantity=target.quantity,
+            reason=target.reason,
             order_id=order_id,
             created_by=created_by,
             unit_purchase_price=unit_purchase_price,
@@ -142,10 +215,19 @@ def create_movement(
             ocr_result=reference.ocr_result,
             is_initial=is_initial,
         )
-        variant.stock_quantity = ProductVariant.objects.values_list(
-            'stock_quantity', flat=True,
-        ).get(pk=variant.pk)
+        _refresh_stock(variant, target.variant)
     return movement
+
+
+def _refresh_stock(variant: ProductVariant, written: ProductVariant) -> None:
+    """Recopie le stock à jour de la ligne écrite dans les instances de l'appelant."""
+    written.stock_quantity = ProductVariant.objects.values_list(
+        'stock_quantity', flat=True,
+    ).get(pk=written.pk)
+    if written.pk == variant.pk:
+        variant.stock_quantity = written.stock_quantity
+    elif ProductVariant.stock_source.is_cached(variant):
+        variant.stock_source.stock_quantity = written.stock_quantity
 
 
 # ─── Entrées, sorties et corrections ────────────────────────────────────────

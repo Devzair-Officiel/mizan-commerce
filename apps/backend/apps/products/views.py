@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, filters, status
@@ -233,6 +234,15 @@ class ProductVariantDetailView(generics.RetrieveUpdateDestroyAPIView):
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         return Response(serializer.data)
+
+    def perform_update(self, serializer: ProductVariantSerializer) -> None:
+        # Stock commun verrouillé d'abord ; ses règles et ses liens vérifiés
+        # avant et après l'enregistrement (400, rien n'est modifié).
+        variant = serializer.instance
+        with transaction.atomic():
+            services.check_variant_update(variant, serializer.validated_data)
+            serializer.save()
+            services.check_stock_pools(variant.product)
 
     def destroy(self, request, *args, **kwargs):
         variant = self.get_object()
