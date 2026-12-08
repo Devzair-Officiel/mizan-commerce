@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -66,16 +66,19 @@ STOCK_LEVELS: dict[str, Q] = {
 
 
 def _active_variants() -> QuerySet[ProductVariant]:
-    return ProductVariant.objects.filter(product=OuterRef('pk'), is_active=True)
+    """Formats actifs de l'article qui portent un stock (stock commun compris)."""
+    return ProductVariant.objects.filter(
+        product=OuterRef('pk'), is_active=True,
+    ).own_stock()
 
 
-def _per_product(aggregate) -> Subquery:
-    """Agrégat des formats actifs d'un article, en sous-requête.
+def _per_product(aggregate, variants: QuerySet[ProductVariant]) -> Subquery:
+    """Agrégat de `variants` (formats d'un article), en sous-requête.
 
     Pas de jointure : la recherche porte aussi sur les formats (référence,
     code-barres), une jointure multiplierait les sommes.
     """
-    rows = _active_variants().values('product').annotate(value=aggregate)
+    rows = variants.values('product').annotate(value=aggregate)
     return Subquery(rows.values('value')[:1])
 
 
@@ -86,12 +89,19 @@ def products_with_stats(shop: 'Shop') -> QuerySet[Product]:
     des formats actifs, `None` pour un service (en fin de liste au tri).
     """
     return Product.objects.filter(shop=shop).annotate(
-        min_price=_per_product(Min('selling_price')),
+        # Formats vendables : le prix du stock commun est un prix de référence.
+        min_price=_per_product(
+            Min('selling_price'),
+            ProductVariant.objects.filter(
+                product=OuterRef('pk'), is_active=True, is_stock_pool=False,
+            ),
+        ),
         total_stock=Case(
             When(
                 _IS_ARTICLE,
                 then=Coalesce(
-                    _per_product(Sum('stock_quantity')), Value(0),
+                    _per_product(Sum('stock_quantity'), _active_variants()),
+                    Value(0),
                     output_field=_QUANTITY,
                 ),
             ),
@@ -469,9 +479,14 @@ LAST_ACTIVE_VARIANT_MESSAGE = (
 
 
 def is_last_active_variant(variant: ProductVariant) -> bool:
-    """Format actif sans autre format actif : le retirer rendrait l'article invendable."""  # noqa: E501
+    """Format actif sans autre format actif : le retirer rendrait l'article invendable.
+
+    Le stock commun ne se vend pas : il n'est ni ce dernier format, ni un autre.
+    """
+    if variant.is_stock_pool:
+        return False
     others = ProductVariant.objects.filter(
-        product_id=variant.product_id, is_active=True
+        product_id=variant.product_id, is_active=True, is_stock_pool=False,
     ).exclude(pk=variant.pk)
     return variant.is_active and not others.exists()
 
@@ -616,12 +631,13 @@ def sync_variants(
     Ligne avec `id` : format modifié ; sans `id` : format créé avec son stock
     initial ; format absent du tableau : supprimé s'il n'a jamais servi, sinon
     refus (le retirer de la vente). L'ordre du tableau devient celui des formats.
+    Le stock commun n'est pas une ligne du tableau : il est verrouillé (en
+    premier) mais jamais modifié ni supprimé ici.
     """
     with transaction.atomic():
+        locked = ProductVariant.objects.select_for_update().filter(product=product)
         current = {
-            v.pk: v
-            for v in ProductVariant.objects.select_for_update()
-            .filter(product=product).order_by(*_POOL_FIRST)
+            v.pk: v for v in locked.order_by(*_POOL_FIRST) if not v.is_stock_pool
         }
         _check_variant_rows(product, rows, current)
         kept = {row.get('id') for row in rows}
@@ -823,12 +839,16 @@ def product_stock_totals(product: Product) -> dict[str, Decimal | None]:
     """Stock total des formats actifs (négatifs compris) et valeur d'achat.
 
     La valeur d'achat suit les niveaux de stock : stock positif × prix d'achat,
-    `None` si aucun format n'a de prix. Tout est `None` pour un service. Lit
+    `None` si aucun format n'a de prix. Le stock commun compte, pas les formats
+    qui y puisent (stock nul en base). Tout est `None` pour un service. Lit
     les formats déjà chargés (`prefetch_related('variants')`).
     """
     if product.type != 'product':
         return {'quantity': None, 'purchase_value': None}
-    variants = [v for v in product.variants.all() if v.is_active]
+    variants = [
+        v for v in product.variants.all()
+        if v.is_active and v.stock_source_id is None
+    ]
     quantity = sum((v.stock_quantity for v in variants), Decimal('0'))
     priced = [v for v in variants if v.purchase_price is not None]
     if not priced:
@@ -837,7 +857,12 @@ def product_stock_totals(product: Product) -> dict[str, Decimal | None]:
         (max(v.stock_quantity, Decimal('0')) * v.purchase_price for v in priced),
         Decimal('0'),
     )
-    return {'quantity': quantity, 'purchase_value': value.quantize(_CENT)}
+    # Un seul arrondi, sur la somme, au demi-centime supérieur : même valeur
+    # que la page Stock, la zakat et l'export.
+    return {
+        'quantity': quantity,
+        'purchase_value': value.quantize(_CENT, rounding=ROUND_HALF_UP),
+    }
 
 
 def product_sales(product: Product, days: int = SALES_DAYS) -> dict[str, Decimal | int]:  # noqa: E501

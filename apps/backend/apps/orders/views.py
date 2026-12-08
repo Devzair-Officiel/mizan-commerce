@@ -59,9 +59,22 @@ class OrderListCreateView(generics.ListAPIView):
             except Customer.DoesNotExist:
                 return Response({'customer': 'Client introuvable.'}, status=status.HTTP_400_BAD_REQUEST)  # noqa: E501
 
+        # Le try enveloppe la transaction : sur une ValueError (stock commun qui ne se
+        # retranche pas exactement, par exemple), tout est annulé avant la 400.
+        try:
+            order = self._create(shop, request.user, customer, d)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        order.refresh_from_db()
+        return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _create(shop, user, customer, d: dict) -> Order:
+        """Commande, lignes, paiement, réservation et statut, en une transaction."""
         with transaction.atomic():
             order = services.create_order(
-                shop=shop, user=request.user, customer=customer,
+                shop=shop, user=user, customer=customer,
                 discount=d['discount_amount'], shipping=d['shipping_amount'],
             )
 
@@ -88,32 +101,30 @@ class OrderListCreateView(generics.ListAPIView):
 
             payment_status = d.get('payment_status', 'unpaid')
             if payment_status == 'paid':
-                services.update_payment(order, order.total_amount, user=request.user)
+                services.update_payment(order, order.total_amount, user=user)
             elif payment_status == 'partial':
                 amount_paid = d.get('amount_paid', Decimal('0'))
                 if amount_paid > order.total_amount:
                     raise ValidationError({
                         'amount_paid': 'Le montant reçu ne peut pas dépasser le total.',
                     })
-                services.update_payment(order, amount_paid, user=request.user)
+                services.update_payment(order, amount_paid, user=user)
 
             # Réserve le stock (ordre déjà en to_prepare par défaut)
-            services.reserve_stock(order, request.user)
+            services.reserve_stock(order, user)
 
             target_status = d.get('status', 'to_prepare')
             if target_status == 'shipped':
                 if shop.fulfillment_mode == 'delivery':
-                    services.transition_status(order, 'prepared', request.user)
-                services.transition_status(order, 'shipped', request.user)
+                    services.transition_status(order, 'prepared', user)
+                services.transition_status(order, 'shipped', user)
 
             initial_note = (d.get('notes') or '').strip()
             if initial_note:
                 Note.objects.create(
-                    shop=shop, order=order, author=request.user, content=initial_note,
+                    shop=shop, order=order, author=user, content=initial_note,
                 )
-
-        order.refresh_from_db()
-        return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+        return order
 
 
 class OrderSummaryView(APIView):

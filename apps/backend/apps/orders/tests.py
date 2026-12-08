@@ -872,3 +872,44 @@ class OrderActivityWindowTest(TestCase):
             object_id=str(self.order.pk), object_repr='H-1', changes={'to': 'shipped'},
         )
         self.assertEqual(self.client.get(self.url).data['count'], 10)
+
+
+class OrderCreateStockPoolErrorTest(TestCase):
+    """Création d'une commande dont une ligne ne se retranche pas du stock
+    commun : 400 claire, et la transaction entière est annulée."""
+
+    def setUp(self):
+        from apps.stock.tests import honey
+
+        self.client = APIClient()
+        self.user, self.shop, _, self.variant, _ = setup('order-pool@example.com')
+        self.client.force_authenticate(user=self.user)
+        self.pool, self.pot, _ = honey(self.shop, self.user)
+        # Contenu qui ne s'exprime pas en kg avec 3 décimales (0,0005 kg) :
+        # rattachement posé directement, comme un contenu modifié après coup.
+        self.dose = ProductVariant.objects.create(
+            shop=self.shop, product=self.pool.product, packaging_name='Dose 0,5 g',
+            unit='g', base_quantity=Decimal('0.5'), selling_price='1.00',
+        )
+        ProductVariant.objects.filter(pk=self.dose.pk).update(stock_source=self.pool)
+
+    def test_value_error_gives_400_and_no_partial_reservation(self):
+        orders_before = Order.objects.count()
+        movements_before = StockMovement.objects.count()
+        response = self.client.post(reverse('order-list'), {
+            'items': [
+                {'variant': str(self.variant.pk), 'quantity': 2},
+                {'variant': str(self.pot.pk), 'quantity': 3},
+                {'variant': str(self.dose.pk), 'quantity': 1},
+            ],
+            'payment_status': 'paid',
+        }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('ne se retranche pas exactement', response.data['detail'])
+        self.assertIn('Dose 0,5 g', response.data['detail'])
+        self.assertEqual(Order.objects.count(), orders_before)
+        self.assertEqual(StockMovement.objects.count(), movements_before)
+        self.assertFalse(StockMovement.objects.filter(movement_type='reservation').exists())  # noqa: E501
+        for variant, stock in ((self.pool, '87.250'), (self.variant, '50')):
+            variant.refresh_from_db()
+            self.assertEqual(variant.stock_quantity, Decimal(stock))

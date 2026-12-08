@@ -62,7 +62,7 @@ Le tout sans alourdir l'application : aucune nouvelle question tant qu'un articl
 | Colonne | Type | Règle |
 |---|---|---|
 | `is_stock_pool` | BOOLEAN NOT NULL DEFAULT false | Cette variante est le stock commun de l'article |
-| `stock_source` | FK vers `ProductVariant`, nullable, `on_delete=PROTECT`, `related_name='drawing_variants'` | Si renseigné, le format puise dans ce stock commun |
+| `stock_source` | FK vers `ProductVariant`, nullable, `on_delete=DO_NOTHING` (clé étrangère différée de PostgreSQL), `related_name='drawing_variants'` | Si renseigné, le format puise dans ce stock commun. Ni `PROTECT` ni `RESTRICT` : une clé vers la même table fait abandonner à Django le tri des suppressions (suppression d'une boutique en échec) ; le service refuse de supprimer un stock commun dont des formats puisent, et la base refuse toute suppression directe à la validation de la transaction |
 
 Contraintes en base :
 - `CheckConstraint` : un stock commun ne puise pas dans un autre (`NOT (is_stock_pool AND stock_source IS NOT NULL)`) ;
@@ -97,12 +97,14 @@ Pour chaque ligne de stock :
 
 - Migration et contraintes du § 4.
 - `apps/stock/units.py` : table de facteurs, `content_in_unit(variant, unit)`, erreur claire si familles différentes.
-- `ProductVariant` : propriétés `is_drawing` (puise dans un stock commun) et `available_quantity` (stock du stock commun ÷ contenu pour un format qui puise ; `stock_quantity` sinon). `is_out_of_stock`, `is_low_stock`, `is_negative_stock` et `stock_state` des formats qui puisent se déduisent du stock commun : indisponible si stock < contenu ; négatif si stock < 0 ; faible si le stock commun est faible.
+- `ProductVariant` : propriétés `is_drawing` (puise dans un stock commun) et `available_quantity` (stock du stock commun ÷ contenu, **entier inférieur**, pour un format qui puise : 87,250 kg en seaux de 4 kg donnent 21 ; −0,750 kg donnent −1 ; `stock_quantity` sinon). `is_out_of_stock`, `is_low_stock`, `is_negative_stock` et `stock_state` des formats qui puisent se déduisent du stock commun : indisponible si stock < contenu ; négatif si stock < 0 ; faible si le stock commun est faible.
 - `create_movement()` : si la variante puise, verrouiller le stock commun, convertir `quantité × contenu`, écrire le mouvement sur le stock commun avec le libellé « 2 × Seau 4 kg » dans `reason` (et `order_id` conservé). Refuser entrée, sortie manuelle, ajustement sur un format qui puise. `limit_to_available` ne s'applique qu'au stock commun.
 - `products/services.py` : `set_stock_source(variant, pool)` et `create_stock_pool(product, unit, selling_price, ...)` avec toutes les validations, dont : prix de vente de référence strictement positif, contenu converti à 3 décimales au plus (sinon refus, jamais d'arrondi), unités de la même famille ; interdire de désactiver ou supprimer un stock commun dont des formats actifs puisent ; un stock commun n'est jamais supprimable tant que des formats puisent.
 - Tests : conversion g/kg et mL/L, vente d'un format qui puise (réservation, libération à l'annulation, modification de quantité), refus d'un mouvement manuel sur un format qui puise, deux ventes concurrentes sur le même stock commun, contraintes de la base.
 
 ### Lot 2 — Backend : lectures et API
+
+Découpé en **2a** (lectures et calculs : filtre `own_stock()`, zakat, exports, tableau de bord, recherche, page publique, refus des saisies sur un format qui puise, erreurs 400 de la création de commande) et **2b** (serializers de lecture et d'écriture des articles, refus de la vente directe du stock commun).
 
 - **Filtre commun** : une méthode de queryset `ProductVariant.objects.own_stock()` (= `stock_source__isnull=True`) utilisée dans toutes les lectures qui comptent le stock : `stock_levels`, `build_levels_summary`, `STOCK_STATES` via `stock_levels`, `core/services._qs_low_stock`, `zakat/services._stock_variants`, `exports/stock_dataset.py`, `products/services` (`_active_variants` des niveaux d'article, `product_stock_totals`). Le stock commun y figure (ligne « Miel — stock commun »), pas les formats qui puisent. **[À VÉRIFIER]** la liste complète avec `grep -rn "stock_quantity" apps/backend` avant d'écrire.
 - **Valeur du stock commun** : aucune nouvelle fonction de prix, aucun calcul dérivé. Le stock commun est une variante ordinaire (`selling_price` = prix de référence, `purchase_price` = dernier prix d'achat par unité) : `zakat._line_value` et `compute_stock_values` restent inchangés **dès que `_stock_variants` exclut les formats qui puisent** (filtre `own_stock()`). Les règles de calcul du § 4 s'appliquent telles quelles. Les lignes de la zakat (`_top_stock_lines`) et des exports portent aussi l'unité (kg, L, pièces) du stock commun.
@@ -110,6 +112,7 @@ Pour chaque ligne de stock :
 - **Serializers** : `ProductVariantSerializer` expose `is_stock_pool`, `stock_source` (id) et `available_quantity` ; pour un format qui puise, `stock_quantity` renvoie la quantité disponible calculée (le sélecteur de commande lit déjà ce champ pour avertir d'un stock négatif). `ProductSerializer` : la liste `variants` exclut le stock commun, qui sort dans un objet `stock_pool` (id, unité, stock, seuil, prix d'achat, état). Aucun `fields = '__all__'`.
 - **Écriture** : à la création et à la modification d'un article, une ligne de format accepte `uses_common_stock` (booléen) ; un objet `stock_pool` porte l'unité, le stock initial et le seuil. L'article ne contient jamais un format qui puise sans stock commun.
 - **Entrées, sorties, inventaire** (`load_stock_variants`) : accepter le stock commun, refuser un format qui puise avec un message explicite.
+- **Vente directe du stock commun refusée (lot 2b)** : le stock commun n'est pas un format vendable, son `selling_price` est un prix de référence qui sert à valoriser le stock. Toute ligne qui accepte une variante (commandes, devis, factures, page publique) refuse le stock commun avec le message « Le stock commun ne se vend pas : choisissez un format. ». Pour vendre au poids, on crée un format « 1 kg » qui puise dans le stock commun. Le lot 2a l'exclut déjà des prix affichés (liste des articles, recherche, page publique) et du « dernier format actif ».
 - **Page publique** : `select_related('stock_source')` sur le catalogue pour éviter une requête par format. **[À VÉRIFIER]** les requêtes du catalogue public.
 - Journal d'audit : la création d'un stock commun et le passage d'un format au stock commun (voir `core/log_action`).
 - Tests : un test par lecture listée ci-dessus (un format qui puise n'est jamais compté deux fois), et l'API de lecture et d'écriture.
@@ -135,6 +138,7 @@ Pour chaque ligne de stock :
 ### Lot 5 — Passage d'un article existant au stock commun, documentation
 
 - Service `convert_to_common_stock(product, user, unit)`, tout ou rien : crée le stock commun, y inscrit en une entrée la somme `stock × contenu` des formats choisis (négatifs compris), neutralise le stock propre de chaque format par un ajustement « Transféré au stock commun », puis renseigne `stock_source`. L'historique des mouvements est conservé. Action sur la fiche article avec confirmation.
+- La conversion refuse de s'exécuter tant que des commandes ouvertes ont réservé les formats concernés (sinon leur libération créditerait le stock commun de stock inexistant) ; `set_stock_source` n'est appelé que par ce service.
 - Mise à jour de `docs/schema_base_donnees.md` (§ `product_variants`, sémantique du stock), de `docs/urs_saas_commercant_mobile.md` (nouvelles user stories), de `docs/plan_avancement.md` (voir § 7) et de `CLAUDE.md` (règle : un format qui puise n'a jamais de mouvement propre).
 - Mise à jour de `docs/zakat_referentiel.md` (§ 5, ligne « Stock ») : « Σ quantité × prix (D5), formats actifs à stock > 0 ; un stock commun compte une seule fois, à son prix de référence par unité saisi par le commerçant (vente) ou au dernier prix d'achat par unité (achat) ». Lire ce document en entier avant de toucher au module zakat.
 

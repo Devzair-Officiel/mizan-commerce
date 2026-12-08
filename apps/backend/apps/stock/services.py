@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Mapping, Sequence
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -19,7 +19,7 @@ from apps.orders.models import Order
 from apps.products.models import ProductVariant
 
 from .models import EXIT_TYPES, MOVEMENT_SIGNS, StockMovement
-from .units import content_in_unit, exact_quantity
+from .units import UnitConversionError, content_in_unit, exact_quantity
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -41,6 +41,10 @@ VALID_TYPES: frozenset[str] = frozenset(MOVEMENT_SIGNS.keys())
 # Seules les ventes passent par un format qui puise dans le stock commun ;
 # entrées, sorties et corrections se saisissent sur le stock commun.
 DRAWING_TYPES: frozenset[str] = frozenset({'reservation', 'release'})
+DRAWING_VARIANT_MESSAGE = (
+    'Ce format puise dans le stock commun : saisissez les entrées, '
+    'sorties et corrections sur le stock commun.'
+)
 
 _QUANTITY = DecimalField(max_digits=16, decimal_places=3)
 _MONEY = DecimalField(max_digits=28, decimal_places=5)
@@ -124,10 +128,7 @@ def _lock_pool(
     """Vente d'un format qui puise : son contenu, converti dans l'unité du
     stock commun, est retranché du stock commun (verrouillé)."""
     if movement_type not in DRAWING_TYPES:
-        raise ValueError(
-            'Ce format puise dans le stock commun : saisissez les entrées, '
-            'sorties et corrections sur le stock commun.'
-        )
+        raise ValueError(DRAWING_VARIANT_MESSAGE)
     pool = ProductVariant.objects.select_for_update().filter(
         pk=source_id, shop=shop,
     ).first()
@@ -139,8 +140,14 @@ def _lock_pool(
     ).get(pk=variant.pk)
     if fresh.stock_source_id != pool.pk:
         raise ValueError('Le stock commun de ce format a changé : réessayez.')
-    drawn = exact_quantity(qty * content_in_unit(fresh, pool.unit))
     label = f'{qty.normalize():f} × {fresh.packaging_name}'
+    try:
+        drawn = exact_quantity(qty * content_in_unit(fresh, pool.unit))
+    except UnitConversionError:
+        raise UnitConversionError(
+            f'{label} ne se retranche pas exactement du stock commun en '
+            f'{pool.unit} (plus de 3 décimales) : changez la quantité.'
+        ) from None
     return _Target(pool, drawn, f'{label} · {reason}' if reason else label)
 
 
@@ -233,17 +240,26 @@ def _refresh_stock(variant: ProductVariant, written: ProductVariant) -> None:
 # ─── Entrées, sorties et corrections ────────────────────────────────────────
 
 
+def _line_error(variant: ProductVariant | None) -> dict[str, list[str]]:
+    if variant is None:
+        return {'variant': ['Format introuvable.']}
+    if variant.is_drawing:
+        return {'variant': [DRAWING_VARIANT_MESSAGE]}
+    return {}
+
+
 def load_stock_variants(shop: Shop, ids: Sequence[uuid.UUID]) -> list[ProductVariant]:
     """Formats des lignes, dans l'ordre.
 
-    Erreur par ligne si l'un n'est pas un format d'article de la boutique.
+    Erreur par ligne si l'un n'est pas un format d'article de la boutique, ou
+    s'il puise dans le stock commun (on saisit alors sur le stock commun).
     """
     found = {
         v.pk: v for v in ProductVariant.objects.select_related('product').filter(
             shop=shop, product__shop=shop, product__type='product', pk__in=set(ids),
         )
     }
-    errors = [{} if pk in found else {'variant': ['Format introuvable.']} for pk in ids]
+    errors = [_line_error(found.get(pk)) for pk in ids]
     if any(errors):
         raise ValidationError({'lines': errors})
     return [found[pk] for pk in ids]
@@ -357,6 +373,9 @@ STOCK_STATES: dict[str, Q] = {
 def stock_levels(shop: Shop) -> QuerySet[ProductVariant]:
     """Une ligne par format suivi : formats actifs des articles actifs.
 
+    Le stock commun est une ligne (en son unité) ; les formats qui y puisent
+    n'en ont pas (`own_stock`).
+
     Annotations : `state` (clé de `STOCK_STATES`), `purchase_value` (stock ×
     prix d'achat, `None` sans prix ou en négatif) et `last_movement_at`.
     """
@@ -369,6 +388,7 @@ def stock_levels(shop: Shop) -> QuerySet[ProductVariant]:
             shop=shop, product__shop=shop, is_active=True,
             product__is_active=True, product__type='product',
         )
+        .own_stock()
         .select_related('product')
         .annotate(
             state=Case(
@@ -414,7 +434,8 @@ def build_level_facets(qs: QuerySet[ProductVariant], params: Mapping[str, str]) 
 
 
 def _money(value: Decimal | None) -> str:
-    return str((value or Decimal('0')).quantize(_CENT))
+    # Demi-centime arrondi au-dessus, comme la zakat et l'export (même total).
+    return str((value or Decimal('0')).quantize(_CENT, rounding=ROUND_HALF_UP))
 
 
 def build_levels_summary(shop: Shop) -> dict:

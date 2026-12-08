@@ -45,6 +45,16 @@ class Product(models.Model):
         return f'{self.name} ({self.shop})'
 
 
+class ProductVariantQuerySet(models.QuerySet):
+    def own_stock(self) -> 'ProductVariantQuerySet':
+        """Formats qui portent leur propre stock, stock commun compris.
+
+        Un format qui puise dans le stock commun en est exclu : son stock en base
+        reste à 0, le compter le ferait passer en rupture ou doublerait les valeurs.
+        """
+        return self.filter(stock_source__isnull=True)
+
+
 class ProductVariant(models.Model):
     """
     Une variante = un packaging concret d'un produit (ex. "Pot 250g", "Seau 5kg").
@@ -96,6 +106,8 @@ class ProductVariant(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = ProductVariantQuerySet.as_manager()
+
     class Meta:
         db_table = 'product_variants'
         ordering = ['position', 'created_at']
@@ -127,6 +139,12 @@ class ProductVariant(models.Model):
 
     def __str__(self):
         return f'{self.product.name} — {self.packaging_name}'
+
+    @property
+    def display_packaging_name(self) -> str:
+        """Nom du format pour une sortie ; vide pour le stock commun, dont le nom
+        est interne : l'interface et les exports le nomment (`is_stock_pool`)."""
+        return '' if self.is_stock_pool else self.packaging_name
 
     @property
     def is_drawing(self) -> bool:

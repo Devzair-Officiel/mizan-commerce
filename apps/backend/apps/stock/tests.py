@@ -828,3 +828,88 @@ class StockPoolConcurrencyTest(TransactionTestCase):
         for variant in (self.pot, self.bucket):
             variant.refresh_from_db()
             self.assertEqual(variant.stock_quantity, 0)
+
+
+class StockPoolReadTest(_PoolCase):
+    """Lot 2a : le stock commun est une ligne de la page Stock, avec son unité ;
+    les formats qui y puisent n'en sont pas, et n'acceptent aucune saisie."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def post(self, name, data):
+        return self.client.post(reverse(name), data, format='json')
+
+    def test_levels_list_the_pool_only_with_its_unit(self):
+        honey_ids = services.stock_levels(self.shop).filter(
+            product=self.pool.product,
+        ).values_list('pk', flat=True)
+        self.assertEqual(list(honey_ids), [self.pool.pk])
+        response = self.client.get(reverse('stock-levels'), {'search': 'miel'})
+        [row] = response.data['results']
+        self.assertEqual(
+            (row['product_name'], row['packaging_name'], row['unit'], row['is_stock_pool']),  # noqa: E501
+            ('Miel', '', 'kg', True),
+        )
+        self.assertEqual(row['purchase_value'], '698.00')
+        self.assertNotIn('~stock-commun', response.content.decode())
+
+    def test_summary_counts_the_pool_once(self):
+        # « Article » de setup() (sans prix d'achat) et le stock commun, ni pot ni seau.
+        summary = self.client.get(reverse('stock-levels-summary')).data
+        self.assertEqual((summary['formats'], summary['purchase_value']), (2, '698.00'))
+
+    def test_movements_show_no_internal_name(self):
+        create_movement(self.shop, self.pot, 'reservation', 2, created_by=self.user)
+        response = self.client.get(reverse('stock-movements'))
+        rows = response.data['results']
+        self.assertEqual({(m['variant_name'], m['is_stock_pool']) for m in rows}, {('', True)})  # noqa: E501
+        self.assertNotIn('~stock-commun', response.content.decode())
+
+    def test_entry_exit_and_count_refuse_a_drawing_format_with_a_400(self):
+        message = services.DRAWING_VARIANT_MESSAGE
+        cases = (
+            ('stock-entries', {'lines': [{'variant': str(self.pot.pk), 'quantity': '1'}]}),  # noqa: E501
+            ('stock-exits', {'reason': 'loss', 'lines': [
+                {'variant': str(self.bucket.pk), 'quantity': '1'}]}),
+            ('stock-adjustments', {'lines': [
+                {'variant': str(self.pot.pk), 'counted_quantity': '3'}]}),
+        )
+        for name, data in cases:
+            with self.subTest(view=name):
+                response = self.post(name, data)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data['errors']['lines'][0]['variant'], [message])  # noqa: E501
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+        self.assertEqual(StockMovement.objects.filter(variant=self.pool).count(), 1)
+
+    def test_entry_exit_and_count_accepted_on_the_pool(self):
+        line = {'variant': str(self.pool.pk)}
+        response = self.post('stock-entries', {'lines': [{**line, 'quantity': '2.5'}]})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        response = self.post('stock-exits', {
+            'reason': 'loss', 'lines': [{**line, 'quantity': '0.750'}],
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.stock(self.pool), Decimal('89.000'))
+        response = self.post('stock-adjustments', {
+            'lines': [{**line, 'counted_quantity': '88.4'}],
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.stock(self.pool), Decimal('88.400'))
+
+    def test_inexact_content_names_the_format(self):
+        dose = ProductVariant.objects.create(
+            shop=self.shop, product=self.pool.product, packaging_name='Dose 0,5 g',
+            unit='g', base_quantity=Decimal('0.5'), selling_price='1.00',
+        )
+        ProductVariant.objects.filter(pk=dose.pk).update(stock_source=self.pool)
+        dose.refresh_from_db()
+        with self.assertRaisesMessage(
+            UnitConversionError,
+            '2 × Dose 0,5 g ne se retranche pas exactement du stock commun en kg',
+        ):
+            create_movement(self.shop, dose, 'reservation', 2)
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
