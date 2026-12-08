@@ -2,18 +2,21 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.db import transaction
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
+from apps.core.testing import race_on_lock
 from apps.shops.models import Shop, ShopMember
 from apps.products.models import Product, ProductVariant
 from . import services
 from .models import StockMovement
 from .services import EntryReference, create_movement
+from .units import UnitConversionError, content_in_unit, convert, exact_quantity
 
 
 def setup(email):
@@ -555,3 +558,273 @@ class MarkInitialStockMigrationTest(TestCase):
         self.assertEqual(marked, {first.pk, seeded.pk})
         self.assertNotIn(second.pk, marked)
         self.assertTrue({late.pk, invoiced.pk, loss_first.pk}.isdisjoint(marked))
+
+
+# ─── Stock commun ───────────────────────────────────────────────────────────
+
+
+class UnitConversionTest(SimpleTestCase):
+    def test_grams_and_kilograms(self):
+        self.assertEqual(str(convert(Decimal('250'), 'g', 'kg')), '0.250')
+        self.assertEqual(convert(Decimal('4'), 'kg', 'g'), Decimal('4000'))
+        self.assertEqual(convert(Decimal('87.250'), 'kg', 'kg'), Decimal('87.250'))
+
+    def test_millilitres_and_litres(self):
+        self.assertEqual(str(convert(Decimal('330'), 'mL', 'L')), '0.330')
+        self.assertEqual(convert(Decimal('1.5'), 'L', 'mL'), Decimal('1500'))
+
+    def test_different_families_refused(self):
+        pairs = (('kg', 'L'), ('mL', 'g'), ('piece', 'kg'), ('m', 'L'))
+        for from_unit, to_unit in pairs:
+            with self.subTest(from_unit=from_unit, to_unit=to_unit):
+                with self.assertRaises(UnitConversionError):
+                    convert(Decimal('1'), from_unit, to_unit)
+
+    def test_more_than_three_decimals_refused_never_rounded(self):
+        with self.assertRaises(UnitConversionError):
+            convert(Decimal('0.5'), 'g', 'kg')
+        with self.assertRaises(UnitConversionError):
+            exact_quantity(Decimal('0.0005'))
+        self.assertEqual(str(exact_quantity(Decimal('0.75'))), '0.750')
+
+    def test_content_of_a_format(self):
+        pot = ProductVariant(unit='g', base_quantity=Decimal('250'))
+        self.assertEqual(content_in_unit(pot, 'kg'), Decimal('0.250'))
+        for bad in (Decimal('0'), Decimal('-1')):
+            with self.subTest(base_quantity=bad):
+                with self.assertRaises(UnitConversionError):
+                    content_in_unit(ProductVariant(unit='g', base_quantity=bad), 'kg')
+        with self.assertRaises(UnitConversionError):
+            content_in_unit(ProductVariant(unit='xx', base_quantity=Decimal('1')), 'kg')
+
+
+def honey(shop, user, stock='87.250'):
+    """Miel en stock commun (kg) ; pots de 250 g et seaux de 4 kg y puisent."""
+    from apps.products import services as products
+
+    product = Product.objects.create(shop=shop, name='Miel')
+    pool = products.create_stock_pool(
+        product, 'kg', Decimal('11.50'), user=user, purchase_price=Decimal('8.00'),
+        initial_stock=Decimal(stock),
+    )
+    formats = []
+    for name, unit, content in (('Pot 250 g', 'g', '250'), ('Seau 4 kg', 'kg', '4')):
+        variant = ProductVariant.objects.create(
+            shop=shop, product=product, packaging_name=name, unit=unit,
+            base_quantity=Decimal(content), selling_price='50.00',
+        )
+        products.set_stock_source(variant, pool)
+        formats.append(variant)
+    return pool, *formats
+
+
+class _PoolCase(TestCase):
+    def setUp(self):
+        self.user, self.shop, _, _ = setup('pool@example.com')
+        self.pool, self.pot, self.bucket = honey(self.shop, self.user)
+
+    def stock(self, variant):
+        variant.refresh_from_db()
+        return variant.stock_quantity
+
+    def order(self):
+        from apps.orders import services as orders
+
+        order = orders.create_order(self.shop, self.user)
+        orders.reserve_stock(order, self.user)
+        return order
+
+
+class StockPoolSaleTest(_PoolCase):
+    def test_sale_cancel_and_quantity_change(self):
+        from apps.orders import services as orders
+
+        order = orders.create_order(self.shop, self.user)
+        item = orders.add_item(order, self.pot, 3, user=self.user)
+        orders.reserve_stock(order, self.user)
+        self.assertEqual(str(self.stock(self.pool)), '86.500')
+        sale = StockMovement.objects.get(order_id=order.id)
+        self.assertEqual(
+            (sale.variant_id, sale.movement_type, sale.quantity),
+            (self.pool.pk, 'reservation', Decimal('0.750')),
+        )
+        self.assertEqual(
+            sale.reason, f'3 × Pot 250 g · Réservation commande {order.order_number}',
+        )
+
+        orders.update_item_quantity(order, item, 5, user=self.user)
+        self.assertEqual(self.stock(self.pool), Decimal('86.000'))
+        orders.update_item_quantity(order, item, 1, user=self.user)
+        self.assertEqual(self.stock(self.pool), Decimal('87.000'))
+        orders.transition_status(order, 'cancelled', self.user)
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+
+    def test_add_and_remove_item_on_a_reserved_order(self):
+        from apps.orders import services as orders
+
+        order = self.order()
+        item = orders.add_item(order, self.bucket, 2, user=self.user)
+        self.assertEqual(self.stock(self.pool), Decimal('79.250'))
+        orders.remove_item(order, item, user=self.user)
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+        reasons = StockMovement.objects.filter(order_id=order.id).values_list(
+            'reason', flat=True,
+        )
+        self.assertTrue(all(r.startswith('2 × Seau 4 kg · ') for r in reasons))
+
+    def test_drawing_format_keeps_zero_stock_and_no_movement(self):
+        from apps.orders import services as orders
+
+        order = self.order()
+        orders.add_item(order, self.pot, 4, user=self.user)
+        orders.add_item(order, self.bucket, 1, user=self.user)
+        orders.transition_status(order, 'cancelled', self.user)
+        orders.transition_status(order, 'to_prepare', self.user)
+        for variant in (self.pot, self.bucket):
+            self.assertEqual(self.stock(variant), 0)
+            self.assertFalse(StockMovement.objects.filter(variant=variant).exists())
+        self.assertEqual(self.stock(self.pool), Decimal('82.250'))
+
+    def test_movement_refreshes_the_cached_pool(self):
+        create_movement(self.shop, self.bucket, 'reservation', 1)
+        self.assertEqual(self.bucket.stock_source.stock_quantity, Decimal('83.250'))
+        self.assertEqual(self.bucket.stock_quantity, 0)
+
+    def test_sale_never_blocked_pool_goes_negative(self):
+        create_movement(self.shop, self.bucket, 'reservation', 22)
+        self.assertEqual(self.stock(self.pool), Decimal('-0.750'))
+        bucket = ProductVariant.objects.select_related('stock_source').get(pk=self.bucket.pk)  # noqa: E501
+        self.assertTrue(bucket.is_negative_stock)
+        self.assertEqual((bucket.stock_state, bucket.available_quantity), ('negative', -1))  # noqa: E501
+
+    def test_availability_follows_the_pool(self):
+        pot = ProductVariant.objects.select_related('stock_source').get(pk=self.pot.pk)
+        bucket = ProductVariant.objects.select_related('stock_source').get(pk=self.bucket.pk)  # noqa: E501
+        self.assertEqual((pot.available_quantity, bucket.available_quantity), (349, 21))
+        self.assertTrue(pot.is_drawing)
+        self.assertFalse(self.pool.is_drawing)
+        self.assertEqual(self.pool.available_quantity, Decimal('87.250'))
+
+        bucket.stock_source.stock_quantity = Decimal('3.999')
+        self.assertTrue(bucket.is_out_of_stock)
+        self.assertEqual(bucket.stock_state, 'out')
+        pot.stock_source = bucket.stock_source
+        self.assertEqual(pot.stock_state, 'in')
+
+        pot.stock_source.low_stock_threshold = Decimal('10')
+        bucket.stock_source.stock_quantity = Decimal('5')
+        self.assertEqual((pot.stock_state, bucket.stock_state), ('low', 'low'))
+        self.assertFalse(bucket.is_negative_stock)
+
+
+class StockPoolManualMovementTest(_PoolCase):
+    def test_manual_movements_on_a_drawing_format_refused(self):
+        for movement_type in ('in', 'out', 'loss', 'breakage', 'internal_use'):
+            with self.subTest(movement_type=movement_type):
+                with self.assertRaisesMessage(ValueError, 'puise dans le stock commun'):  # noqa: E501
+                    create_movement(self.shop, self.pot, movement_type, 1)
+        with self.assertRaisesMessage(ValueError, 'puise dans le stock commun'):
+            create_movement(self.shop, self.pot, 'adjustment', Decimal('-1'))
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+        self.assertEqual(StockMovement.objects.filter(variant=self.pool).count(), 1)
+
+    def test_entry_exit_and_count_services_refused_on_a_drawing_format(self):
+        with self.assertRaises(ValueError):
+            services.create_entry(
+                self.shop, self.user, [services.EntryLine(self.pot, Decimal('1'))],
+                EntryReference(),
+            )
+        with self.assertRaises(ValueError):
+            services.create_exit(
+                self.shop, self.user, [services.ExitLine(self.bucket, Decimal('1'))],
+                'loss',
+            )
+        with self.assertRaises(ValueError):
+            services.adjust_to_count(self.shop, self.user, self.bucket, Decimal('3'))
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+        self.assertEqual((self.stock(self.pot), self.stock(self.bucket)), (0, 0))
+
+    def test_writes_on_the_pool_in_content_unit(self):
+        services.create_entry(
+            self.shop, self.user,
+            [services.EntryLine(self.pool, Decimal('10'), Decimal('7.50'))],
+            EntryReference(),
+        )
+        self.assertEqual(self.stock(self.pool), Decimal('97.250'))
+        self.assertEqual(self.pool.purchase_price, Decimal('7.50'))
+        services.adjust_to_count(self.shop, self.user, self.pool, Decimal('96.5'))
+        self.assertEqual(self.stock(self.pool), Decimal('96.500'))
+
+    def test_limit_to_available_applies_to_the_pool(self):
+        with self.assertRaises(services.ValidationError):
+            services.create_exit(
+                self.shop, self.user, [services.ExitLine(self.pool, Decimal('90'))],
+                'loss',
+            )
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+
+    def test_other_shop_refused(self):
+        _, other_shop, _, _ = setup('pool-other@example.com')
+        with self.assertRaises(ValueError):
+            create_movement(other_shop, self.pot, 'reservation', 1)
+        with self.assertRaises(ValueError):
+            create_movement(other_shop, self.pool, 'in', 1)
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+
+
+class StockPoolConcurrencyTest(TransactionTestCase):
+    """Ventes simultanées sur un même stock commun : le verrou du stock commun
+    les fait passer l'une après l'autre, sans interblocage ni vente perdue."""
+
+    serialized_rollback = True
+
+    def setUp(self):
+        self.user, self.shop, _, _ = setup('pool-race@example.com')
+        self.pool, self.pot, self.bucket = honey(self.shop, self.user)
+
+    def sell(self, order_id, variant_ids):
+        """Une commande : ses lignes ajoutées dans l'ordre, une transaction."""
+        from apps.orders import services as orders
+        from apps.orders.models import Order
+
+        with transaction.atomic():
+            order = Order.objects.get(pk=order_id)
+            for pk in variant_ids:
+                variant = ProductVariant.objects.select_related('product').get(pk=pk)
+                orders.add_item(order, variant, 1, user=self.user)
+
+    def reserved_order(self):
+        from apps.orders import services as orders
+
+        order = orders.create_order(self.shop, self.user)
+        orders.reserve_stock(order, self.user)
+        return order.pk
+
+    def test_two_formats_sold_at_the_same_time(self):
+        first, second = self.reserved_order(), self.reserved_order()
+        results = race_on_lock(
+            (StockMovement, 'save'),
+            lambda: self.sell(first, [self.pot.pk]),
+            lambda: self.sell(second, [self.bucket.pk]),
+        )
+        self.assertEqual([r for r in results.values() if isinstance(r, BaseException)], [])  # noqa: E501
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.stock_quantity, Decimal('83.000'))
+
+    def test_same_formats_in_opposite_order_no_deadlock(self):
+        first, second = self.reserved_order(), self.reserved_order()
+        results = race_on_lock(
+            (StockMovement, 'save'),
+            lambda: self.sell(first, [self.pot.pk, self.bucket.pk]),
+            lambda: self.sell(second, [self.bucket.pk, self.pot.pk]),
+        )
+        self.assertEqual([r for r in results.values() if isinstance(r, BaseException)], [])  # noqa: E501
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.stock_quantity, Decimal('78.750'))
+        self.assertEqual(
+            StockMovement.objects.filter(variant=self.pool, movement_type='reservation').count(),  # noqa: E501
+            4,
+        )
+        for variant in (self.pot, self.bucket):
+            variant.refresh_from_db()
+            self.assertEqual(variant.stock_quantity, 0)

@@ -1,0 +1,162 @@
+# Spécification — Stock commun d'un article (vrac et conditionnement à la demande)
+
+> À placer dans `docs/specs/spec_stock_commun.md`. Document de travail pour Claude Code : à lire en entier avant le premier lot, puis lot par lot.
+> Rédigée le 2026-12-08 à partir d'une lecture du dépôt (`apps/backend/apps/stock`, `products`, `orders`, `zakat`, `core`, `exports`, `public_pages` et `apps/frontend/components/products`) et d'une discussion avec le fondateur. Les points marqués **[À VÉRIFIER]** n'ont pas pu être confirmés dans le code : les contrôler avant d'écrire du code.
+
+## 0. Objectif
+
+Aujourd'hui le stock est compté **par format** (`ProductVariant.stock_quantity` = nombre de pots, de seaux…). Cela ne convient pas à un commerçant qui conditionne à la demande : il possède 100 kg de miel répartis dans des bidons de poids différents, et vend des seaux de 4, 7 ou 23 kg en transvasant. Il ne peut pas dire combien de seaux de 4 kg il « a ».
+
+Objectif : permettre, **article par article et format par format**, de choisir :
+
+1. **Stock par format** (comportement actuel, par défaut) : pots, bouteilles, pièces déjà conditionnées.
+2. **Stock commun** : une quantité unique du contenu (100 kg, 500 gélules, 40 L) dont chaque vente de format retranche le contenu du format (un seau de 4 kg retranche 4 kg).
+
+Le tout sans alourdir l'application : aucune nouvelle question tant qu'un article n'a qu'un format ; une seule question, en une phrase, quand il reçoit un deuxième format.
+
+## 1. Constats vérifiés dans le code
+
+| Constat | Conséquence |
+|---|---|
+| `ProductVariant.stock_quantity` est un cache : somme des `StockMovement` signés de la variante (`StockMovement._update_variant_cache`) | Le stock commun peut être une variante ordinaire : aucun nouveau mécanisme de cache |
+| `StockMovement.variant` est obligatoire (`RESTRICT`) et toutes les lectures (niveaux, exports, zakat, tableau de bord) partent de `ProductVariant` | Garder le mouvement sur une variante évite de toucher au modèle des mouvements et à ces lectures |
+| `create_movement()` est le seul point d'écriture ; il verrouille la ligne de la variante (`select_for_update`) | C'est ici que la vente d'un format est redirigée vers le stock commun |
+| Les 5 appels de `orders/services.py` (réservation, libération, ajout, modification, retrait de ligne) passent tous par `create_movement` | Aucun changement dans les commandes |
+| `ProductVariant.base_quantity` et `unit` existent déjà (« Quantité contenue par format ») mais sont descriptifs | Ils portent le contenu retranché ; `validate_base_quantity` existe dans les serializers |
+| La vente n'est jamais bloquée par le stock ; le stock négatif est toléré | Même règle pour le stock commun |
+| Les lectures qui comptent le stock par variante : `stock/services.py` (`stock_levels`, `build_levels_summary`), `products/services.py` (`STOCK_LEVELS`, `product_stock_totals`), `core/services.py` (`_qs_low_stock`), `zakat/services.py` (`_stock_variants`, `compute_stock_values`), `exports/stock_dataset.py` | Un format qui puise dans le stock commun a `stock_quantity = 0` en base : sans filtre, il serait compté « en rupture » et doublerait les valeurs |
+| La zakat valorise « quantité × prix de vente » **et** « quantité × prix d'achat » (`_line_value` : `F(prix) * F('stock_quantity')`, formats actifs d'articles actifs à stock > 0), arrondit **une seule fois** la somme (`_round` : centime, `ROUND_HALF_UP`) et signale les formats sans prix d'achat (`formats_without_purchase_price`) | Le stock commun entre dans ces mêmes sommes, une seule fois, avec les mêmes règles d'arrondi et de signalement (voir § 4, « Règles de calcul ») |
+| `docs/zakat_referentiel.md` (D5) : prix de vente au jour J (détail pour un détaillant, gros pour un grossiste) ou prix d'achat ; « formats sans prix : signalés, jamais ignorés en silence » ; aucune option recommandée | Le prix de vente du stock commun est choisi par le commerçant, jamais déduit par Mizan (décision 7) |
+| `create_entry` remplace `purchase_price` du format par le prix de l'entrée (dernier prix d'achat) | Même règle pour le stock commun, par unité de contenu (décision 6) |
+| `PublicCatalogVisibility` pointe une variante et lit `variant.is_out_of_stock` | La propriété du modèle doit tenir compte du stock commun |
+| Le nom de la variante par défaut est stocké en français (`'Par défaut'`, voir `plan_avancement.md`) | Ne pas répéter l'erreur : le stock commun est identifié par un booléen, jamais par son nom |
+| `ProductVariant.is_active`, `position` et la contrainte `unique_variant_packaging_per_product` s'appliquent à toutes les variantes | Le stock commun a un nom interne, jamais affiché |
+
+## 2. Décisions produit validées
+
+1. **Le choix se fait article par article, format par format.** Pas de réglage global de la boutique, pas de question à l'onboarding.
+2. **Par format par défaut.** Un article à un seul format ne change pas. La question n'apparaît qu'à l'ajout du deuxième format.
+3. **Une seule question, en une phrase** : « Chaque format a son propre stock » (pré-sélectionné) / « Un stock commun que je répartis en formats ». Elle n'apparaît que si les formats ont un contenu renseigné avec des unités compatibles.
+4. **Modèle** : le stock commun est une variante ordinaire, marquée `is_stock_pool`. Un format qui puise dedans a `stock_source` vers elle. Un article a au plus un stock commun. Les deux modes peuvent coexister sur un article (miel : seaux sur le stock commun, pots de 250 g comptés à la pièce).
+5. **Toute écriture de stock se fait sur le stock commun** (entrées, pertes, casse, usage interne, inventaire), en unité de contenu (kg, L, pièces). Seules les ventes (réservation, libération) passent par un format, converties automatiquement.
+6. **Disponibilité d'un format qui puise** : indisponible quand le stock commun est inférieur à son contenu. Le seuil d'alerte et le prix d'achat sont portés par le stock commun, par unité de contenu. **Prix d'achat = dernier prix d'achat par unité** (validé le 2026-12-08) : chaque entrée avec un prix remplace le prix d'achat, comme pour les formats actuels (`create_entry`). Pas de coût moyen pondéré.
+7. **Valeur de vente du stock commun (zakat, valeur du stock, exports)** (validé le 2026-12-08) : le commerçant saisit un **prix de vente de référence par unité de contenu** (par kg, par litre, par pièce), stocké dans `selling_price` du stock commun. Mizan n'en déduit aucun : il affiche seulement, à titre indicatif, le prix par unité de chaque format (ex. seau 4 kg : 12,50 €/kg ; seau 7 kg : 11,43 €/kg ; seau 23 kg : 10,00 €/kg) pour aider à choisir. Cela respecte D5 (« détail pour un détaillant, gros pour un grossiste », aucune option recommandée). Le prix de référence est **obligatoire et strictement positif** à la création du stock commun : jamais de valeur nulle silencieuse.
+8. **Exactitude des calculs** : aucune division dans les chiffres de la zakat ni de la valeur du stock (le prix par unité affiché pour l'aide est de l'affichage seulement) ; une seule opération par ligne, `stock × prix` ; un seul arrondi, sur la somme (règle de l'existant) ; le stock commun n'est jamais compté deux fois ; le nombre de seaux estimé (« environ 25 seaux de 4 kg ») est indicatif et n'entre dans aucun calcul.
+9. **Passage au stock commun plus tard** : action sur la fiche article, avec confirmation, qui convertit les stocks existants (§ lot 5). Le retour au stock par format est manuel.
+10. **Vocabulaire** : « stock commun » partout dans l'interface, jamais « réserve » ni « pool ». Français au vouvoiement ; fr, en et ar.
+
+## 3. Règles transverses (à respecter dans tous les lots)
+
+- Quantités et prix en `Decimal`, jamais `float`. Conversions d'unités par table de facteurs `Decimal`.
+- Aucune modification directe de `stock_quantity` : tout passe par `stock.services.create_movement()`.
+- Tout queryset filtré par `shop_id` ; toute écriture de stock verrouille d'abord la ligne du stock commun (même schéma que l'existant) ; pas de lecture-puis-écriture hors verrou.
+- Un format qui puise **n'a jamais de mouvement propre** : validation dans `create_movement` (erreur explicite) et dans les formulaires d'entrée, de sortie et d'inventaire.
+- Fonctions de moins de 50 lignes ; la logique métier dans `services.py`, jamais dans les vues ni les serializers.
+- Frontend : `typecheck`, `i18n:check`, `tokens:check`, `text:check` et `lint` avant tout commit ; un composant exporté par fichier ; pas de `useEffect` pour une action utilisateur.
+- Ne modifier que les fichiers nécessaires ; pas de refonte annexe.
+
+## 4. Modèle de données
+
+### `ProductVariant` (migration `products/00xx`)
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `is_stock_pool` | BOOLEAN NOT NULL DEFAULT false | Cette variante est le stock commun de l'article |
+| `stock_source` | FK vers `ProductVariant`, nullable, `on_delete=PROTECT`, `related_name='drawing_variants'` | Si renseigné, le format puise dans ce stock commun |
+
+Contraintes en base :
+- `CheckConstraint` : un stock commun ne puise pas dans un autre (`NOT (is_stock_pool AND stock_source IS NOT NULL)`) ;
+- `UniqueConstraint` partielle sur `product` quand `is_stock_pool` : un seul stock commun par article.
+
+Contraintes vérifiées par le service (elles portent sur plusieurs lignes) : même boutique, même article, la source est un stock commun, contenu strictement positif, unités compatibles.
+
+Le stock commun est créé avec `base_quantity = 1`, une `unit` (kg, L, piece, g, mL), `packaging_name` interne, `selling_price` = prix de vente de référence par unité (obligatoire, > 0, décision 7) et `is_active = true`. `stock_quantity` d'un format qui puise reste à 0 en base et n'est jamais lu : l'API expose une valeur calculée.
+
+### Unités (`apps/stock/units.py`, nouveau)
+
+Familles : masse (`g`, `kg`), volume (`mL`, `L`), pièces (`piece`), longueur (`m`). Le contenu d'un format exprimé dans l'unité du stock commun est `base_quantity × facteur(unité du format → unité du stock commun)`, avec des facteurs `Decimal` exacts (`1000`, `Decimal('0.001')`, jamais `float`). Deux unités de familles différentes sont refusées. **Précision** : la colonne `quantity` a 3 décimales ; si le contenu converti en a plus de 3 (ex. 0,5 g dans un stock en kg = 0,0005 kg), le format est **refusé avec un message clair** plutôt qu'arrondi : aucune quantité n'est jamais arrondie en silence.
+
+### Règles de calcul (zakat, valeur du stock, exports)
+
+Pour chaque ligne de stock :
+- **Format qui a son propre stock** : inchangé (`stock_quantity × prix`, formats actifs d'articles actifs, stock > 0).
+- **Stock commun** : une ligne par stock commun (article actif, stock commun actif, stock > 0), valeur de vente = `stock_quantity × selling_price` (prix de référence par unité), valeur d'achat = `stock_quantity × purchase_price` (dernier prix d'achat par unité), exclue et signalée si `purchase_price` est vide.
+- **Format qui puise** : jamais compté (son stock en base est 0 et il est exclu par le filtre `own_stock()`).
+- Stock commun à zéro ou négatif : exclu, comme aujourd'hui pour les formats.
+- Pas d'arrondi par ligne : `stock (3 décimales) × prix (2 décimales)` est exact en `Decimal` ; seule la **somme** est arrondie au centime (`_round`, `ROUND_HALF_UP`), comme le fait déjà `compute_stock_values`.
+- Signalement : un stock commun sans prix d'achat apparaît dans `formats_without_purchase_price` (avec son unité), jamais ignoré en silence.
+
+**Exemple de référence** (à reprendre dans les tests) : article A en stock commun, 87,250 kg, prix de vente de référence 11,50 €/kg, dernier prix d'achat 8,00 €/kg ; article B par format, 10 pots à 30,00 € (achat 12,00 €).
+- valeur de vente = 87,250 × 11,50 + 10 × 30,00 = 1003,375 + 300,00 = 1303,375 → **1303,38** (arrondi à la fin) ;
+- valeur d'achat = 87,250 × 8,00 + 10 × 12,00 = 698,00 + 120,00 = **818,00** ;
+- vente de 3 pots de 250 g depuis un stock commun en kg : sortie de 0,750 kg (stock : 87,250 → 86,500).
+
+## 5. Lots
+
+### Lot 1 — Backend : modèle et écriture du stock
+
+- Migration et contraintes du § 4.
+- `apps/stock/units.py` : table de facteurs, `content_in_unit(variant, unit)`, erreur claire si familles différentes.
+- `ProductVariant` : propriétés `is_drawing` (puise dans un stock commun) et `available_quantity` (stock du stock commun ÷ contenu pour un format qui puise ; `stock_quantity` sinon). `is_out_of_stock`, `is_low_stock`, `is_negative_stock` et `stock_state` des formats qui puisent se déduisent du stock commun : indisponible si stock < contenu ; négatif si stock < 0 ; faible si le stock commun est faible.
+- `create_movement()` : si la variante puise, verrouiller le stock commun, convertir `quantité × contenu`, écrire le mouvement sur le stock commun avec le libellé « 2 × Seau 4 kg » dans `reason` (et `order_id` conservé). Refuser entrée, sortie manuelle, ajustement sur un format qui puise. `limit_to_available` ne s'applique qu'au stock commun.
+- `products/services.py` : `set_stock_source(variant, pool)` et `create_stock_pool(product, unit, selling_price, ...)` avec toutes les validations, dont : prix de vente de référence strictement positif, contenu converti à 3 décimales au plus (sinon refus, jamais d'arrondi), unités de la même famille ; interdire de désactiver ou supprimer un stock commun dont des formats actifs puisent ; un stock commun n'est jamais supprimable tant que des formats puisent.
+- Tests : conversion g/kg et mL/L, vente d'un format qui puise (réservation, libération à l'annulation, modification de quantité), refus d'un mouvement manuel sur un format qui puise, deux ventes concurrentes sur le même stock commun, contraintes de la base.
+
+### Lot 2 — Backend : lectures et API
+
+- **Filtre commun** : une méthode de queryset `ProductVariant.objects.own_stock()` (= `stock_source__isnull=True`) utilisée dans toutes les lectures qui comptent le stock : `stock_levels`, `build_levels_summary`, `STOCK_STATES` via `stock_levels`, `core/services._qs_low_stock`, `zakat/services._stock_variants`, `exports/stock_dataset.py`, `products/services` (`_active_variants` des niveaux d'article, `product_stock_totals`). Le stock commun y figure (ligne « Miel — stock commun »), pas les formats qui puisent. **[À VÉRIFIER]** la liste complète avec `grep -rn "stock_quantity" apps/backend` avant d'écrire.
+- **Valeur du stock commun** : aucune nouvelle fonction de prix, aucun calcul dérivé. Le stock commun est une variante ordinaire (`selling_price` = prix de référence, `purchase_price` = dernier prix d'achat par unité) : `zakat._line_value` et `compute_stock_values` restent inchangés **dès que `_stock_variants` exclut les formats qui puisent** (filtre `own_stock()`). Les règles de calcul du § 4 s'appliquent telles quelles. Les lignes de la zakat (`_top_stock_lines`) et des exports portent aussi l'unité (kg, L, pièces) du stock commun.
+- **Tests de calcul** (zakat) : l'exemple de référence du § 4 (1303,38 et 818,00) ; un format qui puise n'ajoute jamais de valeur ; stock commun à zéro et négatif exclus ; stock commun sans prix d'achat signalé dans `formats_without_purchase_price` et exclu de la valeur d'achat ; la valeur de vente du stock commun reste dans la somme même sans prix d'achat ; égalité de la valeur du stock entre la zakat, la page Stock (`purchase_value`) et l'export (test d'égalité existant à étendre) ; fiche figée après le jour J et `refresh_stock` (comportement inchangé) ; aucune fuite d'une autre boutique.
+- **Serializers** : `ProductVariantSerializer` expose `is_stock_pool`, `stock_source` (id) et `available_quantity` ; pour un format qui puise, `stock_quantity` renvoie la quantité disponible calculée (le sélecteur de commande lit déjà ce champ pour avertir d'un stock négatif). `ProductSerializer` : la liste `variants` exclut le stock commun, qui sort dans un objet `stock_pool` (id, unité, stock, seuil, prix d'achat, état). Aucun `fields = '__all__'`.
+- **Écriture** : à la création et à la modification d'un article, une ligne de format accepte `uses_common_stock` (booléen) ; un objet `stock_pool` porte l'unité, le stock initial et le seuil. L'article ne contient jamais un format qui puise sans stock commun.
+- **Entrées, sorties, inventaire** (`load_stock_variants`) : accepter le stock commun, refuser un format qui puise avec un message explicite.
+- **Page publique** : `select_related('stock_source')` sur le catalogue pour éviter une requête par format. **[À VÉRIFIER]** les requêtes du catalogue public.
+- Journal d'audit : la création d'un stock commun et le passage d'un format au stock commun (voir `core/log_action`).
+- Tests : un test par lecture listée ci-dessus (un format qui puise n'est jamais compté deux fois), et l'API de lecture et d'écriture.
+
+### Lot 3 — Frontend : formulaire article
+
+- `StockModeChoice` (nouveau, un composant par fichier) : la question en une phrase, deux choix, affichée dans `ProductFormatsSection` quand l'article passe à deux formats et que les unités sont compatibles.
+- Mode **par format** : formulaire inchangé.
+- Mode **commun** : `ProductStockSection` affiche un seul champ « Stock total » (unité du stock commun), le seuil d'alerte et le **prix de vente de référence par unité** (obligatoire), sous lequel s'affiche, en lecture seule, le prix par unité de chaque format (« Seau 4 kg : 12,50 € / kg », etc.) pour aider à le fixer ; les lignes de format perdent la colonne stock (`FormatStock`, `FormatTableRow`, `FormatCard`) et gardent le contenu et le prix ; ligne d'estimation en lecture seule « environ 25 seaux de 4 kg » (jamais utilisée dans un calcul).
+- Entrée de stock sur le stock commun : prix d'achat saisi **par unité** (par kg) ; le libellé le dit explicitement.
+- Schéma Zod (`productFormSchema.ts`, `useProductFormats.ts`, `useSaveProduct.ts`) : `stock_mode`, stock commun, `uses_common_stock` par format ; le stock initial passe au stock commun.
+- En modification : stock actuel en lecture seule et lien « Entrée de stock » comme aujourd'hui (`StockEntryButton`).
+- Textes `articles.form.*` en fr, en, ar ; `npm run i18n:check`.
+
+### Lot 4 — Frontend : stock, commande, tableau de bord
+
+- Page Stock (`components/stock/levels/*`) : une ligne « Article — stock commun » avec le total ; pas de ligne pour les formats qui puisent ; état et seuil du stock commun.
+- Entrée, sortie, inventaire (`useStockEntryForm`, `useStockExitForm`, `StockVariantOptions`, `QuickEntryForm`) : le sélecteur propose le stock commun (quantité dans son unité), jamais un format qui puise.
+- Sélecteur de commande (`variantPick.ts`, `VariantView`, `DesktopInlineVariants`, `QuickAddProductForm`) : lit `stock_quantity` renvoyé par l'API ; le format indisponible s'ajoute quand même (la vente n'est jamais bloquée) avec l'avertissement habituel.
+- `LowStockList` du tableau de bord : lit les niveaux filtrés du lot 2.
+- Audits Playwright concernés : `stock`, `orders`, `articles` (**[À VÉRIFIER]** les noms exacts dans `apps/frontend/e2e/README.md`) ; ajouter un cas « article en stock commun ».
+
+### Lot 5 — Passage d'un article existant au stock commun, documentation
+
+- Service `convert_to_common_stock(product, user, unit)`, tout ou rien : crée le stock commun, y inscrit en une entrée la somme `stock × contenu` des formats choisis (négatifs compris), neutralise le stock propre de chaque format par un ajustement « Transféré au stock commun », puis renseigne `stock_source`. L'historique des mouvements est conservé. Action sur la fiche article avec confirmation.
+- Mise à jour de `docs/schema_base_donnees.md` (§ `product_variants`, sémantique du stock), de `docs/urs_saas_commercant_mobile.md` (nouvelles user stories), de `docs/plan_avancement.md` (voir § 7) et de `CLAUDE.md` (règle : un format qui puise n'a jamais de mouvement propre).
+- Mise à jour de `docs/zakat_referentiel.md` (§ 5, ligne « Stock ») : « Σ quantité × prix (D5), formats actifs à stock > 0 ; un stock commun compte une seule fois, à son prix de référence par unité saisi par le commerçant (vente) ou au dernier prix d'achat par unité (achat) ». Lire ce document en entier avant de toucher au module zakat.
+
+## 6. Composants et patterns à réutiliser
+
+- `create_movement`, `adjust_to_count`, `create_entry`, `create_exit` (`apps/backend/apps/stock/services.py`) : ne rien dupliquer, rediriger dans `create_movement`.
+- `FormSection`, `FormField`, `FIELD_CONTROL`, `StockEntryButton`, `useFormatNumber` pour l'interface.
+- Les tests de concurrence et de stock existants dans `apps/backend/apps/stock/tests.py` comme modèle.
+
+## 7. Lignes à ajouter dans `docs/plan_avancement.md`
+
+### Lot 9 — Stock commun (vrac et conditionnement à la demande)
+
+- [ ] Lot 1 — Modèle (`is_stock_pool`, `stock_source`), unités compatibles, redirection dans `create_movement`
+- [ ] Lot 2 — Lectures (niveaux, tableau de bord, zakat, exports, page publique) et API
+- [ ] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée
+- [ ] Lot 4 — Pages Stock, sélecteur de commande, tableau de bord
+- [ ] Lot 5 — Conversion d'un article existant, documentation
+
+## 8. Questions ouvertes (à trancher avant ou pendant le lot concerné)
+
+1. **Traçabilité des ventes** : le libellé « 2 × Seau 4 kg » est dans `reason`. Faut-il une colonne `StockMovement.via_variant` pour filtrer l'historique par format ? Proposition : non en V1, le lien avec la commande suffit.
+2. **Plusieurs lignes d'une même commande sur un même stock commun** : l'avertissement de stock négatif compare chaque ligne séparément. Proposition : accepter cette limite en V1, la vente n'est jamais bloquée.
+3. **Prix d'achat par unité arrondi au centime** : `purchase_price` a 2 décimales ; un seau de 7 kg payé 80,00 € donne 11,43 €/kg (réel : 11,428571…), soit un écart de 0,001 € par kg. Limite acceptée en V1, identique à celle des formats actuels ; l'écran d'entrée la mentionne seulement si l'écart dépasse un centime. Passer `purchase_price` à 4 décimales serait une évolution séparée, touchant tout le stock.
+4. **Casse d'un seau** : une perte se saisit sur le stock commun, en kg (décision 5). Faut-il un raccourci « perte d'un seau de N kg » ? Proposition : non en V1.

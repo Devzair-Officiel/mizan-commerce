@@ -1,4 +1,6 @@
 import uuid
+from decimal import ROUND_FLOOR, Decimal
+
 from django.db import models
 from django.db.models.functions import Lower
 from apps.shops.models import Shop
@@ -79,6 +81,18 @@ class ProductVariant(models.Model):
     barcode = models.CharField(max_length=64, blank=True)
     position = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    # Stock commun de l'article (vrac) : son stock est en unité de contenu.
+    is_stock_pool = models.BooleanField(default=False)
+    # Format qui puise dans le stock commun : il n'a jamais de mouvement propre.
+    # DO_NOTHING, pas RESTRICT : RESTRICT ferait dépendre ProductVariant de
+    # lui-même, le collecteur renoncerait à trier et supprimerait la boutique
+    # avant ses articles. Les services refusent la suppression d'un stock commun
+    # dans lequel des formats puisent (StockPoolInUseError) ; la clé étrangère,
+    # vérifiée au commit, rattrape une suppression directe.
+    stock_source = models.ForeignKey(
+        'self', on_delete=models.DO_NOTHING, null=True, blank=True,
+        related_name='drawing_variants',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -100,14 +114,44 @@ class ProductVariant(models.Model):
                 condition=~models.Q(sku=''),
                 name='unique_variant_sku_per_shop',
             ),
+            models.CheckConstraint(
+                condition=~models.Q(is_stock_pool=True, stock_source__isnull=False),
+                name='stock_pool_has_no_source',
+            ),
+            models.UniqueConstraint(
+                fields=['product'],
+                condition=models.Q(is_stock_pool=True),
+                name='unique_stock_pool_per_product',
+            ),
         ]
 
     def __str__(self):
         return f'{self.product.name} — {self.packaging_name}'
 
     @property
+    def is_drawing(self) -> bool:
+        """Format qui puise dans le stock commun de l'article."""
+        return self.stock_source_id is not None
+
+    def content_in_pool(self) -> Decimal:
+        """Contenu du format exprimé dans l'unité de son stock commun."""
+        from apps.stock.units import content_in_unit
+        return content_in_unit(self, self.stock_source.unit)
+
+    @property
+    def available_quantity(self) -> Decimal:
+        """Formats disponibles. Pour un format qui puise : nombre de formats
+        entiers que contient le stock commun (indicatif, jamais calculé dessus)."""
+        if not self.is_drawing:
+            return self.stock_quantity
+        ratio = self.stock_source.stock_quantity / self.content_in_pool()
+        return ratio.to_integral_value(rounding=ROUND_FLOOR)
+
+    @property
     def is_low_stock(self):
         from decimal import Decimal
+        if self.is_drawing:
+            return not self.is_out_of_stock and self.stock_source.is_low_stock
         return (
             self.low_stock_threshold is not None
             and self.stock_quantity <= self.low_stock_threshold
@@ -116,14 +160,20 @@ class ProductVariant(models.Model):
 
     @property
     def is_out_of_stock(self):
-        """Rien à vendre (zéro ou négatif) : la page publique l'affiche indisponible."""
+        """Rien à vendre (zéro ou négatif) : la page publique l'affiche indisponible.
+
+        Format qui puise : le stock commun ne contient pas un format entier."""
         from decimal import Decimal
+        if self.is_drawing:
+            return self.stock_source.stock_quantity < self.content_in_pool()
         return self.stock_quantity <= Decimal('0')
 
     @property
     def is_negative_stock(self) -> bool:
         """Stock passé sous zéro par une vente : à régulariser par une entrée."""
         from decimal import Decimal
+        if self.is_drawing:
+            return self.stock_source.is_negative_stock
         return self.stock_quantity < Decimal('0')
 
     @property

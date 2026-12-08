@@ -22,7 +22,7 @@ from apps.core.storage import (
     delete_object, download_bytes, get_signed_url, upload_fileobj,
 )
 
-from .constants import DEFAULT_VARIANT_NAME
+from .constants import DEFAULT_VARIANT_NAME, STOCK_POOL_NAME
 from .models import Product, ProductVariant
 
 if TYPE_CHECKING:
@@ -42,6 +42,8 @@ __all__ = (
     'delete_unused_variant', 'VariantInUseError', 'update_product', 'sync_variants',
     'product_stock_totals', 'product_sales', 'SALES_DAYS',
     'create_service_from_line', 'ProductNameTakenError',
+    'create_stock_pool', 'set_stock_source', 'check_stock_pools',
+    'check_variant_update', 'StockPoolInUseError',
 )
 
 PRODUCT_SEARCH_FIELDS = ('name', 'variants__sku', 'variants__barcode')
@@ -303,6 +305,15 @@ class VariantInUseError(Exception):
         super().__init__('Ce format a déjà servi : retirez-le de la vente.')
 
 
+class StockPoolInUseError(VariantInUseError):
+    """Stock commun dans lequel des formats puisent : jamais supprimé."""
+
+    def __init__(self) -> None:
+        Exception.__init__(
+            self, 'Des formats puisent dans ce stock commun : il ne peut pas être supprimé.',  # noqa: E501
+        )
+
+
 def create_product(
     shop: Shop,
     user: User,
@@ -397,6 +408,10 @@ def create_variant(
 
 _INITIAL_MOVEMENT = Q(is_initial=True)
 
+# Ordre des verrous sur les formats d'un article : le stock commun d'abord,
+# comme `create_movement` et `set_stock_source` (pas d'interblocage).
+_POOL_FIRST = ('-is_stock_pool', 'position', 'created_at')
+
 
 def _variants_have_served(variants: QuerySet[ProductVariant]) -> bool:
     """Une ligne de commande, ou un mouvement autre que le stock initial."""
@@ -418,10 +433,19 @@ def _delete_unused_variants(variants: QuerySet[ProductVariant]) -> None:
     """
     from apps.stock.models import StockMovement
 
-    list(variants.select_for_update())
+    locked = list(variants.select_for_update().order_by(*_POOL_FIRST))
+    if _pools_still_drawn(locked):
+        raise StockPoolInUseError()
     if _variants_have_served(variants):
         raise ProductInUseError()
     StockMovement.objects.filter(variant__in=variants).delete()
+
+
+def _pools_still_drawn(variants: Sequence[ProductVariant]) -> bool:
+    """Un stock commun de la liste dans lequel puise un format hors de la liste."""
+    ids = [v.pk for v in variants]
+    others = ProductVariant.objects.filter(stock_source_id__in=ids).exclude(pk__in=ids)
+    return others.exists()
 
 
 def served_variant_ids(product: Product) -> set[uuid.UUID]:
@@ -553,6 +577,8 @@ def _remove_variants(product: Product, variants: list[ProductVariant]) -> None:
     removed = ProductVariant.objects.filter(pk__in=[v.pk for v in variants])
     try:
         _delete_unused_variants(removed)
+    except StockPoolInUseError as exc:
+        raise ValidationError({'variants': [str(exc)]}) from None
     except ProductInUseError:
         raise ValidationError({'variants': [str(VariantInUseError())]}) from None
     removed.delete()
@@ -594,7 +620,8 @@ def sync_variants(
     with transaction.atomic():
         current = {
             v.pk: v
-            for v in ProductVariant.objects.select_for_update().filter(product=product)
+            for v in ProductVariant.objects.select_for_update()
+            .filter(product=product).order_by(*_POOL_FIRST)
         }
         _check_variant_rows(product, rows, current)
         kept = {row.get('id') for row in rows}
@@ -605,6 +632,7 @@ def sync_variants(
         for position, row in enumerate(rows):
             if not row.get('id'):
                 _create_variant_row(product, user, row, position)
+        check_stock_pools(product)
 
 
 def update_product(
@@ -638,6 +666,153 @@ def reactivate_product(product: Product) -> None:
         enforce_product_limit(product.shop, reactivating=product)
         product.is_active = True
         product.save(update_fields=['is_active', 'updated_at'])
+
+
+# ─── Stock commun (vrac et conditionnement à la demande) ────────────────────
+
+POOL_BASE_QUANTITY_MESSAGE = 'Le contenu du stock commun reste fixé à 1.'
+POOL_EXISTS_MESSAGE = 'Cet article a déjà un stock commun.'
+POOL_PRICE_MESSAGE = (
+    'Le prix de vente de référence par unité doit être strictement positif.'
+)
+
+
+def _pool_errors(
+    base_quantity: Decimal | None, selling_price: Decimal | None,
+) -> dict[str, list[str]]:
+    """Règles propres au stock commun : contenu 1, prix de référence > 0."""
+    errors: dict[str, list[str]] = {}
+    if base_quantity != 1:
+        errors['base_quantity'] = [POOL_BASE_QUANTITY_MESSAGE]
+    if selling_price is None or selling_price <= 0:
+        errors['selling_price'] = [POOL_PRICE_MESSAGE]
+    return errors
+
+
+def create_stock_pool(
+    product: Product,
+    unit: str,
+    selling_price: Decimal,
+    *,
+    user: User | None = None,
+    purchase_price: Decimal | None = None,
+    low_stock_threshold: Decimal | None = None,
+    initial_stock: Decimal | None = None,
+) -> ProductVariant:
+    """Stock commun de l'article, en `unit`, et son stock initial : tout ou rien.
+
+    `selling_price` est le prix de vente de référence par unité, saisi par le
+    commerçant (jamais déduit). Un seul stock commun par article.
+    """
+    from apps.stock.units import UNIT_FAMILIES
+
+    errors = _pool_errors(Decimal('1'), selling_price)
+    if unit not in UNIT_FAMILIES:
+        errors['unit'] = ['Unité inconnue.']
+    if product.type != 'product':
+        errors['product'] = ["Un service n'a pas de stock commun."]
+    elif ProductVariant.objects.filter(product=product, is_stock_pool=True).exists():
+        errors['product'] = [POOL_EXISTS_MESSAGE]
+    if errors:
+        raise ValidationError(errors)
+    data = {
+        'packaging_name': STOCK_POOL_NAME, 'unit': unit, 'base_quantity': Decimal('1'),
+        'selling_price': selling_price, 'purchase_price': purchase_price,
+        'low_stock_threshold': low_stock_threshold, 'is_stock_pool': True,
+    }
+    try:
+        with transaction.atomic():
+            return create_variant(product, user, data, initial_stock)
+    except IntegrityError:
+        raise ValidationError({'product': [POOL_EXISTS_MESSAGE]}) from None
+
+
+def _stock_source_errors(variant: ProductVariant, pool: ProductVariant | None) -> list[str]:  # noqa: E501
+    """Rattachement refusé : autre boutique ou article, source qui n'est pas un
+    stock commun actif, stock propre restant, contenu non convertible."""
+    from apps.stock.units import UnitConversionError, content_in_unit
+
+    if pool is None or pool.product_id != variant.product_id:
+        return ['Le stock commun doit appartenir au même article.']
+    if not pool.is_stock_pool:
+        return ["La source doit être le stock commun de l'article."]
+    if variant.is_stock_pool:
+        return ['Un stock commun ne puise pas dans un autre.']
+    if not pool.is_active:
+        return ['Ce stock commun est désactivé.']
+    if variant.stock_quantity != 0:
+        return [
+            f'« {variant.packaging_name} » a encore son propre stock '
+            f"({variant.stock_quantity.normalize():f}) : ramenez-le à zéro d'abord."
+        ]
+    try:
+        content_in_unit(variant, pool.unit)
+    except UnitConversionError as exc:
+        return [str(exc)]
+    return []
+
+
+def set_stock_source(variant: ProductVariant, pool: ProductVariant) -> ProductVariant:
+    """Le format puise désormais dans le stock commun `pool`.
+
+    Verrous : le stock commun d'abord, puis le format (même ordre que
+    `create_movement`). Le format ne doit plus avoir de stock propre.
+    """
+    with transaction.atomic():
+        locked_pool = ProductVariant.objects.select_for_update().filter(
+            pk=pool.pk, shop_id=variant.shop_id,
+        ).first()
+        locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
+        if locked_pool is not None and locked.stock_source_id == locked_pool.pk:
+            return locked
+        errors = _stock_source_errors(locked, locked_pool)
+        if errors:
+            raise ValidationError({'stock_source': errors})
+        locked.stock_source = locked_pool
+        locked.save(update_fields=['stock_source', 'updated_at'])
+    variant.stock_source = locked_pool
+    return locked
+
+
+def check_variant_update(variant: ProductVariant, data: Mapping[str, object]) -> None:
+    """Avant la modification d'un format : verrouille le stock commun de
+    l'article (avant le format) ; un stock commun garde son unité, un contenu
+    de 1 et un prix de référence strictement positif."""
+    pool = ProductVariant.objects.select_for_update().filter(
+        product_id=variant.product_id, is_stock_pool=True,
+    ).first()
+    if pool is None or pool.pk != variant.pk:
+        return
+    errors = _pool_errors(
+        data.get('base_quantity', pool.base_quantity),
+        data.get('selling_price', pool.selling_price),
+    )
+    if data.get('unit', pool.unit) != pool.unit:
+        errors['unit'] = ["L'unité du stock commun ne change pas une fois créé."]
+    if errors:
+        raise ValidationError(errors)
+
+
+def check_stock_pools(product: Product) -> None:
+    """État final des formats de l'article : le stock commun respecte ses
+    règles, reste actif tant qu'un format actif y puise, et le contenu de
+    chaque format qui y puise reste convertible dans son unité."""
+    from apps.stock.units import UnitConversionError, content_in_unit
+
+    pool = ProductVariant.objects.filter(product=product, is_stock_pool=True).first()
+    if pool is None:
+        return
+    errors = [m for ms in _pool_errors(pool.base_quantity, pool.selling_price).values() for m in ms]  # noqa: E501
+    drawing = list(pool.drawing_variants.all())
+    if not pool.is_active and any(v.is_active for v in drawing):
+        errors.append('Des formats en vente puisent dans ce stock commun : il reste actif.')  # noqa: E501
+    for variant in drawing:
+        try:
+            content_in_unit(variant, pool.unit)
+        except UnitConversionError as exc:
+            errors.append(f'« {variant.packaging_name} » : {exc}')
+    if errors:
+        raise ValidationError({'variants': errors})
 
 
 SALES_DAYS = 30
