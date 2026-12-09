@@ -28,7 +28,9 @@ from rest_framework.exceptions import ValidationError
 from apps.core.audit import log_action
 from apps.core.storage import delete_object, upload_fileobj
 from apps.products.models import ProductVariant
-from apps.stock.services import EntryLine, EntryReference, create_entry
+from apps.stock.services import (
+    DRAWING_VARIANT_MESSAGE, EntryLine, EntryReference, create_entry,
+)
 
 from .ai_client import (
     AiProductScanLocal,
@@ -529,6 +531,10 @@ def _validate_stock_line_business(
         raise ReviewPayloadValidationError(
             'Variante invalide ou inaccessible pour cette boutique.'
         )
+    if variant.is_drawing:
+        # Décision 5 de la spec : une facture fournisseur entre sur le stock
+        # commun, dans son unité, jamais sur un format qui y puise.
+        raise ReviewPayloadValidationError(DRAWING_VARIANT_MESSAGE)
 
 
 def _validate_ignore_line(line: dict) -> None:

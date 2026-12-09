@@ -10,6 +10,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from .errors import StockRuleError
+
 if TYPE_CHECKING:
     from apps.products.models import ProductVariant
 
@@ -32,7 +34,7 @@ UNIT_FAMILIES: dict[str, tuple[str, Decimal]] = {
 }
 
 
-class UnitConversionError(ValueError):
+class UnitConversionError(StockRuleError):
     """Unités incompatibles, ou contenu impossible à exprimer exactement."""
 
 

@@ -1,12 +1,13 @@
 """Export du stock (URS-059) : une ligne par format suivi, au jour de l'export.
 
 Mêmes formats que la page Stock (`stock.services.stock_levels`) : formats actifs
-des articles actifs, services exclus (ils n'ont pas de stock). Valeur estimée
-d'une ligne : max(0, quantité) × prix d'achat, vide sans prix d'achat ; son total
-est celui du stock de la zakat (Σ quantité positive × prix d'achat, arrondi au
-centime), vérifié par les tests. Périmètre « à réapprovisionner » : négatif,
-rupture et faible — un stock négatif est une rupture que l'inventaire n'a pas
-encore régularisée.
+des articles actifs, services exclus (ils n'ont pas de stock). Le stock commun
+est une ligne « Stock commun (kg) » ; les formats qui y puisent n'en ont pas.
+Valeur estimée d'une ligne : max(0, quantité) × prix d'achat, vide sans prix
+d'achat ; son total est celui du stock de la zakat (Σ quantité positive × prix
+d'achat, arrondi au centime), vérifié par les tests. Périmètre « à
+réapprovisionner » : négatif, rupture et faible — un stock négatif est une
+rupture que l'inventaire n'a pas encore régularisée.
 """
 
 from __future__ import annotations
@@ -114,6 +115,14 @@ def _stock_totals(
     return totals, note
 
 
+def _variant_label(variant: ProductVariant, texts: dict[str, str]) -> str:
+    """Nom du format ; « Stock commun (kg) » pour le stock commun (nom interne)."""
+    if not variant.is_stock_pool:
+        return variant.packaging_name
+    unit = texts.get(f'stock.unit.{variant.unit}', variant.unit)
+    return texts['stock.pool'].format(unit=unit)
+
+
 def _stock_rows(qs: QuerySet[ProductVariant], lang: str) -> Iterator[ExportRow]:
     """Une ligne par format, lue par paquets ; valeur vide sans prix d'achat."""
     texts = TEXTS[lang]
@@ -122,7 +131,7 @@ def _stock_rows(qs: QuerySet[ProductVariant], lang: str) -> Iterator[ExportRow]:
         value = None if price is None else cents(max(variant.stock_quantity, ZERO) * price)  # noqa: E501
         yield ExportRow(values={
             'product': variant.product.name,
-            'variant': variant.packaging_name,
+            'variant': _variant_label(variant, texts),
             'sku': variant.sku,
             'quantity': variant.stock_quantity,
             'threshold': variant.low_stock_threshold,

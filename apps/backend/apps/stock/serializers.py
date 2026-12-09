@@ -13,7 +13,8 @@ _GROUP_OF_TYPE = {t: group for group, types in MOVEMENT_GROUPS.items() for t in 
 class StockMovementSerializer(serializers.ModelSerializer):
     product_id = serializers.UUIDField(source='variant.product_id', read_only=True)
     product_name = serializers.CharField(source='variant.product.name', read_only=True)
-    variant_name = serializers.CharField(source='variant.packaging_name', read_only=True)  # noqa: E501
+    variant_name = serializers.CharField(source='variant.display_packaging_name', read_only=True)  # noqa: E501
+    is_stock_pool = serializers.BooleanField(source='variant.is_stock_pool', read_only=True)  # noqa: E501
     unit = serializers.CharField(source='variant.unit', read_only=True)
     created_by_email = serializers.EmailField(source='created_by.email', read_only=True)
     movement_type_display = serializers.CharField(source='get_movement_type_display', read_only=True)  # noqa: E501
@@ -28,7 +29,8 @@ class StockMovementSerializer(serializers.ModelSerializer):
     class Meta:
         model = StockMovement
         fields = (
-            'id', 'variant', 'variant_name', 'product_id', 'product_name', 'unit',
+            'id', 'variant', 'variant_name', 'is_stock_pool', 'product_id',
+            'product_name', 'unit',
             'movement_type', 'movement_type_display', 'type_group',
             'quantity', 'signed_quantity', 'reason', 'order_id',
             'order_number', 'order_status',
@@ -172,6 +174,7 @@ class StockLevelSerializer(serializers.ModelSerializer):
         max_digits=20, decimal_places=2, read_only=True, allow_null=True,
     )
     last_movement_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    packaging_name = serializers.CharField(source='display_packaging_name', read_only=True)  # noqa: E501
 
     class Meta:
         model = ProductVariant
@@ -179,5 +182,6 @@ class StockLevelSerializer(serializers.ModelSerializer):
             'id', 'product_id', 'product_name', 'packaging_name', 'unit',
             'sku', 'barcode', 'stock_quantity', 'low_stock_threshold',
             'purchase_price', 'state', 'purchase_value', 'last_movement_at',
+            'is_stock_pool',
         )
         read_only_fields = fields

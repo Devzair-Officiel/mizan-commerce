@@ -339,6 +339,8 @@ def _candidate_to_jsonable(candidate: VariantCandidate) -> dict:
         'packaging_name': candidate.packaging_name,
         'match_kind': candidate.match_kind,
         'similarity_score': candidate.similarity_score,
+        'unit': candidate.unit,
+        'is_stock_pool': candidate.is_stock_pool,
     }
 
 

@@ -99,6 +99,9 @@ class VariantCandidate(NamedTuple):
     # Score ALGORITHMIQUE 0..100 — pure comparaison de chaînes,
     # PAS une confiance IA.
     similarity_score: int
+    # Stock commun : l'écran impose la saisie dans son unité, au prix par unité.
+    unit: str = 'piece'
+    is_stock_pool: bool = False
 
 
 class MatchedInvoiceLine(NamedTuple):
@@ -192,9 +195,11 @@ def _candidate_from_variant(
         variant_id=str(v.pk),
         product_id=str(v.product_id),
         product_name=v.product.name,
-        packaging_name=v.packaging_name,
+        packaging_name=v.display_packaging_name,
         match_kind=kind,
         similarity_score=score,
+        unit=v.unit,
+        is_stock_pool=v.is_stock_pool,
     )
 
 
@@ -337,7 +342,9 @@ def match_invoice_lines_to_variants(
       un shop désaligné du product parent, on ne l'exfiltre pas ici) ;
     - variants inactifs exclus ;
     - products inactifs exclus ;
-    - products `type='service'` exclus (pas de stock physique à matcher).
+    - products `type='service'` exclus (pas de stock physique à matcher) ;
+    - formats qui puisent dans un stock commun exclus : une facture entre sur
+      le stock commun (décision 5 de la spec), candidat à part entière.
     """
     variants_qs = (
         ProductVariant.objects
@@ -349,6 +356,7 @@ def match_invoice_lines_to_variants(
             product__is_active=True,
             product__type='product',
         )
+        .own_stock()
     )
     variants = list(variants_qs)
     formats_per_product = Counter(v.product_id for v in variants)
@@ -359,7 +367,7 @@ def match_invoice_lines_to_variants(
             sku=_normalize_text(v.sku),
             name=_normalize_text(v.product.name),
             name_plus_packaging=_normalize_text(
-                f'{v.product.name} {v.packaging_name}'
+                f'{v.product.name} {v.display_packaging_name}'
             ),
             only_format=formats_per_product[v.product_id] == 1,
         )
