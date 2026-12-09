@@ -521,6 +521,8 @@ def delete_unused_variant(variant: ProductVariant) -> None:
         except ProductInUseError:
             raise VariantInUseError() from None
         variant.delete()
+        if variant.stock_source_id:
+            check_stock_pools(variant.product)
 
 
 # ─── Tableau des formats du formulaire article ──────────────────────────────
@@ -549,7 +551,10 @@ def _create_variant_row(
     data.setdefault('position', position)
     if not row.get('uses_common_stock'):
         return create_variant(product, user, data, row.get('initial_stock'))
-    assert pool is not None  # refusé avant par `_drawing_row_errors`
+    if pool is None:  # déjà refusé par `_drawing_row_errors` : jamais d'assert
+        raise ValidationError({'variants': {
+            position: {'uses_common_stock': [POOL_MISSING_MESSAGE]},
+        }})
     variant = create_variant(product, user, data)
     try:
         return set_stock_source(variant, pool, user=user)
@@ -565,6 +570,10 @@ EXISTING_TO_POOL_MESSAGE = (
 )
 DETACH_FROM_POOL_MESSAGE = (
     "Ce format puise dans le stock commun : il ne s'en détache pas."
+)
+POOL_MISSING_MESSAGE = "Créez d'abord le stock commun de l'article."
+POOL_WITHOUT_FORMAT_MESSAGE = (
+    'Ajoutez au moins un format qui puise dans le stock commun.'
 )
 _DRAWING_FIELD_MESSAGES = {
     'initial_stock': (
@@ -596,7 +605,7 @@ def _drawing_row_errors(
     if not wanted:
         return {}
     if pool is None:
-        return {'uses_common_stock': ["Créez d'abord le stock commun de l'article."]}
+        return {'uses_common_stock': [POOL_MISSING_MESSAGE]}
     errors = {
         field: [message] for field, message in _DRAWING_FIELD_MESSAGES.items()
         if row.get(field)
@@ -981,7 +990,8 @@ def check_variant_update(variant: ProductVariant, data: Mapping[str, object]) ->
 
 def check_stock_pools(product: Product) -> None:
     """État final des formats de l'article : le stock commun respecte ses
-    règles, reste actif tant qu'un format actif y puise, et le contenu de
+    règles, reste actif tant qu'un format actif y puise, a au moins un format
+    en vente qui y puise (sinon il ne servirait à rien), et le contenu de
     chaque format qui y puise reste convertible dans son unité."""
     from apps.stock.units import UnitConversionError, content_in_unit
 
@@ -992,6 +1002,8 @@ def check_stock_pools(product: Product) -> None:
     drawing = list(pool.drawing_variants.all())
     if not pool.is_active and any(v.is_active for v in drawing):
         errors.append('Des formats en vente puisent dans ce stock commun : il reste actif.')  # noqa: E501
+    elif pool.is_active and not any(v.is_active for v in drawing):
+        errors.append(POOL_WITHOUT_FORMAT_MESSAGE)
     for variant in drawing:
         try:
             content_in_unit(variant, pool.unit)

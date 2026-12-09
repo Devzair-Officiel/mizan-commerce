@@ -12,6 +12,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.core.models import AuditLog
@@ -373,7 +374,9 @@ class StockPoolUpdateApiTest(_ApiCase):
         )
 
     def test_existing_format_neither_attached_nor_detached(self):
-        lin = self.create([format_row('Taille S')], name='Lin').data
+        lin = self.create(
+            [format_row('Taille S'), drawing_row('Coupon 4 kg', '4')], name='Lin'
+        ).data
         own = {'id': lin['variants'][0]['id'], **format_row('Taille S')}
         cases = (
             (
@@ -445,6 +448,91 @@ class StockPoolUpdateApiTest(_ApiCase):
         self.assertEqual(
             ProductVariant.objects.filter(product_id=self.product_id).count(), 4
         )  # noqa: E501
+
+
+class StockPoolWithoutFormatApiTest(_ApiCase):
+    """Un stock commun sans format en vente qui y puise ne sert à rien : refusé
+    à la création comme en modification (lot 3, correctif b)."""
+
+    def assert_refused(self, response):
+        self.assertEqual(
+            self.errors(response)['variants'], [services.POOL_WITHOUT_FORMAT_MESSAGE]
+        )
+
+    def test_pool_with_no_format_refused(self):
+        self.assertIn('variants', self.errors(self.create([])))
+        with self.assertRaises(ValidationError) as caught:
+            services.create_product(
+                self.shop,
+                self.user,
+                {'name': 'Miel', 'type': 'product'},
+                [],
+                {'unit': 'kg', 'selling_price': Decimal('11.50')},
+            )
+        self.assertEqual(
+            caught.exception.detail['variants'], [services.POOL_WITHOUT_FORMAT_MESSAGE]
+        )
+        self.assertFalse(Product.objects.filter(shop=self.shop).exists())
+
+    def test_pool_without_drawing_format_refused(self):
+        self.assert_refused(self.create([format_row('Pot'), format_row('Seau')]))
+        self.assertFalse(Product.objects.filter(shop=self.shop).exists())
+
+    def test_pool_added_alone_on_update_refused(self):
+        lin = self.create([format_row('Taille S')], stock_pool=None, name='Lin').data
+        response = self.patch(
+            lin['id'], {'stock_pool': {'unit': 'm', 'selling_price': '9.00'}}
+        )
+        self.assert_refused(response)
+        self.assertFalse(
+            ProductVariant.objects.filter(
+                product_id=lin['id'], is_stock_pool=True
+            ).exists()  # noqa: E501
+        )
+
+    def test_last_drawing_format_stays_on_sale(self):
+        lin = self.create([format_row('Taille S')], stock_pool=None, name='Lin').data
+        own = {'id': lin['variants'][0]['id'], **format_row('Taille S')}
+        response = self.patch(
+            lin['id'],
+            {
+                'stock_pool': {'unit': 'm', 'selling_price': '9.00'},
+                'variants': [own, drawing_row('Coupon 2 m', '2', 'm')],
+            },
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        coupon = next(v for v in response.data['variants'] if v['stock_source'])
+        rows = [
+            own,
+            {
+                'id': coupon['id'],
+                **format_row('Coupon 2 m', '50.00'),
+                'is_active': False,
+            },
+        ]  # noqa: E501
+        self.assert_refused(self.patch(lin['id'], {'variants': rows}))
+        url = reverse('product-variant-detail', args=[lin['id'], coupon['id']])
+        response = self.client.patch(url, {'is_active': False}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(ProductVariant.objects.get(pk=coupon['id']).is_active)
+
+
+class DrawingRowWithoutPoolServiceTest(_ApiCase):
+    def test_refused_as_a_validation_error(self):
+        """Sans stock commun, une ligne qui puise est refusée (400), jamais un
+        `assert` (désactivé par `python -O`)."""
+        product = Product.objects.create(shop=self.shop, name='Miel', type='product')
+        with self.assertRaises(ValidationError) as caught:
+            services._create_variant_row(
+                product, self.user, drawing_row('Seau 4 kg', '4'), 2, None
+            )
+        self.assertEqual(
+            caught.exception.detail['variants'][2]['uses_common_stock'],
+            [services.POOL_MISSING_MESSAGE],
+        )
+        self.assertFalse(ProductVariant.objects.filter(product=product).exists())
 
 
 class StockPoolIsolationApiTest(_ApiCase):
