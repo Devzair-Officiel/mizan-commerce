@@ -15,6 +15,7 @@ docker compose run --rm e2e npm run audit:zakat               # zakat : accueil,
 docker compose run --rm e2e npm run audit:products-list       # liste Articles et services
 docker compose run --rm e2e npm run audit:product-form        # formulaire article
 docker compose run --rm e2e npm run audit:product-formats     # formats dans le formulaire article (création, modification)
+docker compose run --rm e2e npm run audit:common-stock        # article en stock commun (question, création 4/7/23 kg, modification)
 docker compose run --rm e2e npm run audit:product-photos      # photos d'articles au format carré
 docker compose run --rm e2e npm run audit:product-scan        # scan d'emballage (endpoint simulé)
 docker compose run --rm e2e npm run audit:stock               # stock : niveaux, mouvements, entrées, sorties
@@ -111,6 +112,11 @@ Code de sortie 0 = tout est conforme, 1 = au moins une vérification en échec (
   - modification, un format vendu (commande créée par l'API) : stock en lecture seule avec « + Entrée » (entrée rapide), 4e format avec stock initial, format vendu retiré de la vente (pas de « Supprimer »), format jamais utilisé supprimé, le tout enregistré en une fois ;
   - retour à un format unique : la dernière ligne ne se supprime pas, « Revenir à un format unique » rend Prix et Stock avec les valeurs saisies, un seul format au nom par défaut ;
   - nettoyage : commandes annulées, articles vendus désactivés, articles à format unique supprimés.
+- `audit-common-stock.mjs` — article en stock commun dans le formulaire article, mêmes tailles, thèmes et langues :
+  - question du stock commun : en pièces, le lien « Ces formats partagent le même stock ? » l'ouvre (par format pré-choisi, formulaire inchangé, sans colonne Contenu) ; en kg elle reste affichée ; « Un stock commun » ajoute la colonne Contenu (focus) et la carte « Stock commun », les lignes perdent stock, prix d'achat et seuil ;
+  - création de 3 seaux de 4, 7 et 23 kg à 50, 80 et 230 €, 100 kg en stock, achat 6,50 €/kg : marge de 35 à 48 %, prix par kg de chaque format et estimation (25, 14, 4), prix de vente de référence obligatoire ; stock commun et formats relus dans l'API et sur la fiche ;
+  - modification : stock actuel en lecture seule avec le lien d'entrée de stock, plus de question, contenus en lecture seule ; un 4e format ajouté puise dans le stock commun ;
+  - captures `results/common-stock-{creation,fiche,modification}-<taille>-<langue>-<thème>.png` ; nettoyage : l'article (il a du stock) est désactivé.
 - `audit-product-photos.mjs` — photos d'articles au format carré, mêmes tailles, thèmes et langues : des photos très hautes et très larges envoyées sans recadrage (comme des photos anciennes) apparaissent en carré (`object-cover`, fond `bg-muted`) dans la liste, sur la fiche (photo principale, miniatures, « Gérer les photos ») et dans le catalogue de la nouvelle commande. « Audit photo haute » et « Audit photo large » sont créés une fois, réactivés au début et désactivés à la fin.
 - `audit-product-scan.mjs` — scan d'emballage dans le formulaire de création (URS-109), endpoint `/api/ocr/product-scan` simulé par `page.route` (aucune photo n'est envoyée) : encadré en tête du formulaire (bouton ≥ 44px), absent pour un service et en modification ; squelette pendant la lecture ; seuls les champs vides sont pré-remplis (le nom saisi reste intact), badge « Détecté, à vérifier » retiré dès la correction, carte Référence ouverte, prix jamais pré-rempli, avertissement du quota ; article créé après correction, relu dans l'API ; panne réseau → alerte et « Réessayer ». Les articles créés sont supprimés à la fin.
 - `audit-stock.mjs` — stock à 1440px et 360px :

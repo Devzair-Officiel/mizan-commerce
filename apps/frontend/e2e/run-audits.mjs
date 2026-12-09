@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const AUDITS = [
-  'pages', 'customer-form', 'customer-name', 'zakat', 'products-list', 'product-form', 'product-formats',
+  'pages', 'customer-form', 'customer-name', 'zakat', 'products-list', 'product-form', 'product-formats', 'common-stock',
   'product-photos', 'product-scan', 'stock', 'product-sheet', 'loading', 'reminders', 'reminder-form', 'reminders-staff',
   'reminder-timezone', 'order-numbers', 'whatsapp', 'message-templates', 'sales', 'activity-export', 'exports', 'exports-stock',
   'invoice-settings', 'invoices', 'invoice-editor', 'quotes', 'scroll-lock', 'header-bands', 'show-more', 'stock-entry-plan', 'account-menu',

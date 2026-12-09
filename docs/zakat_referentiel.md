@@ -155,7 +155,7 @@ Dans Mizan : saisie libre, aucun calcul automatique sur l'immobilier.
 | --- | --- | --- |
 | Jour J | Réglage boutique (date hégirienne ou grégorienne, D6) | Confirmer |
 | Seuil | Prix du gramme + **date de saisie** (alerte au-delà de 7 jours) | Mettre à jour le prix |
-| Stock | Σ quantité × prix (D5), formats actifs à stock > 0 | Corriger, ajouter hors Mizan |
+| Stock | Σ quantité × prix (D5), formats actifs à stock > 0 ; un stock commun compte une seule fois, à son prix de référence par unité saisi par le commerçant (vente) ou au dernier prix d'achat par unité (achat) | Corriger, ajouter hors Mizan |
 | Créances | Commandes non annulées non réglées : reste dû par commande | Cocher « douteuse » |
 | Dettes | — | Lignes : fournisseurs, salaires dus, loyer, impôts/TVA, paiements échelonnés, avec la part due dans les 12 mois |
 | Trésorerie | — | Caisse, banque, autres |

@@ -252,8 +252,13 @@ class StockValues:
 
 
 def _stock_variants(shop: Shop) -> QuerySet:
-    """Formats actifs d'articles actifs, avec un stock positif."""
-    return ProductVariant.objects.filter(
+    """Formats actifs d'articles actifs, avec un stock positif.
+
+    Le stock commun est une ligne comme une autre (stock × prix de référence par
+    unité, ou × dernier prix d'achat par unité) ; un format qui y puise n'en est
+    pas une : le stock commun ne compte qu'une fois.
+    """
+    return ProductVariant.objects.own_stock().filter(
         shop=shop, is_active=True, product__is_active=True, stock_quantity__gt=0,
     )
 
@@ -328,7 +333,9 @@ def _top_stock_lines(variants: QuerySet, value_field: str) -> list[dict[str, Any
             'variant_id': v.pk,
             'product_id': v.product_id,
             'product_name': v.product.name,
-            'packaging_name': v.packaging_name,
+            'packaging_name': v.display_packaging_name,
+            'unit': v.unit,
+            'is_stock_pool': v.is_stock_pool,
             'quantity': v.stock_quantity,
             'sale_price': v.selling_price,
             'purchase_price': v.purchase_price,
@@ -360,7 +367,9 @@ def build_sources(shop: Shop) -> dict[str, Any]:
         'formats_without_purchase_price': [
             {
                 'variant_id': v.pk, 'product_id': v.product_id,
-                'product_name': v.product.name, 'packaging_name': v.packaging_name,
+                'product_name': v.product.name,
+                'packaging_name': v.display_packaging_name,
+                'unit': v.unit, 'is_stock_pool': v.is_stock_pool,
             }
             for v in without_price
         ],

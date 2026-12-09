@@ -9,7 +9,7 @@
 >
 > Mettre à jour la date dans **Dernière mise à jour** quand on touche au fichier.
 
-**Dernière mise à jour** : 2026-10-28
+**Dernière mise à jour** : 2026-12-08
 **En production depuis le 27/10/2026** : https://mizan-commerce.com, commit `0ceef86` (validé en exploitation le 27/10/2026)
 **Version actuelle en développement** : Phase V3 — Page web publique / vitrine (démarrée), Phase V2 largement avancée (WhatsApp fait, Telegram abandonné : pas de publications automatiques)
 
@@ -571,6 +571,18 @@ Décision du 2026-10-16 : pas de publications automatiques.
   - [ ] 8.4c Factures récurrentes (Boutique, URS-116)
   - [ ] 8.4d Remise et TVA par ligne (Boutique, URS-117), sous-spécification d'abord
   - [ ] 8.5 Facturation électronique : cadrage
+
+### Lot 9 — Stock commun (vrac et conditionnement à la demande)
+
+Spécification : `docs/specs/spec_stock_commun.md`.
+
+- [~] Lot 1 — Modèle (`is_stock_pool`, `stock_source`), unités compatibles, redirection dans `create_movement` (terminé, non déployé)
+- [~] Lot 2 — Lectures (niveaux, tableau de bord, zakat, exports, page publique) et API
+  - [~] 2a — Lectures et calculs : filtre `own_stock()`, zakat (une ligne par stock commun, avec son unité), exports (« Stock commun (kg) »), tableau de bord, recherche, page publique, saisies refusées sur un format qui puise, 400 à la création d'une commande
+  - [~] 2b — Serializers de lecture et d'écriture des articles (`stock_pool`, `uses_common_stock`), vente directe du stock commun refusée, OCR (candidat stock commun sans préremplissage), journal d'audit
+- [ ] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée (non déployable seul : à déployer avec le lot 4)
+- [ ] Lot 4 — Pages Stock (entrée avec prix d'achat par unité), sélecteur de commande, tableau de bord
+- [ ] Lot 5 — Conversion d'un article existant, documentation
 
 ### Tests
 

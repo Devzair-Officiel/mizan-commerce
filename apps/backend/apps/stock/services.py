@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Mapping, Sequence
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -18,8 +18,9 @@ from rest_framework.exceptions import ValidationError
 from apps.orders.models import Order
 from apps.products.models import ProductVariant
 
+from .errors import StockRuleError
 from .models import EXIT_TYPES, MOVEMENT_SIGNS, StockMovement
-from .units import content_in_unit, exact_quantity
+from .units import UnitConversionError, content_in_unit, exact_quantity
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -41,13 +42,17 @@ VALID_TYPES: frozenset[str] = frozenset(MOVEMENT_SIGNS.keys())
 # Seules les ventes passent par un format qui puise dans le stock commun ;
 # entrées, sorties et corrections se saisissent sur le stock commun.
 DRAWING_TYPES: frozenset[str] = frozenset({'reservation', 'release'})
+DRAWING_VARIANT_MESSAGE = (
+    'Ce format puise dans le stock commun : saisissez les entrées, '
+    'sorties et corrections sur le stock commun.'
+)
 
 _QUANTITY = DecimalField(max_digits=16, decimal_places=3)
 _MONEY = DecimalField(max_digits=28, decimal_places=5)
 _CENT = Decimal('0.01')
 
 
-class InsufficientStockError(ValueError):
+class InsufficientStockError(StockRuleError):
     """Sortie manuelle au-delà du stock disponible.
 
     Une vente, elle, n'est jamais bloquée par le stock.
@@ -109,7 +114,7 @@ def _lock_target(
     if locked.stock_source_id is not None:
         # Rattaché entre la lecture et le verrou : verrouiller maintenant le
         # stock commun inverserait l'ordre des verrous (stock commun d'abord).
-        raise ValueError('Ce format vient de passer au stock commun : réessayez.')
+        raise StockRuleError('Ce format vient de passer au stock commun : réessayez.')
     return _Target(locked, qty, reason)
 
 
@@ -124,23 +129,30 @@ def _lock_pool(
     """Vente d'un format qui puise : son contenu, converti dans l'unité du
     stock commun, est retranché du stock commun (verrouillé)."""
     if movement_type not in DRAWING_TYPES:
-        raise ValueError(
-            'Ce format puise dans le stock commun : saisissez les entrées, '
-            'sorties et corrections sur le stock commun.'
-        )
+        raise StockRuleError(DRAWING_VARIANT_MESSAGE)
     pool = ProductVariant.objects.select_for_update().filter(
         pk=source_id, shop=shop,
     ).first()
     if pool is None:
-        raise ValueError("Le stock commun n'appartient pas à cette boutique.")
+        raise StockRuleError("Le stock commun n'appartient pas à cette boutique.")
     # Relu sous le verrou du stock commun : le rattachement ne peut plus changer.
     fresh = ProductVariant.objects.only(
         'stock_source_id', 'unit', 'base_quantity', 'packaging_name',
     ).get(pk=variant.pk)
     if fresh.stock_source_id != pool.pk:
-        raise ValueError('Le stock commun de ce format a changé : réessayez.')
-    drawn = exact_quantity(qty * content_in_unit(fresh, pool.unit))
+        raise StockRuleError('Le stock commun de ce format a changé : réessayez.')
     label = f'{qty.normalize():f} × {fresh.packaging_name}'
+    # Unité et contenu sont vérifiés au rattachement et à chaque modification :
+    # leur refus garde son propre message. Le try ne porte que sur l'arrondi
+    # de la quantité retranchée, propre à cette vente.
+    content = content_in_unit(fresh, pool.unit)
+    try:
+        drawn = exact_quantity(qty * content)
+    except UnitConversionError:
+        raise UnitConversionError(
+            f'{label} ne se retranche pas exactement du stock commun en '
+            f'{pool.unit} (plus de 3 décimales) : changez la quantité.'
+        ) from None
     return _Target(pool, drawn, f'{label} · {reason}' if reason else label)
 
 
@@ -183,13 +195,13 @@ def create_movement(
 
     qty = Decimal(str(quantity))
     if movement_type != 'adjustment' and qty <= 0:
-        raise ValueError('La quantité doit être strictement positive.')
+        raise StockRuleError('La quantité doit être strictement positive.')
 
     if str(variant.shop_id) != str(shop.id):
-        raise ValueError("La variante n'appartient pas à cette boutique.")
+        raise StockRuleError("La variante n'appartient pas à cette boutique.")
 
     if variant.product.type != 'product':
-        raise ValueError(
+        raise StockRuleError(
             "Les mouvements de stock ne s'appliquent qu'aux articles."
         )
 
@@ -233,17 +245,26 @@ def _refresh_stock(variant: ProductVariant, written: ProductVariant) -> None:
 # ─── Entrées, sorties et corrections ────────────────────────────────────────
 
 
+def _line_error(variant: ProductVariant | None) -> dict[str, list[str]]:
+    if variant is None:
+        return {'variant': ['Format introuvable.']}
+    if variant.is_drawing:
+        return {'variant': [DRAWING_VARIANT_MESSAGE]}
+    return {}
+
+
 def load_stock_variants(shop: Shop, ids: Sequence[uuid.UUID]) -> list[ProductVariant]:
     """Formats des lignes, dans l'ordre.
 
-    Erreur par ligne si l'un n'est pas un format d'article de la boutique.
+    Erreur par ligne si l'un n'est pas un format d'article de la boutique, ou
+    s'il puise dans le stock commun (on saisit alors sur le stock commun).
     """
     found = {
         v.pk: v for v in ProductVariant.objects.select_related('product').filter(
             shop=shop, product__shop=shop, product__type='product', pk__in=set(ids),
         )
     }
-    errors = [{} if pk in found else {'variant': ['Format introuvable.']} for pk in ids]
+    errors = [_line_error(found.get(pk)) for pk in ids]
     if any(errors):
         raise ValidationError({'lines': errors})
     return [found[pk] for pk in ids]
@@ -357,6 +378,9 @@ STOCK_STATES: dict[str, Q] = {
 def stock_levels(shop: Shop) -> QuerySet[ProductVariant]:
     """Une ligne par format suivi : formats actifs des articles actifs.
 
+    Le stock commun est une ligne (en son unité) ; les formats qui y puisent
+    n'en ont pas (`own_stock`).
+
     Annotations : `state` (clé de `STOCK_STATES`), `purchase_value` (stock ×
     prix d'achat, `None` sans prix ou en négatif) et `last_movement_at`.
     """
@@ -369,6 +393,7 @@ def stock_levels(shop: Shop) -> QuerySet[ProductVariant]:
             shop=shop, product__shop=shop, is_active=True,
             product__is_active=True, product__type='product',
         )
+        .own_stock()
         .select_related('product')
         .annotate(
             state=Case(
@@ -414,7 +439,8 @@ def build_level_facets(qs: QuerySet[ProductVariant], params: Mapping[str, str]) 
 
 
 def _money(value: Decimal | None) -> str:
-    return str((value or Decimal('0')).quantize(_CENT))
+    # Demi-centime arrondi au-dessus, comme la zakat et l'export (même total).
+    return str((value or Decimal('0')).quantize(_CENT, rounding=ROUND_HALF_UP))
 
 
 def build_levels_summary(shop: Shop) -> dict:
@@ -433,8 +459,10 @@ def build_levels_summary(shop: Shop) -> dict:
 
 # ─── Mouvements ─────────────────────────────────────────────────────────────
 
+# `search_packaging_name` : nom du format, vide pour le stock commun (son nom
+# est interne : une recherche ne doit pas le trouver).
 MOVEMENT_SEARCH_FIELDS = (
-    'variant__product__name', 'variant__packaging_name', 'variant__sku',
+    'variant__product__name', 'search_packaging_name', 'variant__sku',
     'variant__barcode', 'reason', 'supplier_name', 'invoice_number',
 )
 
@@ -451,7 +479,8 @@ PERIOD_DAYS: dict[str, int] = {'today': 0, '7d': 7, '30d': 30, '90d': 90}
 
 
 def movements_with_references(shop: Shop) -> QuerySet[StockMovement]:
-    """Mouvements de la boutique, avec le numéro et le statut de la commande liée."""
+    """Mouvements de la boutique, avec le numéro et le statut de la commande liée
+    et le nom de format cherchable (`MOVEMENT_SEARCH_FIELDS`)."""
     order = Order.objects.filter(pk=OuterRef('order_id'), shop=shop)
     return (
         StockMovement.objects.filter(shop=shop)
@@ -459,6 +488,11 @@ def movements_with_references(shop: Shop) -> QuerySet[StockMovement]:
         .annotate(
             order_number=Subquery(order.values('order_number')[:1]),
             order_status=Subquery(order.values('status')[:1]),
+            search_packaging_name=Case(
+                When(variant__is_stock_pool=True, then=Value('')),
+                default=F('variant__packaging_name'),
+                output_field=CharField(),
+            ),
         )
     )
 

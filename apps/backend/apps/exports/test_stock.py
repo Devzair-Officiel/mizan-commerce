@@ -302,3 +302,97 @@ class StockExportPdfTest(StockExportTestCase):
             self.assertEqual(self.client.get(self.url('csv')).status_code, status.HTTP_200_OK)  # noqa: E501
         formats = list(AuditLog.objects.filter(action='stock_export').values_list('changes__format', flat=True))  # noqa: E501
         self.assertEqual(formats, ['csv'])
+
+
+class StockPoolExportTest(StockExportTestCase):
+    """Stock commun : une ligne « Stock commun (kg) » ; les formats qui y
+    puisent n'en ont pas ; jamais le nom interne dans une sortie."""
+
+    def setUp(self):
+        from apps.stock.tests import honey
+
+        super().setUp()
+        self.pool, self.pot, self.bucket = honey(self.shop, self.user)
+        # Seuil au-dessus du stock : le stock commun est « à réapprovisionner ».
+        ProductVariant.objects.filter(pk=self.pool.pk).update(low_stock_threshold='100')  # noqa: E501
+
+    def _dataset(self, lang: str = 'fr') -> services.ExportDataset:
+        from .stock_dataset import StockFilters, export_stock_queryset, stock_dataset
+        qs = export_stock_queryset(self.shop, StockFilters())
+        return stock_dataset(self.shop, qs, StockFilters(), lang)
+
+    def test_value_equals_zakat_and_stock_page(self):
+        from apps.stock.services import build_levels_summary
+
+        # 114,01 + 87,250 kg × 8,00 = 812,01 ; pot et seau ne comptent pas.
+        totals = {t.key: t.value for t in self._dataset().totals}
+        self.assertEqual(totals['value'], Decimal('812.01'))
+        self.assertEqual(totals['value'], compute_stock_values(self.shop).purchase)
+        self.assertEqual(
+            str(totals['value']), build_levels_summary(self.shop)['purchase_value'],
+        )
+        self.assertEqual(totals['formats'], 7)
+
+    def test_csv_row_labelled_with_the_unit(self):
+        rows = self._csv(search='miel')
+        self.assertEqual([r[:2] for r in rows[1:]], [['Miel', 'Stock commun (kg)']])
+        self.assertNotIn('~stock-commun', ';'.join(';'.join(r) for r in self._csv()))
+
+    def test_pdf_and_whatsapp_without_internal_name(self):
+        text = ' '.join(self._pdf().split())  # le libellé passe à la ligne
+        self.assertIn('Miel Stock commun (kg) 87,25', text)
+        self.assertNotIn('~stock-commun', text)
+        message = self._whatsapp()
+        self.assertIn('- *Miel* · Stock commun (kg) · ', message)
+        self.assertNotIn('~stock-commun', message)
+
+    def test_label_in_each_language(self):
+        ProductVariant.objects.filter(pk=self.pool.pk).update(unit='piece')
+        expected = {
+            'fr': 'Stock commun (pièces)', 'en': 'Common stock (pieces)',
+            'ar': 'المخزون المشترك (قطع)',
+        }
+        for lang, label in expected.items():
+            with self.subTest(lang=lang):
+                labels = [
+                    row.values['variant'] for row in self._dataset(lang).rows
+                    if row.values['product'] == 'Miel'
+                ]
+                self.assertEqual(labels, [label])
+
+
+class HalfCentStockValueTest(TestCase):
+    """Un seul article : 47,765 kg × 17,00 = 812,005. Un seul arrondi, sur la
+    somme, au demi-centime supérieur : 812,01 partout (812,00 au demi-pair)."""
+
+    def setUp(self):
+        from apps.stock.tests import honey
+
+        caches['throttle'].clear()
+        self.user, self.shop = create_shop('half-cent@example.com')
+        subscribe(self.shop, SubscriptionPlan.CODE_BOUTIQUE)
+        self.pool, _, _ = honey(self.shop, self.user, stock='47.765')
+        ProductVariant.objects.filter(pk=self.pool.pk).update(purchase_price='17.00')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_same_value_on_every_screen(self):
+        from apps.stock.services import build_levels_summary
+
+        from .stock_dataset import StockFilters, export_stock_queryset, stock_dataset
+
+        expected = Decimal('812.01')
+        stock_page = build_levels_summary(self.shop)['purchase_value']
+        response = self.client.get(
+            reverse('product-detail', kwargs={'pk': self.pool.product_id})
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        product_sheet = response.data['purchase_value']
+        zakat = compute_stock_values(self.shop).purchase
+        qs = export_stock_queryset(self.shop, StockFilters())
+        totals = stock_dataset(self.shop, qs, StockFilters(), 'fr').totals
+        export = {t.key: t.value for t in totals}['value']
+        self.assertEqual(
+            (Decimal(stock_page), Decimal(product_sheet), zakat, export),
+            (expected,) * 4,
+        )

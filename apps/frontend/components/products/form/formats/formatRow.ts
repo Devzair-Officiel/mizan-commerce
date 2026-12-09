@@ -16,4 +16,8 @@ export interface FormatRowProps {
   /** Nom affiché de la ligne : son nom saisi, sinon « Format N ». */
   label: string;
   onEntry: (variant: ProductVariant) => void;
+  /** Stock commun : la ligne garde contenu et prix ; stock, prix d'achat et seuil passent au stock commun. */
+  common: boolean;
+  /** Unité de l'article, à côté du contenu (« kg »). */
+  unit: string;
 }

@@ -13,6 +13,24 @@ import type { PhotoChanges } from './useProductPhotos';
 const decimal = (value: string) => value.trim().replace(',', '.');
 const optionalDecimal = (value: string) => (value.trim() ? decimal(value) : null);
 
+/** Stock commun : en mode commun d'un article à plusieurs formats seulement. */
+const isCommon = (values: ProductFormValues) => values.type === 'product' && values.multi && values.stock_mode === 'pool';
+
+/**
+ * Ligne d'un article en stock commun : un nouveau format puise dans le stock commun, avec son contenu
+ * et sans stock, prix d'achat ni seuil propres ; un format existant ne change ni de contenu ni de stock.
+ */
+function commonRow(row: FormatRow, values: ProductFormValues) {
+  return {
+    ...(row.id ? { id: row.id } : { unit: values.unit, base_quantity: decimal(row.content), uses_common_stock: true }),
+    packaging_name: row.name.trim(),
+    selling_price: decimal(row.selling_price),
+    sku: row.sku.trim(),
+    barcode: row.barcode.trim(),
+    is_active: row.is_active,
+  };
+}
+
 /**
  * Une ligne du formulaire telle que l'attend l'API (`variants`). Format existant : son identifiant
  * (son stock ne change que par une entrée) ; nouveau format : unité de l'article et stock initial.
@@ -23,6 +41,7 @@ function variantRow(row: FormatRow, values: ProductFormValues) {
   const selling_price = decimal(row.selling_price);
   const created = { unit: values.unit, base_quantity: '1' };
   if (values.type === 'service') return { packaging_name, selling_price, ...created, unit: 'piece' };
+  if (isCommon(values)) return commonRow(row, values);
   const stock = optionalDecimal(row.initial_stock);
   return {
     ...(row.id ? { id: row.id } : { ...created, ...(stock && Number(stock) > 0 ? { initial_stock: stock } : {}) }),
@@ -38,6 +57,21 @@ function variantRow(row: FormatRow, values: ProductFormValues) {
 /** Lignes envoyées : le tableau des formats d'un article, ou l'unique ligne (format unique, service). */
 const variantRows = (values: ProductFormValues) =>
   (values.type === 'product' && values.multi ? values.formats : values.formats.slice(0, 1)).map((row) => variantRow(row, values));
+
+/**
+ * Stock commun (`stock_pool`), dans l'unité de l'article : à la création avec son unité et son stock
+ * initial ; ensuite, prix et seuil seulement (son stock change par une entrée ou un inventaire).
+ */
+function stockPool(values: ProductFormValues, creating: boolean) {
+  const { pool } = values;
+  const stock = optionalDecimal(pool.initial_stock);
+  return {
+    ...(creating ? { unit: values.unit, ...(stock && Number(stock) > 0 ? { initial_stock: stock } : {}) } : {}),
+    selling_price: decimal(pool.selling_price),
+    purchase_price: optionalDecimal(pool.purchase_price),
+    low_stock_threshold: optionalDecimal(pool.low_stock_threshold),
+  };
+}
 
 /** Envoi multipart par le proxy (`apiFetch` fixe le type JSON) ; renvoie la photo créée ou remplacée. */
 async function sendPhoto(path: string, method: 'POST' | 'PUT', file: File): Promise<{ id: string }> {
@@ -88,7 +122,10 @@ export function useSaveProduct() {
   }
 
   const create = (values: ProductFormValues, photos: PhotoChanges | null) => run(async () => {
-    const body = { name: values.name.trim(), type: values.type, description: values.description.trim(), variants: variantRows(values) };
+    const body = {
+      name: values.name.trim(), type: values.type, description: values.description.trim(), variants: variantRows(values),
+      ...(isCommon(values) ? { stock_pool: stockPool(values, true) } : {}),
+    };
     const product = await apiFetch<ProductDetail>('/products/', { method: 'POST', body: JSON.stringify(body) });
     const complete = await syncPhotos(product.id, photos);
     return { id: product.id, complete };
@@ -96,7 +133,10 @@ export function useSaveProduct() {
 
   const update = (product: ProductDetail, values: ProductFormValues, photos: PhotoChanges | null) => run(async () => {
     const article = values.type === 'product';
-    const body = { name: values.name.trim(), description: values.description.trim(), ...(article ? { variants: variantRows(values) } : {}) };
+    const body = {
+      name: values.name.trim(), description: values.description.trim(), ...(article ? { variants: variantRows(values) } : {}),
+      ...(isCommon(values) ? { stock_pool: stockPool(values, false) } : {}),
+    };
     await apiFetch(`/products/${product.id}/`, { method: 'PATCH', body: JSON.stringify(body) });
     const [service] = article ? [] : values.formats;
     if (service?.id) {

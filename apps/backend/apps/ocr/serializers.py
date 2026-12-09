@@ -8,6 +8,7 @@ from django.core.files.uploadedfile import UploadedFile
 from rest_framework import serializers
 
 from apps.core.images import validate_uploaded_image
+from apps.products.models import Product
 
 from .models import OcrResult, UploadedDocument
 from .pdf import InvalidInvoicePdfError, validate_invoice_pdf
@@ -294,6 +295,13 @@ class _MatchingCandidateSerializer(serializers.Serializer):
     packaging_name = serializers.CharField(allow_blank=True)
     match_kind = serializers.ChoiceField(choices=_MATCH_KIND_CHOICES)
     similarity_score = serializers.IntegerField(min_value=0, max_value=100)
+    unit = serializers.CharField()
+    is_stock_pool = serializers.BooleanField()
+    # Valeurs lues sur la ligne de facture, à reprendre dans la saisie ; `null`
+    # pour le stock commun : la facture compte et chiffre par conditionnement
+    # (2 seaux à 230 €), le stock commun dans son unité (kg, prix par kg).
+    prefill_quantity = serializers.CharField(allow_null=True)
+    prefill_unit_price = serializers.CharField(allow_null=True)
 
 
 class _MatchingLineSerializer(serializers.Serializer):
@@ -310,7 +318,28 @@ class _MatchingSerializer(serializers.Serializer):
     lines = _MatchingLineSerializer(many=True)
 
 
-def _sanitize_matching_candidate(entry: object) -> dict | None:
+_UNITS = frozenset(unit for unit, _ in Product.UNIT_CHOICES)
+
+
+def _candidate_unit(entry: dict, invoice_line: dict | None) -> dict:
+    """Unité du candidat et préremplissage de la saisie depuis la facture.
+
+    Candidat d'avant le stock commun : pièce, sans stock commun.
+    """
+    unit = entry.get('unit')
+    is_pool = entry.get('is_stock_pool') is True
+    line = {} if is_pool or invoice_line is None else invoice_line
+    return {
+        'unit': unit if unit in _UNITS else 'piece',
+        'is_stock_pool': is_pool,
+        'prefill_quantity': line.get('quantity'),
+        'prefill_unit_price': line.get('unit_price'),
+    }
+
+
+def _sanitize_matching_candidate(
+    entry: object, invoice_line: dict | None = None,
+) -> dict | None:
     """Whitelist stricte d'un candidat matching — écarte toute clé imprévue."""
     if not isinstance(entry, dict):
         return None
@@ -335,10 +364,13 @@ def _sanitize_matching_candidate(entry: object) -> dict | None:
         'packaging_name': str(entry.get('packaging_name', '')),
         'match_kind': kind,
         'similarity_score': score_raw,
+        **_candidate_unit(entry, invoice_line),
     }
 
 
-def _sanitize_matching_line(entry: object) -> dict | None:
+def _sanitize_matching_line(
+    entry: object, invoice_lines: list[dict],
+) -> dict | None:
     if not isinstance(entry, dict):
         return None
     index_raw = entry.get('invoice_line_index')
@@ -346,10 +378,13 @@ def _sanitize_matching_line(entry: object) -> dict | None:
         return None
     if index_raw < 0:
         return None
+    line = invoice_lines[index_raw] if index_raw < len(invoice_lines) else None
     candidates_raw = entry.get('candidates', [])
     candidates = (
         [
-            c for c in (_sanitize_matching_candidate(e) for e in candidates_raw)
+            c for c in (
+                _sanitize_matching_candidate(e, line) for e in candidates_raw
+            )
             if c is not None
         ]
         if isinstance(candidates_raw, list)
@@ -358,12 +393,14 @@ def _sanitize_matching_line(entry: object) -> dict | None:
     return {
         'invoice_line_index': index_raw,
         'candidates': candidates,
-        'association': _sanitize_matching_candidate(entry.get('association')),
+        'association': _sanitize_matching_candidate(entry.get('association'), line),
         'ignored': entry.get('ignored') is True,
     }
 
 
-def _sanitize_matching(block: object) -> dict | None:
+def _sanitize_matching(
+    block: object, invoice_lines: list[dict] | None = None,
+) -> dict | None:
     """Whitelist stricte du namespace matching.
 
     Filet défensif : tout comme `_sanitize_invoice`, l'objectif n'est pas de
@@ -379,7 +416,9 @@ def _sanitize_matching(block: object) -> dict | None:
     lines_raw = block.get('lines', [])
     lines = (
         [
-            line for line in (_sanitize_matching_line(e) for e in lines_raw)
+            line for line in (
+                _sanitize_matching_line(e, invoice_lines or []) for e in lines_raw
+            )
             if line is not None
         ]
         if isinstance(lines_raw, list)
@@ -450,7 +489,10 @@ class OcrResultDetailSerializer(serializers.Serializer):
         matching_block = (
             structured.get('matching') if isinstance(structured, dict) else None
         )
-        matching = _sanitize_matching(matching_block)
+        # Lignes de facture déjà assainies : préremplissage des candidats.
+        matching = _sanitize_matching(
+            matching_block, invoice['lines'] if invoice else [],
+        )
 
         review_block = (
             structured.get('review') if isinstance(structured, dict) else None
