@@ -580,8 +580,8 @@ Spécification : `docs/specs/spec_stock_commun.md`.
 - [~] Lot 2 — Lectures (niveaux, tableau de bord, zakat, exports, page publique) et API
   - [~] 2a — Lectures et calculs : filtre `own_stock()`, zakat (une ligne par stock commun, avec son unité), exports (« Stock commun (kg) »), tableau de bord, recherche, page publique, saisies refusées sur un format qui puise, 400 à la création d'une commande
   - [~] 2b — Serializers de lecture et d'écriture des articles (`stock_pool`, `uses_common_stock`), vente directe du stock commun refusée, OCR (candidat stock commun sans préremplissage), journal d'audit
-- [ ] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée
-- [ ] Lot 4 — Pages Stock, sélecteur de commande, tableau de bord
+- [ ] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée (non déployable seul : à déployer avec le lot 4)
+- [ ] Lot 4 — Pages Stock (entrée avec prix d'achat par unité), sélecteur de commande, tableau de bord
 - [ ] Lot 5 — Conversion d'un article existant, documentation
 
 ### Tests

@@ -120,7 +120,26 @@ export interface ProductVariant {
   stock_state: StockState;
   /** Vrai si le format n'a jamais servi (aucune vente, aucun mouvement hors stock initial). */
   can_delete: boolean;
+  /** Stock commun de l'article : il n'apparaît jamais dans `variants` (voir `ProductDetail.stock_pool`). */
+  is_stock_pool: boolean;
+  /** Format qui puise dans le stock commun : identifiant de ce stock commun ; `null` s'il a son propre stock. */
+  stock_source: string | null;
+  /** Formats disponibles : son stock, ou ce que permet le stock commun (stock commun ÷ contenu). */
+  available_quantity: string;
   updated_at: string;
+}
+
+/** Stock commun d'un article, dans son unité (kg, L, pièces) : prix par unité, seuil, stock actuel. */
+export interface StockPool {
+  id: string;
+  unit: ProductUnit;
+  /** Prix de vente de référence par unité (zakat, valeur du stock). */
+  selling_price: string;
+  /** Dernier prix d'achat par unité. */
+  purchase_price: string | null;
+  low_stock_threshold: string | null;
+  stock_quantity: string;
+  stock_state: StockState;
 }
 
 export interface ProductVariantFormData {
@@ -171,6 +190,8 @@ export interface ProductImage {
 export interface ProductDetail extends Product {
   images: ProductImage[];
   variants: ProductVariant[];
+  /** Stock commun dans lequel puisent certains formats ; `null` si chaque format a son propre stock. */
+  stock_pool: StockPool | null;
   created_at: string;
   /** Vrai si l'article n'a jamais servi (aucune ligne de commande, aucun mouvement hors stock initial). */
   can_delete: boolean;

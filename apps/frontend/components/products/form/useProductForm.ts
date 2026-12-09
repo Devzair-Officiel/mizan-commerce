@@ -6,8 +6,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 import { useFormSections } from '@/components/form/useFormSections';
 import type { ProductDetail, ProductType } from '@/lib/hooks/useProducts';
+import { useServerMessage } from '@/lib/hooks/useServerMessage';
 import { notify } from '@/lib/notify';
-import { firstError, serverErrors, type ProductFieldPath } from './productFormErrors';
+import { firstError, serverErrors, type ProductFieldPath, type ServerMessage } from './productFormErrors';
 import { defaultValues, productSchema, type ProductFormValues } from './productFormSchema';
 import { useProductFormats } from './useProductFormats';
 import { useProductPhotos, type PhotoChanges } from './useProductPhotos';
@@ -39,13 +40,15 @@ interface ProductFormOptions {
  */
 export function useProductForm({ mode, type, product, onSubmit, initialSection }: ProductFormOptions) {
   const t = useTranslations('articles.form');
+  const serverMessage = useServerMessage();
   const resolver = useMemo<Resolver<ProductFormValues>>(() => (values, context, options) => {
     const article = values.type === 'product';
-    return zodResolver(productSchema(t, { article, multi: article && values.multi }))(values, context, options);
+    const multi = article && values.multi;
+    return zodResolver(productSchema(t, { article, multi, pool: multi && values.stock_mode === 'pool' }))(values, context, options);
   }, [t]);
   const form = useForm<ProductFormValues>({ resolver, shouldFocusError: false, defaultValues: defaultValues(type, product) });
   const sections = useFormSections(SECTION_OF, form.setFocus, initialSection ? [initialSection] : []);
-  const formats = useProductFormats(form);
+  const formats = useProductFormats(form, mode === 'edit');
   const photos = useProductPhotos(product?.images);
   const scan = useProductScanPrefill(form, () => { if (!sections.isOpen('reference')) sections.toggle('reference'); });
 
@@ -68,11 +71,13 @@ export function useProductForm({ mode, type, product, onSubmit, initialSection }
       if (complete) notify.success(t(mode === 'edit' ? 'toast_saved' : 'toast_created', { type: values.type }));
       else notify.error(t('extras_failed', { type: values.type }));
     } catch (err) {
-      const found = serverErrors(err);
-      for (const { path, message } of found) form.setError(path, { type: 'server', message: t(message) });
-      const [first] = found;
+      const { fields, global } = serverErrors(err);
+      const label = (message: ServerMessage) => ('key' in message ? t(message.key) : serverMessage(message.text));
+      for (const { path, message } of fields) form.setError(path, { type: 'server', message: label(message) });
+      for (const text of global) notify.error(serverMessage(text));
+      const [first] = fields;
       if (first) reveal(first.path);
-      else notify.error(t('save_failed'));
+      else if (global.length === 0) notify.error(t('save_failed'));
     }
   }, onInvalid);
 

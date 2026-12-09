@@ -8,6 +8,7 @@ import { FORM_COLUMN, FORM_COLUMNS } from '@/components/form/fieldStyles';
 import { useFormLeave } from '@/components/form/useFormLeave';
 import type { ProductDetail, ProductType } from '@/lib/hooks/useProducts';
 import { ProductScanCard } from '@/components/products/scan/ProductScanCard';
+import { CommonStockSection } from './CommonStockSection';
 import { ProductFormatsSection } from './ProductFormatsSection';
 import { ProductInfoSection } from './ProductInfoSection';
 import { ProductPhotoSection } from './ProductPhotoSection';
@@ -36,8 +37,8 @@ interface ProductFormProps {
 /**
  * Formulaire article au gabarit v3. Colonne principale : Informations (dont l'unité de vente, avant
  * les prix et le stock qui en dépendent), puis Prix et Stock (format unique) ou Formats et prix
- * (plusieurs formats) ; colonne latérale : Photo, Référence. Sur mobile, la photo facultative vient
- * après les champs obligatoires. Un service n'a ni stock ni unité ; s'il a plusieurs formats, ses
+ * (plusieurs formats), suivi en stock commun de la carte Stock commun ; colonne latérale : Photo,
+ * Référence. Sur mobile, la photo facultative vient après les champs obligatoires. Un service n'a ni stock ni unité ; s'il a plusieurs formats, ses
  * prix se règlent sur la fiche. En création d'un article, « Scanner l'emballage » vient en tête.
  */
 export function ProductForm({ mode, type, mixed, currencyCode, product, onSubmit, isSubmitting, onLeave, focusPhotos }: ProductFormProps) {
@@ -55,6 +56,7 @@ export function ProductForm({ mode, type, mixed, currencyCode, product, onSubmit
   const multi = article && formats.multi;
   const single = product?.variants.find((v) => v.id === formats.rows[0]?.id);
   const currency = currencyCode === 'EUR' ? '€' : currencyCode;
+  const pool = product?.stock_pool;
 
   // Défilement d'affichage seulement (aucune action) : la carte Photo, à l'arrivée depuis la fiche.
   useEffect(() => { if (focusPhotos) document.getElementById('photos')?.scrollIntoView({ block: 'start' }); }, [focusPhotos]);
@@ -69,6 +71,10 @@ export function ProductForm({ mode, type, mixed, currencyCode, product, onSubmit
             <ProductFormatsSection form={form} formats={formats} product={product} unit={unit} currency={currency} currencyCode={currencyCode} order="max-lg:order-2" />
           ) : !serviceNote && (
             <ProductPriceSection {...fields} currency={currency} currencyCode={currencyCode} onMultiple={formats.toMulti} order="max-lg:order-2" />
+          )}
+          {multi && formats.common && (
+            <CommonStockSection {...fields} currency={currency} currencyCode={currencyCode} order="max-lg:order-3"
+              current={pool ? { quantity: pool.stock_quantity, stockInHref: `/stock/entree?variant=${pool.id}` } : undefined} />
           )}
           {article && !multi && (
             <ProductStockSection {...fields} {...section('stock')} order="max-lg:order-3" current={single

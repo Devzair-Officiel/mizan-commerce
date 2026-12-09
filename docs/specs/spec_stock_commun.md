@@ -36,7 +36,7 @@ Le tout sans alourdir l'application : aucune nouvelle question tant qu'un articl
 
 1. **Le choix se fait article par article, format par format.** Pas de réglage global de la boutique, pas de question à l'onboarding.
 2. **Par format par défaut.** Un article à un seul format ne change pas. La question n'apparaît qu'à l'ajout du deuxième format.
-3. **Une seule question, en une phrase** : « Chaque format a son propre stock » (pré-sélectionné) / « Un stock commun que je répartis en formats ». Elle n'apparaît que si les formats ont un contenu renseigné avec des unités compatibles.
+3. **Une seule question, en une phrase** : « Chaque format a son propre stock » (pré-sélectionné) / « Un stock commun, réparti entre les formats ». Elle s'affiche dès le deuxième format quand l'unité de l'article est un poids, un volume ou une longueur (kg, g, L, mL, m) ; pour l'unité « pièce », un lien discret sous le tableau (« Ces formats partagent le même stock ? ») ouvre la même question (validé le 2026-12-09, lot 3). L'unité du stock commun est celle de l'article : tous ses formats l'ont, la question ne dépend donc pas du contenu.
 4. **Modèle** : le stock commun est une variante ordinaire, marquée `is_stock_pool`. Un format qui puise dedans a `stock_source` vers elle. Un article a au plus un stock commun. Les deux modes peuvent coexister sur un article (miel : seaux sur le stock commun, pots de 250 g comptés à la pièce).
 5. **Toute écriture de stock se fait sur le stock commun** (entrées, pertes, casse, usage interne, inventaire), en unité de contenu (kg, L, pièces). Seules les ventes (réservation, libération) passent par un format, converties automatiquement.
 6. **Disponibilité d'un format qui puise** : indisponible quand le stock commun est inférieur à son contenu. Le seuil d'alerte et le prix d'achat sont portés par le stock commun, par unité de contenu. **Prix d'achat = dernier prix d'achat par unité** (validé le 2026-12-08) : chaque entrée avec un prix remplace le prix d'achat, comme pour les formats actuels (`create_entry`). Pas de coût moyen pondéré.
@@ -126,19 +126,24 @@ Découpé en **2a** (lectures et calculs : filtre `own_stock()`, zakat, exports,
 
 ### Lot 3 — Frontend : formulaire article
 
-- `StockModeChoice` (nouveau, un composant par fichier) : la question en une phrase, deux choix, affichée dans `ProductFormatsSection` quand l'article passe à deux formats et que les unités sont compatibles.
-- Mode **par format** : formulaire inchangé.
-- Mode **commun** : `ProductStockSection` affiche un seul champ « Stock total » (unité du stock commun), le seuil d'alerte et le **prix de vente de référence par unité** (obligatoire), sous lequel s'affiche, en lecture seule, le prix par unité de chaque format (« Seau 4 kg : 12,50 € / kg », etc.) pour aider à le fixer ; les lignes de format perdent la colonne stock (`FormatStock`, `FormatTableRow`, `FormatCard`) et gardent le contenu et le prix ; ligne d'estimation en lecture seule « environ 25 seaux de 4 kg » (jamais utilisée dans un calcul).
-- Entrée de stock sur le stock commun : prix d'achat saisi **par unité** (par kg) ; le libellé le dit explicitement.
-- Saisie du stock commun (stock initial, seuil, prix d'achat, prix de vente de référence) : toujours dans l'unité du stock commun, l'unité affichée à côté de chaque champ (« kg », « € / kg »).
-- Schéma Zod (`productFormSchema.ts`, `useProductFormats.ts`, `useSaveProduct.ts`) : `stock_mode`, stock commun, `uses_common_stock` par format ; le stock initial passe au stock commun.
-- En modification : stock actuel en lecture seule et lien « Entrée de stock » comme aujourd'hui (`StockEntryButton`).
+- `StockModeChoice` (nouveau, un composant par fichier) : la question en une phrase, deux choix, affichée en tête de `ProductFormatsSection` selon la décision 3 (dès le deuxième format pour une unité mesurée, sur demande par un lien pour la pièce). Uniquement à la création : en modification, le mode est fixé.
+- Mode **par format** : formulaire strictement inchangé (pas de colonne Contenu, `base_quantity` à 1 comme aujourd'hui).
+- Mode **commun** :
+  - les lignes de format (`FormatTableRow`, `FormatCard`) n'ont plus ni stock, ni prix d'achat, ni seuil ; elles gardent le nom, le prix de vente et une colonne **Contenu** dans l'unité de l'article (suffixe « kg »), obligatoire et strictement positive, sans sélecteur d'unité par ligne ;
+  - `CommonStockSection` (nouveau) : « Stock total » (création) dans l'unité de l'article, seuil d'alerte, **prix de vente de référence par unité** (obligatoire) et prix d'achat **par unité**, l'unité affichée à côté de chaque champ (« kg », « € / kg ») ; dessous, en lecture seule, le prix par unité de chaque format (« Seau 4 kg : 12,50 € / kg ») et l'estimation « environ 25 seaux de 4 kg » (arrondie à l'entier inférieur, jamais utilisée dans un calcul) ;
+  - marge par format : (prix de vente − prix d'achat par unité × contenu) / prix de vente (ex. seaux de 4, 7 et 23 kg à 50, 80 et 230 €, achat 6,50 €/kg : 48 %, 43 %, 35 %).
+- Schéma Zod (`productFormSchema.ts`, `useProductFormats.ts`, `useSaveProduct.ts`) : `stock_mode`, stock commun, `uses_common_stock` par nouveau format ; le stock initial passe au stock commun.
+- En modification : stock actuel du stock commun en lecture seule, avec le lien « Entrée de stock » ; unité non modifiable ; un format existant ne se rattache pas et ne se détache pas.
+- **Limite V1** : en modification, un nouveau format d'un article en stock commun puise automatiquement dans le stock commun ; on n'ajoute pas par le formulaire un format compté à part (la coexistence des deux modes de la décision 4 reste possible par l'API).
+- Messages de refus du serveur : un seul fichier de correspondance texte du serveur → clé de traduction (`lib/hooks/useServerMessage.ts`, espace `server_messages`), repli sur le texte brut si aucune correspondance (jamais de clé technique affichée).
+- Backend : un stock commun sans format en vente qui y puise est refusé (« Ajoutez au moins un format qui puise dans le stock commun. ») ; retirer de la vente ou supprimer le dernier format qui puise est refusé.
 - Textes `articles.form.*` en fr, en, ar ; `npm run i18n:check`.
+- **Le lot 3 n'est pas déployable seul** : les écrans d'entrée de stock ne proposent pas encore le stock commun avec un prix d'achat par unité (lot 4). Déployer les lots 3 et 4 ensemble.
 
 ### Lot 4 — Frontend : stock, commande, tableau de bord
 
 - Page Stock (`components/stock/levels/*`) : une ligne « Article — stock commun » avec le total ; pas de ligne pour les formats qui puisent ; état et seuil du stock commun.
-- Entrée, sortie, inventaire (`useStockEntryForm`, `useStockExitForm`, `StockVariantOptions`, `QuickEntryForm`) : le sélecteur propose le stock commun (quantité dans son unité), jamais un format qui puise ; quantité et prix d'achat par unité, l'unité affichée à côté des champs.
+- Entrée, sortie, inventaire (`useStockEntryForm`, `useStockExitForm`, `StockVariantOptions`, `QuickEntryForm`) : le sélecteur propose le stock commun (quantité dans son unité), jamais un format qui puise ; quantité et prix d'achat par unité, l'unité affichée à côté des champs ; le libellé dit explicitement « Prix d'achat par unité » (« par kg », reporté du lot 3).
 - Import de facture (OCR) : un candidat `is_stock_pool` impose la saisie dans son unité (`unit`) et du prix par unité, sans préremplissage (`prefill_quantity` et `prefill_unit_price` à `null`) ; les autres candidats reprennent ces deux valeurs.
 - Sélecteur de commande (`variantPick.ts`, `VariantView`, `DesktopInlineVariants`, `QuickAddProductForm`) : lit `stock_quantity` renvoyé par l'API ; le format indisponible s'ajoute quand même (la vente n'est jamais bloquée) avec l'avertissement habituel.
 - `LowStockList` du tableau de bord : lit les niveaux filtrés du lot 2.
@@ -146,6 +151,7 @@ Découpé en **2a** (lectures et calculs : filtre `own_stock()`, zakat, exports,
 
 ### Lot 5 — Passage d'un article existant au stock commun, documentation
 
+- Les formats d'un article existant ont tous `base_quantity = 1` (le formulaire ne demande le contenu qu'en mode commun) : la conversion **demande le contenu de chaque format** avant de l'exécuter.
 - Service `convert_to_common_stock(product, user, unit)`, tout ou rien : crée le stock commun, y inscrit en une entrée la somme `stock × contenu` des formats choisis (négatifs compris), neutralise le stock propre de chaque format par un ajustement « Transféré au stock commun », puis renseigne `stock_source`. L'historique des mouvements est conservé. Action sur la fiche article avec confirmation.
 - La conversion refuse de s'exécuter tant que des commandes ouvertes ont réservé les formats concernés (sinon leur libération créditerait le stock commun de stock inexistant) ; `set_stock_source` n'est appelé que par ce service.
 - Mise à jour de `docs/schema_base_donnees.md` (§ `product_variants`, sémantique du stock), de `docs/urs_saas_commercant_mobile.md` (nouvelles user stories), de `docs/plan_avancement.md` (voir § 7) et de `CLAUDE.md` (règle : un format qui puise n'a jamais de mouvement propre).
