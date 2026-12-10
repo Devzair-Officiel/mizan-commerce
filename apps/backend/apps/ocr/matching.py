@@ -244,13 +244,18 @@ def _match_line(
                     norm, _KIND_SKU, 100,
                 )
 
-    # 3) Similarité de nom — seuil `MIN_NAME_SIMILARITY`.
+    # 3) Similarité de nom — seuil `MIN_NAME_SIMILARITY`. Un stock commun
+    # comparé sous plusieurs noms (le sien, ceux des formats qui y puisent)
+    # garde son meilleur score.
     if description_norm:
         for norm in variants:
-            if norm.variant.pk in picked:
+            current = picked.get(norm.variant.pk)
+            if current is not None and current.match_kind != _KIND_NAME:
                 continue
             score = _score_name(description_norm, norm)
-            if score >= MIN_NAME_SIMILARITY:
+            if score >= MIN_NAME_SIMILARITY and (
+                current is None or score > current.similarity_score
+            ):
                 picked[norm.variant.pk] = _candidate_from_variant(
                     norm, _KIND_NAME, score,
                 )
@@ -267,7 +272,11 @@ def _match_line(
 
 
 def _unique(found: list[_NormalizedVariant], kind: str) -> VariantCandidate | None:
-    return _candidate_from_variant(found[0], kind, 100) if len(found) == 1 else None
+    # Un stock commun trouvé par lui-même et par un format qui y puise reste unique.
+    distinct = list({v.variant.pk: v for v in found}.values())
+    if len(distinct) != 1:
+        return None
+    return _candidate_from_variant(distinct[0], kind, 100)
 
 
 def _associate_line(
@@ -329,36 +338,28 @@ def _supplier_memory(
     )
 
 
-def match_invoice_lines_to_variants(
-    *,
-    shop_id: UUID,
-    extraction: AiInvoiceExtraction,
-) -> InvoiceMatchingResult:
-    """Retourne les candidats ProductVariant pour chaque ligne facture.
+def _eligible_variants(shop_id: UUID) -> list[_NormalizedVariant]:
+    """Formats comparables aux lignes de facture, sous leurs formes normalisées.
 
-    Isolation multi-tenant :
-    - filtre `shop_id` sur `ProductVariant` ET sur `product__shop_id`
-      (défense en profondeur : si un jour une routine crée un variant avec
-      un shop désaligné du product parent, on ne l'exfiltre pas ici) ;
-    - variants inactifs exclus ;
-    - products inactifs exclus ;
-    - products `type='service'` exclus (pas de stock physique à matcher) ;
-    - formats qui puisent dans un stock commun exclus : une facture entre sur
-      le stock commun (décision 5 de la spec), candidat à part entière.
+    Un format actif qui puise dans un stock commun n'est jamais candidat : son
+    code-barres, sa référence et son nom (article + format) désignent le stock
+    commun, où entre la facture (décision 5 de la spec).
     """
-    variants_qs = (
-        ProductVariant.objects
-        .select_related('product')
-        .filter(
-            shop_id=shop_id,
-            product__shop_id=shop_id,
-            is_active=True,
-            product__is_active=True,
-            product__type='product',
-        )
+    eligible = {
+        'is_active': True, 'product__is_active': True, 'product__type': 'product',
+    }
+    variants = list(
+        ProductVariant.objects.select_related('product')
+        .filter(shop_id=shop_id, product__shop_id=shop_id, **eligible)
         .own_stock()
     )
-    variants = list(variants_qs)
+    drawing = (
+        ProductVariant.objects.select_related('product', 'stock_source__product')
+        .filter(
+            shop_id=shop_id, product__shop_id=shop_id,
+            stock_source__shop_id=shop_id, stock_source__is_active=True, **eligible,
+        )
+    )
     formats_per_product = Counter(v.product_id for v in variants)
     normalized = [
         _NormalizedVariant(
@@ -373,6 +374,37 @@ def match_invoice_lines_to_variants(
         )
         for v in variants
     ]
+    return normalized + [
+        _NormalizedVariant(
+            variant=d.stock_source,
+            barcode=_normalize_text(d.barcode),
+            sku=_normalize_text(d.sku),
+            name=_normalize_text(d.product.name),
+            name_plus_packaging=_normalize_text(f'{d.product.name} {d.packaging_name}'),
+            only_format=False,
+        )
+        for d in drawing
+    ]
+
+
+def match_invoice_lines_to_variants(
+    *,
+    shop_id: UUID,
+    extraction: AiInvoiceExtraction,
+) -> InvoiceMatchingResult:
+    """Retourne les candidats ProductVariant pour chaque ligne facture.
+
+    Isolation multi-tenant :
+    - filtre `shop_id` sur `ProductVariant` ET sur `product__shop_id`
+      (défense en profondeur : si un jour une routine crée un variant avec
+      un shop désaligné du product parent, on ne l'exfiltre pas ici) ;
+    - variants inactifs exclus ;
+    - products inactifs exclus ;
+    - products `type='service'` exclus (pas de stock physique à matcher) ;
+    - formats qui puisent dans un stock commun : jamais candidats, ils mènent
+      au stock commun (`_eligible_variants`).
+    """
+    normalized = _eligible_variants(shop_id)
     memory = _supplier_memory(shop_id, extraction.supplier_name, normalized)
 
     lines = [

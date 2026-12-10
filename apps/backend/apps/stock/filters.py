@@ -3,6 +3,8 @@ from rest_framework import filters
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
+from .services import search_levels
+
 
 class LevelOrderingFilter(filters.OrderingFilter):
     """Tri des niveaux : stock (défaut, croissant), nom, valeur, dernier mouvement.
@@ -32,3 +34,13 @@ class LevelOrderingFilter(filters.OrderingFilter):
         ]
         ordering += [F(f).asc() for f in ('product__name', 'packaging_name', 'id')]
         return queryset.order_by(*ordering)
+
+
+class LevelSearchFilter(filters.BaseFilterBackend):
+    """Recherche des niveaux (`?search=`) : voir `services.search_levels`.
+    Partagée par la liste des niveaux, ses facettes et l'export du stock."""
+
+    def filter_queryset(
+        self, request: Request, queryset: QuerySet, view: APIView,
+    ) -> QuerySet:
+        return search_levels(queryset, request.query_params.get('search', ''))

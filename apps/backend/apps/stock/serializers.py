@@ -5,7 +5,7 @@ from rest_framework import serializers
 from apps.products.models import ProductVariant
 
 from .models import EXIT_TYPES, StockMovement
-from .services import MOVEMENT_GROUPS
+from .services import MOVEMENT_GROUPS, level_via
 
 _GROUP_OF_TYPE = {t: group for group, types in MOVEMENT_GROUPS.items() for t in types}
 
@@ -165,8 +165,22 @@ class StockAdjustmentSerializer(serializers.Serializer):
         return lines
 
 
+class DrawingFormatSerializer(serializers.ModelSerializer):
+    """Format qui puise dans un stock commun : nombre de formats entiers que le
+    stock commun contient (indicatif, « environ 4 »)."""
+    available_quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, read_only=True,
+    )
+
+    class Meta:
+        model = ProductVariant
+        fields = ('packaging_name', 'available_quantity')
+        read_only_fields = fields
+
+
 class StockLevelSerializer(serializers.ModelSerializer):
-    """Une ligne de la liste des niveaux (annotée par `stock_levels`)."""
+    """Une ligne de la liste des niveaux (annotée par `stock_levels`, formats qui
+    puisent chargés par `with_drawing_formats`)."""
     product_id = serializers.UUIDField(read_only=True)
     product_name = serializers.CharField(source='product.name', read_only=True)
     state = serializers.CharField(read_only=True)
@@ -175,6 +189,11 @@ class StockLevelSerializer(serializers.ModelSerializer):
     )
     last_movement_at = serializers.DateTimeField(read_only=True, allow_null=True)
     packaging_name = serializers.CharField(source='display_packaging_name', read_only=True)  # noqa: E501
+    # Stock commun : formats actifs qui y puisent ; vide pour un autre format.
+    drawing_formats = DrawingFormatSerializer(
+        source='active_drawing', many=True, read_only=True, default=list,
+    )
+    via = serializers.SerializerMethodField()
 
     class Meta:
         model = ProductVariant
@@ -182,6 +201,12 @@ class StockLevelSerializer(serializers.ModelSerializer):
             'id', 'product_id', 'product_name', 'packaging_name', 'unit',
             'sku', 'barcode', 'stock_quantity', 'low_stock_threshold',
             'purchase_price', 'state', 'purchase_value', 'last_movement_at',
-            'is_stock_pool',
+            'is_stock_pool', 'drawing_formats', 'via',
         )
         read_only_fields = fields
+
+    def get_via(self, obj: ProductVariant) -> str | None:
+        """Format qui puise par lequel la recherche a trouvé le stock commun."""
+        return level_via(
+            obj, self.context.get('search_terms', ()), self.context.get('variant', ''),
+        )

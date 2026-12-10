@@ -13,14 +13,14 @@ from apps.ocr.services import (  # noqa: E402
     record_invoice_entry,
 )
 from . import services  # noqa: E402
-from .filters import LevelOrderingFilter  # noqa: E402
+from .filters import LevelOrderingFilter, LevelSearchFilter  # noqa: E402
 from .serializers import (  # noqa: E402
     StockAdjustmentSerializer, StockEntrySerializer, StockExitSerializer,
     StockInSerializer, StockLevelSerializer, StockMovementSerializer,
     StockOutSerializer,
 )
 from .services import (  # noqa: E402
-    CountLine, EntryLine, EntryReference, ExitLine, LEVEL_SEARCH_FIELDS,
+    CountLine, EntryLine, EntryReference, ExitLine,
     MOVEMENT_SEARCH_FIELDS, adjust_to_counts, create_entry, create_exit,
     load_stock_variants,
 )
@@ -50,12 +50,21 @@ class StockLevelListView(generics.ListAPIView):
     """Niveaux de stock : une ligne par format suivi (articles actifs)."""
     serializer_class = StockLevelSerializer
     permission_classes = (IsAuthenticated, HasStockModule)
-    filter_backends = (filters.SearchFilter, LevelOrderingFilter)
-    search_fields = LEVEL_SEARCH_FIELDS
+    filter_backends = (LevelSearchFilter, LevelOrderingFilter)
 
     def get_queryset(self) -> QuerySet:
         qs = services.stock_levels(get_shop(self.request.user))
-        return services.filter_levels(qs, self.request.query_params)
+        qs = services.filter_levels(qs, self.request.query_params)
+        return services.with_drawing_formats(qs)
+
+    def get_serializer_context(self) -> dict:
+        # `via` : format qui puise par lequel le stock commun a été trouvé.
+        params = self.request.query_params
+        return {
+            **super().get_serializer_context(),
+            'search_terms': services.search_terms(params.get('search', '')),
+            'variant': params.get('variant', ''),
+        }
 
 
 class StockLevelSummaryView(APIView):
@@ -69,11 +78,10 @@ class StockLevelSummaryView(APIView):
 class StockLevelFacetsView(APIView):
     """Nombre de formats par état, avec les mêmes paramètres que la liste."""
     permission_classes = (IsAuthenticated, HasStockModule)
-    search_fields = LEVEL_SEARCH_FIELDS
 
     def get(self, request: Request) -> Response:
         qs = services.stock_levels(get_shop(request.user))
-        qs = filters.SearchFilter().filter_queryset(request, qs, self)
+        qs = LevelSearchFilter().filter_queryset(request, qs, self)
         return Response(services.build_level_facets(qs, request.query_params))
 
 

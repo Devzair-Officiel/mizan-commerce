@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import (
-    Case, CharField, Count, DecimalField, F, OuterRef, Q, QuerySet, Subquery, Sum,
-    Value, When,
+    Case, CharField, Count, DecimalField, Exists, F, OuterRef, Prefetch, Q, QuerySet,
+    Subquery, Sum, Value, When,
 )
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -29,12 +29,13 @@ if TYPE_CHECKING:
 
 __all__ = [
     'EntryLine', 'EntryReference', 'ExitLine', 'InsufficientStockError',
-    'LEVEL_SEARCH_FIELDS', 'MOVEMENT_SEARCH_FIELDS', 'STOCK_STATES',
+    'MOVEMENT_SEARCH_FIELDS', 'STOCK_STATES',
     'adjust_to_count', 'adjust_to_counts', 'CountLine', 'build_level_facets',
     'build_levels_summary',
     'create_entry', 'create_exit', 'create_movement', 'filter_levels',
-    'filter_movements', 'load_stock_variants', 'movements_with_references',
-    'stock_levels',
+    'filter_movements', 'level_via', 'load_stock_variants',
+    'movements_with_references', 'search_levels', 'search_terms', 'stock_levels',
+    'with_drawing_formats',
 ]
 
 VALID_TYPES: frozenset[str] = frozenset(MOVEMENT_SIGNS.keys())
@@ -355,8 +356,6 @@ def adjust_to_counts(
 
 # ─── Niveaux de stock ───────────────────────────────────────────────────────
 
-LEVEL_SEARCH_FIELDS = ('product__name', 'packaging_name', 'sku', 'barcode')
-
 _UNDER_THRESHOLD = Q(
     low_stock_threshold__isnull=False,
     stock_quantity__gt=0,
@@ -425,7 +424,81 @@ def filter_levels(
         variant = uuid.UUID(params.get('variant', ''))
     except ValueError:
         return qs
-    return qs.filter(pk=variant)
+    # Un format qui puise renvoie à la ligne de son stock commun.
+    drawing = ProductVariant.objects.filter(pk=variant, stock_source=OuterRef('pk'))
+    return qs.filter(Q(pk=variant) | Exists(drawing))
+
+
+def search_terms(search: str) -> list[str]:
+    """Termes d'une recherche, séparés par des espaces ou des virgules (comme
+    `SearchFilter`)."""
+    return search.replace(',', ' ').split()
+
+
+def _format_matches(term: str) -> Q:
+    """Référence, code-barres ou nom du format ; le nom interne du stock commun
+    n'est pas cherchable."""
+    return (
+        Q(sku__icontains=term) | Q(barcode__icontains=term)
+        | Q(is_stock_pool=False, packaging_name__icontains=term)
+    )
+
+
+def search_levels(
+    qs: QuerySet[ProductVariant], search: str,
+) -> QuerySet[ProductVariant]:
+    """Recherche des niveaux : chaque terme se retrouve dans le nom de l'article
+    ou dans la référence, le code-barres ou le nom du format.
+
+    Le stock commun se trouve aussi par un format actif qui y puise : une
+    douchette lit le code-barres du seau, la ligne est celle du stock commun.
+    """
+    for term in search_terms(search):
+        drawing = ProductVariant.objects.filter(
+            _format_matches(term), stock_source=OuterRef('pk'), is_active=True,
+        )
+        qs = qs.filter(
+            Q(product__name__icontains=term) | _format_matches(term) | Exists(drawing),
+        )
+    return qs
+
+
+def with_drawing_formats(qs: QuerySet[ProductVariant]) -> QuerySet[ProductVariant]:
+    """Formats actifs qui puisent dans chaque stock commun (`active_drawing`),
+    avec leur stock commun en cache : `available_quantity` sans requête de plus."""
+    return qs.prefetch_related(Prefetch(
+        'drawing_variants',
+        queryset=ProductVariant.objects.filter(is_active=True).order_by(
+            'position', 'created_at',
+        ),
+        to_attr='active_drawing',
+    ))
+
+
+def _contains(value: str, term: str) -> bool:
+    return term.casefold() in value.casefold()
+
+
+def level_via(
+    level: ProductVariant, terms: Sequence[str], variant_id: str = '',
+) -> str | None:
+    """Format qui puise par lequel la ligne du stock commun a été trouvée
+    (« via Seau 5 kg ») : `?variant=` vers ce format, ou un terme que seul ce
+    format contient (ni l'article ni le stock commun). Lit `active_drawing`."""
+    drawing: list[ProductVariant] = getattr(level, 'active_drawing', [])
+    if not level.is_stock_pool or not drawing:
+        return None
+    for d in drawing:
+        if str(d.pk) == variant_id:
+            return d.packaging_name
+    own = (level.product.name, level.sku, level.barcode)
+    for term in terms:
+        if any(_contains(value, term) for value in own):
+            continue
+        for d in drawing:
+            if any(_contains(v, term) for v in (d.packaging_name, d.sku, d.barcode)):
+                return d.packaging_name
+    return None
 
 
 def build_level_facets(qs: QuerySet[ProductVariant], params: Mapping[str, str]) -> dict:

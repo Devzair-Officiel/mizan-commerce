@@ -13,8 +13,7 @@ from apps.core.permissions import HasModulePermission, get_shop
 from apps.orders.filters import ORDER_SEARCH_FIELDS, OrderOrderingFilter
 from apps.orders.models import Order
 from apps.products.models import ProductVariant
-from apps.stock.filters import LevelOrderingFilter
-from apps.stock.services import LEVEL_SEARCH_FIELDS
+from apps.stock.filters import LevelOrderingFilter, LevelSearchFilter
 from apps.subscriptions.permissions import HasPlanForFeature
 
 from . import services, stock_dataset
@@ -188,8 +187,7 @@ class _StockExportBase(GenericAPIView):
     """Formats suivis de la boutique, recherche et tri de la page Stock."""
 
     permission_classes = (IsAuthenticated, HasExportsPlan, HasStockModule)
-    filter_backends = (filters.SearchFilter, LevelOrderingFilter)
-    search_fields = LEVEL_SEARCH_FIELDS
+    filter_backends = (LevelSearchFilter, LevelOrderingFilter)
 
     def export_params(self) -> tuple[StockFilters, str | None]:
         """Périmètre et recherche validés (400 sinon), puis la langue."""

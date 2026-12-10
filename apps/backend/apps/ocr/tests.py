@@ -4000,6 +4000,67 @@ class StockPoolOcrTest(TestCase):
             ids = {c.variant_id for c in line.candidates}
             self.assertFalse(ids & drawing)
 
+    def _match_ref(self, description: str, reference: str | None = None) -> object:
+        from .matching import match_invoice_lines_to_variants
+
+        extraction = _invoice_extraction([
+            _invoice_line(description, supplier_reference=reference),
+        ])
+        result = match_invoice_lines_to_variants(shop_id=self.shop.id, extraction=extraction)  # noqa: E501
+        return result.lines[0]
+
+    def test_drawing_format_references_and_name_point_to_the_pool(self) -> None:
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(
+            barcode='3760000000042', sku='SEAU-4',
+        )
+        drawing = {str(self.pot.pk), str(self.bucket.pk)}
+        cases = (
+            ('Seau miel', '3760000000042', 'barcode_exact'),
+            ('Seau miel', 'SEAU-4', 'sku_exact'),
+            ('Miel Seau 4 kg', None, None),
+        )
+        for description, reference, kind in cases:
+            with self.subTest(reference=reference or description):
+                line = self._match_ref(description, reference)
+                association = line.association
+                self.assertIsNotNone(association)
+                self.assertEqual(
+                    (association.variant_id, association.is_stock_pool, association.unit),  # noqa: E501
+                    (str(self.pool.pk), True, 'kg'),
+                )
+                if kind:
+                    self.assertEqual(line.candidates[0].match_kind, kind)
+                ids = [c.variant_id for c in line.candidates]
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertFalse(set(ids) & drawing)
+
+    def test_pool_found_twice_is_not_ambiguous(self) -> None:
+        # Même code-barres sur le stock commun et sur deux formats qui y puisent.
+        ProductVariant.objects.filter(
+            pk__in=[self.pool.pk, self.pot.pk, self.bucket.pk],
+        ).update(barcode='3760000000042')
+        line = self._match_ref('Fourniture', '3760000000042')
+        self.assertEqual(line.association.variant_id, str(self.pool.pk))
+        self.assertEqual([c.variant_id for c in line.candidates], [str(self.pool.pk)])
+
+    def test_inactive_drawing_format_is_not_matched(self) -> None:
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(
+            barcode='3760000000042', is_active=False,
+        )
+        line = self._match_ref('Fourniture', '3760000000042')
+        self.assertIsNone(line.association)
+        self.assertEqual(line.candidates, [])
+
+    def test_foreign_drawing_format_is_never_matched(self) -> None:
+        from apps.stock.tests import honey
+
+        other, foreign_shop = make_user_shop('ocr-pool-voisin@example.com')
+        _, _, foreign_bucket = honey(foreign_shop, other)
+        ProductVariant.objects.filter(pk=foreign_bucket.pk).update(barcode='3760000000099')  # noqa: E501
+        line = self._match_ref('Fourniture', '3760000000099')
+        self.assertIsNone(line.association)
+        self.assertEqual(line.candidates, [])
+
     def test_pool_candidate_is_never_prefilled(self) -> None:
         ocr = self._make_done_ocr(lines_count=1)
         ocr.structured_data['invoice']['lines'][0].update(quantity='2', unit_price='230.00')  # noqa: E501

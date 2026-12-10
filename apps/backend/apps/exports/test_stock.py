@@ -346,6 +346,16 @@ class StockPoolExportTest(StockExportTestCase):
         self.assertIn('- *Miel* · Stock commun (kg) · ', message)
         self.assertNotIn('~stock-commun', message)
 
+    def test_search_by_a_drawing_format_like_the_stock_page(self):
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(barcode='3760000000042')
+        rows = self._csv(search='3760000000042')
+        self.assertEqual([r[:2] for r in rows[1:]], [['Miel', 'Stock commun (kg)']])
+        summary = reverse('exports-stock-summary')
+        for search, expected in (('3760000000042', 1), ('stock-commun', 0), ('~', 0)):
+            with self.subTest(search=search):
+                data = self.client.get(summary, {'search': search}).data
+                self.assertEqual(data['rows'], expected)
+
     def test_label_in_each_language(self):
         ProductVariant.objects.filter(pk=self.pool.pk).update(unit='piece')
         expected = {
