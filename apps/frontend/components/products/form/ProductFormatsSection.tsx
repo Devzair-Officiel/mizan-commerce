@@ -35,6 +35,7 @@ interface ProductFormatsSectionProps {
  * Formats et prix (article à plusieurs formats) : remplace les cartes Prix et Stock. Tableau sur
  * desktop, cartes empilées sur mobile (jamais les deux : les champs ne s'enregistrent qu'une fois).
  * À la création, la question du stock commun vient en tête ; en stock commun, chaque ligne a un contenu.
+ * Un article au stock commun enregistré ne revient pas au format unique : sa dernière ligne y puise.
  */
 export function ProductFormatsSection({ form, formats, product, unit, currency, currencyCode, order }: ProductFormatsSectionProps) {
   const t = useTranslations('articles.form');
@@ -49,7 +50,7 @@ export function ProductFormatsSection({ form, formats, product, unit, currency, 
 
   return (
     <FormSection icon={Tag} order={order} title={t('section_formats')} description={t(formats.common ? 'formats_help_common' : 'formats_help')}
-      action={formats.rows.length === 1 && <button type="button" onClick={formats.toSingle} className={HEADER_LINK}>{t('formats_single')}</button>}>
+      action={formats.rows.length === 1 && !product?.stock_pool && <button type="button" onClick={formats.toSingle} className={HEADER_LINK}>{t('formats_single')}</button>}>
       {formats.showChoice && <StockModeChoice value={formats.common ? 'pool' : 'own'} onChange={formats.setStockMode} unit={unit} />}
       {isDesktop ? (
         <div className={`-mx-5 border-border ${formats.showChoice ? 'border-y' : '-mt-5 border-b'}`}>

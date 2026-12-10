@@ -9,9 +9,11 @@
  *   de 35 à 48 %, prix par kg de chaque format (12,50 / 11,43 / 10,00) et estimation (25, 14, 4) ;
  *   prix de vente de référence obligatoire ; stock commun et formats relus dans l'API et sur la fiche ;
  * - modification : stock actuel (100 kg) en lecture seule avec le lien d'entrée de stock, plus de
- *   question, contenus en lecture seule ; un 4e format ajouté puise dans le stock commun.
+ *   question, contenus en lecture seule ; un 4e format ajouté puise dans le stock commun ;
+ * - article en stock commun à un seul format qui puise (créé par l'API) : en modification, pas de
+ *   « Revenir à un format unique » (il enverrait ce format comme un format à stock propre).
  * Captures (création, fiche, modification) dans `results/common-stock-*.png`.
- * Nettoyage : l'article (il a du stock) est désactivé.
+ * Nettoyage : les articles (ils ont du stock) sont désactivés.
  */
 import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
@@ -118,6 +120,9 @@ async function checkSaved(page, ctx, id) {
   const product = await api(page, `products/${id}/`);
   const pool = product.stock_pool;
   const variants = [...product.variants].sort((a, b) => a.position - b.position);
+  // La fiche se charge après la redirection : attendre la liste des formats avant de la lire.
+  await page.locator('main').getByText(BUCKETS.at(-1).name, { exact: true }).filter({ visible: true }).first()
+    .waitFor().catch(() => {});
   const state = {
     pool: Boolean(pool) && pool.unit === 'kg' && Number(pool.stock_quantity) === 100 && Number(pool.selling_price) === 10
       && Number(pool.purchase_price) === 6.5 && Number(pool.low_stock_threshold) === 10,
@@ -160,6 +165,30 @@ async function editCommon(page, t, ctx, id, pool, nested) {
     `${ctx.label} : modification — stock actuel 100 kg en lecture seule avec « ${f('stock_in_link')} », ni question ni stock total, contenus en lecture seule ; « Seau 10 kg » ajouté puise dans le stock commun ${JSON.stringify(state)}`);
 }
 
+/** Un seul format qui puise (créé par l'API) : en modification, pas de « Revenir à un format unique ». */
+async function singleDrawing(page, ctx, nested, cleanup) {
+  const f = (key, values) => fmt(ctx.locale, `articles.form.${key}`, values);
+  const product = await api(page, 'products/', {
+    method: 'POST',
+    data: {
+      name: `Audit miel seul ${Date.now()}`, type: 'product', description: '',
+      variants: [{ packaging_name: 'Seau 5 kg', unit: 'kg', base_quantity: '5', uses_common_stock: true, selling_price: '60', is_active: true }],
+      stock_pool: { unit: 'kg', initial_stock: '20', selling_price: '12' },
+    },
+  });
+  cleanup.push(product.id);
+  await goto(page, `/products/${product.id}/edit`, nested);
+  const state = {
+    pool: Boolean(product.stock_pool) && product.variants.length === 1 && product.variants[0].stock_source === product.stock_pool.id,
+    rows: await page.locator('form output').filter({ hasText: /\b5\b/ }).filter({ visible: true }).count() >= 1
+      && await fields(page, f, 'format_name').count() === 1,
+    section: await shown(page, f('common_section')),
+    noSingle: await page.getByRole('button', { name: f('formats_single'), exact: true }).count() === 0,
+  };
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : modification d'un article en stock commun à un seul format qui puise — pas de « ${f('formats_single')} » ${JSON.stringify(state)}`);
+}
+
 async function run(page, t, ctx, nested, cleanup) {
   try {
     await goto(page, '/products/new', nested);
@@ -170,6 +199,7 @@ async function run(page, t, ctx, nested, cleanup) {
     cleanup.push(id);
     const saved = await checkSaved(page, ctx, id);
     await editCommon(page, t, ctx, id, saved, nested);
+    await singleDrawing(page, ctx, nested, cleanup);
   } catch (error) {
     report.check(false, `${ctx.label} : parcours interrompu — ${error.message.split('\n').slice(0, process.env.DEBUG ? 6 : 1).join('\n')}`);
     await shot(page, ctx, 'interrompu');

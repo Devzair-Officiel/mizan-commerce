@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useFormatMoney, useFormatNumber } from '@/lib/hooks/useFormat';
 import { amount } from './margin';
 import type { FormatRow } from './productFormSchema';
+import { formatsInStock } from './stockEstimate';
 
 interface CommonStockHintsProps {
   rows: FormatRow[];
@@ -26,7 +27,7 @@ export function CommonStockHints({ rows, stock, unit, currencyCode }: CommonStoc
     const content = amount(row.content);
     const price = amount(row.selling_price);
     if (!content || content <= 0 || price === null) return [];
-    const count = stock !== null && stock > 0 ? Math.floor(stock / content) : null;
+    const count = formatsInStock(stock, content);
     return [{ key: i, name: row.name.trim() || t('format_number', { index: i + 1 }), price: formatMoney(price / content, currencyCode), count }];
   });
   if (lines.length === 0) return null;
