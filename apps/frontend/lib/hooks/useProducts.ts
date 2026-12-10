@@ -25,38 +25,6 @@ export const UNIT_LABELS: Record<ProductUnit, string> = {
   m: 'm',
 };
 
-/**
- * Format un stock pour l'affichage. Sémantique : qty = nombre de formats en stock.
- *
- * - Vrac (`base_quantity = 1`, unit ≠ piece) → "12,5 kg" (un format = une unité de contenu)
- * - Pièce (`unit = piece`)                   → "13 pièces"
- * - Format composé (`base_quantity > 1`)     → "50 en stock" (ambigu sans contexte ;
- *                                                packagingName si fourni → "50 bouteilles")
- */
-export function formatStock(
-  qty: string | number,
-  unit: ProductUnit,
-  options?: { baseQuantity?: string | number; packagingName?: string },
-): string {
-  const num = typeof qty === 'string' ? parseFloat(qty) : qty;
-  const trimmed = Number.isInteger(num) ? num.toString() : num.toString().replace(/\.?0+$/, '');
-  const baseQty = options?.baseQuantity != null
-    ? (typeof options.baseQuantity === 'string' ? parseFloat(options.baseQuantity) : options.baseQuantity)
-    : 1;
-
-  if (unit === 'piece') {
-    return num <= 1 ? `${trimmed} pièce` : `${trimmed} pièces`;
-  }
-  if (baseQty === 1) {
-    return `${trimmed} ${unit}`;
-  }
-  // Format composé : on compte des conteneurs, pas du contenu.
-  if (options?.packagingName) {
-    return `${trimmed} ${options.packagingName}`;
-  }
-  return `${trimmed} en stock`;
-}
-
 /** Formate une fourchette de prix : si min==max, retourne juste le prix. */
 export function formatPriceRange(min: string | null, max: string | null): string | null {
   if (!min || !max) return null;

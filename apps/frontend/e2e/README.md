@@ -16,6 +16,7 @@ docker compose run --rm e2e npm run audit:products-list       # liste Articles e
 docker compose run --rm e2e npm run audit:product-form        # formulaire article
 docker compose run --rm e2e npm run audit:product-formats     # formats dans le formulaire article (création, modification)
 docker compose run --rm e2e npm run audit:common-stock        # article en stock commun (question, création 4/7/23 kg, modification)
+docker compose run --rm e2e npm run audit:common-stock-pages  # stock commun lu par la fiche, le Stock, l'accueil ; absent de la commande et de la page publique
 docker compose run --rm e2e npm run audit:product-photos      # photos d'articles au format carré
 docker compose run --rm e2e npm run audit:product-scan        # scan d'emballage (endpoint simulé)
 docker compose run --rm e2e npm run audit:stock               # stock : niveaux, mouvements, entrées, sorties
@@ -116,7 +117,14 @@ Code de sortie 0 = tout est conforme, 1 = au moins une vérification en échec (
   - question du stock commun : en pièces, le lien « Ces formats partagent le même stock ? » l'ouvre (par format pré-choisi, formulaire inchangé, sans colonne Contenu) ; en kg elle reste affichée ; « Un stock commun » ajoute la colonne Contenu (focus) et la carte « Stock commun », les lignes perdent stock, prix d'achat et seuil ;
   - création de 3 seaux de 4, 7 et 23 kg à 50, 80 et 230 €, 100 kg en stock, achat 6,50 €/kg : marge de 35 à 48 %, prix par kg de chaque format et estimation (25, 14, 4), prix de vente de référence obligatoire ; stock commun et formats relus dans l'API et sur la fiche ;
   - modification : stock actuel en lecture seule avec le lien d'entrée de stock, plus de question, contenus en lecture seule ; un 4e format ajouté puise dans le stock commun ;
-  - captures `results/common-stock-{creation,fiche,modification}-<taille>-<langue>-<thème>.png` ; nettoyage : l'article (il a du stock) est désactivé.
+  - article en stock commun à un seul format qui puise (créé par l'API) : en modification, pas de « Revenir à un format unique » ;
+  - captures `results/common-stock-{creation,fiche,modification}-<taille>-<langue>-<thème>.png` ; nettoyage : les articles (ils ont du stock) sont désactivés.
+- `audit-common-stock-pages.mjs` — écrans qui lisent le stock commun, mêmes tailles, thèmes et langues ; deux articles créés par l'API (miel : stock commun de 6 kg, Seau 4 kg et Pot 1 kg qui y puisent ; lin, mixte : Coupon 4 kg qui puise, Taille S compté à part) :
+  - fiche : « 6 kg en stock commun », « environ N disponibles » sur les formats qui puisent, sans « + Entrée », seuil et prix d'achat par kg, mouvement « Stock commun, … » ; l'action principale ouvre l'entrée rapide du stock commun ; fiche mixte : format compté à part, entrée complète ;
+  - page Stock : une ligne « Stock commun » en kg avec ses formats (« Seau 4 kg : environ 2 »), aucune ligne de format qui puise ; recherche par le code-barres du seau → « via Seau 4 kg » ; mouvements en kg ;
+  - accueil : stock commun négatif (vente de 5 seaux) une seule fois dans « Stock faible », en kg ;
+  - jamais de stock commun dans le sélecteur de la nouvelle commande ni sur la page publique (aperçu) ;
+  - captures `results/common-stock-pages-{fiche,stock,accueil}-<taille>-<langue>-<thème>.png` ; nettoyage : commande annulée, article retiré de la page publique, articles désactivés.
 - `audit-product-photos.mjs` — photos d'articles au format carré, mêmes tailles, thèmes et langues : des photos très hautes et très larges envoyées sans recadrage (comme des photos anciennes) apparaissent en carré (`object-cover`, fond `bg-muted`) dans la liste, sur la fiche (photo principale, miniatures, « Gérer les photos ») et dans le catalogue de la nouvelle commande. « Audit photo haute » et « Audit photo large » sont créés une fois, réactivés au début et désactivés à la fin.
 - `audit-product-scan.mjs` — scan d'emballage dans le formulaire de création (URS-109), endpoint `/api/ocr/product-scan` simulé par `page.route` (aucune photo n'est envoyée) : encadré en tête du formulaire (bouton ≥ 44px), absent pour un service et en modification ; squelette pendant la lecture ; seuls les champs vides sont pré-remplis (le nom saisi reste intact), badge « Détecté, à vérifier » retiré dès la correction, carte Référence ouverte, prix jamais pré-rempli, avertissement du quota ; article créé après correction, relu dans l'API ; panne réseau → alerte et « Réessayer ». Les articles créés sont supprimés à la fin.
 - `audit-stock.mjs` — stock à 1440px et 360px :

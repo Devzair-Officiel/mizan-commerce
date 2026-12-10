@@ -9,7 +9,7 @@ import {
   useDeactivateProduct, useDeleteProduct, useReactivateProduct, type ProductDetail, type ProductVariant,
 } from '@/lib/hooks/useProducts';
 import { notify } from '@/lib/notify';
-import { quickEntryOf } from './productFormats';
+import { quickEntryOf, quickEntryOfPool } from './productFormats';
 
 /** Format ouvert dans la fenêtre : nouveau, ou format existant à modifier. */
 export type FormatDialogTarget = ProductVariant | 'new' | null;
@@ -17,6 +17,8 @@ export type FormatDialogTarget = ProductVariant | 'new' | null;
 /** Gestes de la fiche, appelés par l'action principale, le menu « ⋯ » et les cartes. */
 export interface ProductDetailActions {
   openEntry: (variant: ProductVariant) => void;
+  /** Entrée rapide du stock commun (sans effet si l'article n'en a pas). */
+  openPoolEntry: () => void;
   openFormat: (target: Exclude<FormatDialogTarget, null>) => void;
   confirmDeactivate: () => void;
   confirmDelete: () => void;
@@ -39,6 +41,7 @@ export function useProductDetailState(product: ProductDetail) {
 
   const actions: ProductDetailActions = {
     openEntry: (variant) => setEntry(quickEntryOf(product, variant)),
+    openPoolEntry: () => { if (product.stock_pool) setEntry(quickEntryOfPool(product, product.stock_pool)); },
     openFormat: setFormat,
     confirmDeactivate: () => setConfirm({ kind: 'deactivate', open: true }),
     confirmDelete: () => setConfirm({ kind: 'delete', open: true }),

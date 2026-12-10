@@ -1273,7 +1273,11 @@
       },
       "photos": "Photos",
       "photos_manage": "Gérer les photos",
-      "photos_add": "Ajouter des photos"
+      "photos_add": "Ajouter des photos",
+      "stock_pool_hint": "en stock commun",
+      "stock_own_formats": "{count, plural, one {et {quantity} sur le format compté à part} other {et {quantity} sur les formats comptés à part}}",
+      "drawing_available": "{count, plural, =0 {aucun disponible} one {environ {quantity} disponible} other {environ {quantity} disponibles}}",
+      "price_per_unit": "{unit, select, piece {{price} / pièce} other {{price} / {unit}}}"
     }
   },
   "stock": {
@@ -1294,7 +1298,11 @@
       "save_error": "L'enregistrement a échoué. Réessayez.",
       "none": "Non renseigné",
       "lines_empty": "Ajoutez au moins un article.",
-      "line_unassociated": "Associez cette ligne à un article."
+      "line_unassociated": "Associez cette ligne à un article.",
+      "stock_pool": "Stock commun",
+      "via": "via {format}",
+      "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} pièce} other {{quantity} pièces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} en stock}}"
     },
     "page": {
       "title": "Stock",
@@ -1356,7 +1364,8 @@
       "column_state": "État",
       "column_value": "Valeur d'achat",
       "column_last_movement": "Dernier mouvement",
-      "column_actions": "Actions"
+      "column_actions": "Actions",
+      "drawing_format": "{count, plural, =0 {{format} : aucun} other {{format} : environ {quantity}}}"
     },
     "movements": {
       "search_label": "Rechercher un mouvement",

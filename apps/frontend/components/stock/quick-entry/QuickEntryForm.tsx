@@ -24,6 +24,8 @@ export interface QuickEntryVariant {
   packaging_name: string;
   stock_quantity: string;
   purchase_price: string | null;
+  /** Stock commun d'un article : « Miel, Stock commun ». */
+  is_stock_pool?: boolean;
 }
 
 interface QuickEntryFormProps {
@@ -50,7 +52,7 @@ export function QuickEntryForm({ variant, currencyCode, onClose }: QuickEntryFor
     defaultValues: { quantity: '1', price: variant.purchase_price ?? '' },
   });
   const quantity = parseQuantity(useWatch({ control, name: 'quantity' }));
-  const name = f.variantLabel(variant.product_name, variant.packaging_name);
+  const name = f.variantLabel(variant.product_name, variant.packaging_name, variant.is_stock_pool);
   const currency = currencyCode === 'EUR' ? '€' : currencyCode;
 
   const submit = handleSubmit(({ quantity: qty, price }) => entry.mutate(

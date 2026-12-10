@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { bucketOf } from '@/components/orders/list/bucket';
 import { useFormat } from '@/lib/hooks/useFormat';
+import type { ProductUnit } from '@/lib/hooks/useProducts';
 import { isDefaultVariant } from '@/lib/products';
 
 /**
@@ -18,11 +19,17 @@ export function useStockFormat() {
     { day: 'numeric', month: 'short', year: sameYear(iso) ? undefined : 'numeric' }
   );
 
+  /** Signe moins typographique (« −2 ») plutôt que le trait d'union. */
+  const quantity = (value: string | number, signed?: boolean) => f.number(Number(value), {
+    maximumFractionDigits: 3, signDisplay: signed ? 'exceptZero' : 'auto',
+  }).replace('-', '\u2212');
+
   return {
-    /** Signe moins typographique (« −2 ») plutôt que le trait d'union. */
-    quantity: (value: string | number, signed?: boolean) => f.number(Number(value), {
-      maximumFractionDigits: 3, signDisplay: signed ? 'exceptZero' : 'auto',
-    }).replace('-', '\u2212'),
+    quantity,
+    /** Quantité suivie de son unité (« 87,25 kg ») ; rien pour la pièce, ni sans unité (formats comptés). */
+    withUnit: (value: string | number, unit?: ProductUnit, signed?: boolean): string => (
+      unit ? t('quantity_unit', { unit, quantity: quantity(value, signed) }) : quantity(value, signed)
+    ),
     /** Heure seule (cartes déjà groupées par jour). */
     time: (iso: string): string => f.dateTime(iso, { hour: '2-digit', minute: '2-digit' }),
     /** Date d'un mouvement, avec l'heure. */
@@ -40,8 +47,10 @@ export function useStockFormat() {
       if (bucket === 'yesterday') return t('yesterday');
       return f.date(iso, dayOptions(iso));
     },
-    variantLabel: (productName: string, packagingName: string): string => (
-      isDefaultVariant(packagingName) ? productName : t('variant_label', { product: productName, format: packagingName })
+    /** « Miel, Stock commun » pour un stock commun, dont le nom interne ne sort jamais. */
+    variantLabel: (productName: string, packagingName: string, stockPool = false): string => (
+      stockPool ? t('variant_label', { product: productName, format: t('stock_pool') })
+        : isDefaultVariant(packagingName) ? productName : t('variant_label', { product: productName, format: packagingName })
     ),
   };
 }

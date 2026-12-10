@@ -582,6 +582,8 @@ Spécification : `docs/specs/spec_stock_commun.md`.
   - [~] 2b — Serializers de lecture et d'écriture des articles (`stock_pool`, `uses_common_stock`), vente directe du stock commun refusée, OCR (candidat stock commun sans préremplissage), journal d'audit
 - [ ] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée (non déployable seul : à déployer avec le lot 4)
 - [ ] Lot 4 — Pages Stock (entrée avec prix d'achat par unité), sélecteur de commande, tableau de bord
+  - [ ] 4a — Fiche article (stock commun, formats qui puisent, entrée), pages Stock (ligne du stock commun et ses formats, recherche « via », mouvements en kg), tableau de bord ; backend : `drawing_formats`, recherche par format qui puise, jamais de quantité préremplie
+  - [ ] 4b — Entrées et facture (prix d'achat par unité, totaux par unité), sélecteur de commande, OCR, audit `stock` étendu
 - [ ] Lot 5 — Conversion d'un article existant, documentation
 
 ### Tests

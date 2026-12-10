@@ -149,6 +149,19 @@ Découpé en **2a** (lectures et calculs : filtre `own_stock()`, zakat, exports,
 - `LowStockList` du tableau de bord : lit les niveaux filtrés du lot 2.
 - Audits Playwright concernés : `stock`, `orders`, `articles` (**[À VÉRIFIER]** les noms exacts dans `apps/frontend/e2e/README.md`) ; ajouter un cas « article en stock commun ».
 
+**Décisions du lot 4** (étape 0 validée) :
+
+- **Règle transverse** : aucun écran n'additionne `stock_quantity` ou `stock_total` d'un article en stock commun ; un format qui puise affiche `available_quantity` (estimation) et ne se somme jamais. L'unité s'affiche à côté d'une quantité de stock commun, jamais pour la pièce (B3) ; la quantité d'un format compté à part reste un nombre de formats.
+- **B1** : chaque ligne de stock commun des niveaux porte `drawing_formats` (`[{packaging_name, available_quantity}]`, formats actifs), chargés par prefetch (nombre de requêtes testé).
+- **B2** : la recherche des niveaux trouve le stock commun par le code-barres, la référence ou le nom d'un format qui puise (mention « via Seau 5 kg ») ; le nom interne du stock commun n'est plus cherchable. Sur un stock commun, la quantité n'est **jamais** préremplie (ni à 1, ni par une douchette : un seau scanné vaut 5 kg, pas 1) : le champ quantité reçoit le focus. Même règle pour `?variant=` vers un format qui puise et pour le rapprochement OCR (`prefill_*` toujours nuls).
+- **C1** : la notification d'une entrée (et celle d'`InvoiceEntryReview`) donne un total par unité (« 12 pièces · 25 kg ») ; affichage inchangé si tout est en pièces.
+- **C2** : libellé « Prix d'achat par kg » (par pièce, par litre… selon l'unité), suffixe « € / kg » ; l'arrondi au centime n'est mentionné que si l'écart dépasse un centime (question 3).
+- **D1 — Limite V1** : deux formats du même stock commun dans une même vente sont comparés chacun séparément au stock commun pour l'avertissement de stock insuffisant (question 2) ; la vente n'est jamais bloquée.
+- **E1** : la quantité du stock faible du tableau de bord se formate par i18n (unité comprise), avec test.
+- **F1** : un nouveau rapprochement OCR écrase toujours l'ancien. **F2** : l'audit `stock` est étendu ; nouvel audit `common-stock-pages` (fiche, Stock, tableau de bord, sélecteur de commande et page publique, où le stock commun n'apparaît jamais).
+
+Découpage : **lot 4a** = fiche article, pages Stock (lecture, recherche, mouvements), tableau de bord, backend B1/B2 (commit backend séparé) ; **lot 4b** = entrées (C), commande (D), OCR et audit `stock` (F).
+
 ### Lot 5 — Passage d'un article existant au stock commun, documentation
 
 - Les formats d'un article existant ont tous `base_quantity = 1` (le formulaire ne demande le contenu qu'en mode commun) : la conversion **demande le contenu de chaque format** avant de l'exécuter.
@@ -176,6 +189,6 @@ Découpé en **2a** (lectures et calculs : filtre `own_stock()`, zakat, exports,
 ## 8. Questions ouvertes (à trancher avant ou pendant le lot concerné)
 
 1. **Traçabilité des ventes** : le libellé « 2 × Seau 4 kg » est dans `reason`. Faut-il une colonne `StockMovement.via_variant` pour filtrer l'historique par format ? Proposition : non en V1, le lien avec la commande suffit.
-2. **Plusieurs lignes d'une même commande sur un même stock commun** : l'avertissement de stock négatif compare chaque ligne séparément. Proposition : accepter cette limite en V1, la vente n'est jamais bloquée.
-3. **Prix d'achat par unité arrondi au centime** : `purchase_price` a 2 décimales ; un seau de 7 kg payé 80,00 € donne 11,43 €/kg (réel : 11,428571…), soit un écart de 0,001 € par kg. Limite acceptée en V1, identique à celle des formats actuels ; l'écran d'entrée la mentionne seulement si l'écart dépasse un centime. Passer `purchase_price` à 4 décimales serait une évolution séparée, touchant tout le stock.
+2. **Plusieurs lignes d'une même commande sur un même stock commun** : l'avertissement de stock négatif compare chaque ligne séparément. Proposition : accepter cette limite en V1, la vente n'est jamais bloquée. **Tranchée** : limite V1 acceptée (lot 4, D1).
+3. **Prix d'achat par unité arrondi au centime** : `purchase_price` a 2 décimales ; un seau de 7 kg payé 80,00 € donne 11,43 €/kg (réel : 11,428571…), soit un écart de 0,001 € par kg. Limite acceptée en V1, identique à celle des formats actuels ; l'écran d'entrée la mentionne seulement si l'écart dépasse un centime. Passer `purchase_price` à 4 décimales serait une évolution séparée, touchant tout le stock. **Tranchée** (lot 4, C2).
 4. **Casse d'un seau** : une perte se saisit sur le stock commun, en kg (décision 5). Faut-il un raccourci « perte d'un seau de N kg » ? Proposition : non en V1.

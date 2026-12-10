@@ -1273,7 +1273,11 @@
       },
       "photos": "Photos",
       "photos_manage": "Manage photos",
-      "photos_add": "Add photos"
+      "photos_add": "Add photos",
+      "stock_pool_hint": "in shared stock",
+      "stock_own_formats": "{count, plural, one {plus {quantity} on the separately counted format} other {plus {quantity} on the separately counted formats}}",
+      "drawing_available": "{count, plural, =0 {none available} other {about {quantity} available}}",
+      "price_per_unit": "{unit, select, piece {{price} / piece} other {{price} / {unit}}}"
     }
   },
   "stock": {
@@ -1294,7 +1298,11 @@
       "save_error": "Saving failed. Please try again.",
       "none": "Not set",
       "lines_empty": "Add at least one item.",
-      "line_unassociated": "Match this line to an item."
+      "line_unassociated": "Match this line to an item.",
+      "stock_pool": "Shared stock",
+      "via": "via {format}",
+      "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} piece} other {{quantity} pieces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} in stock}}"
     },
     "page": {
       "title": "Stock",
@@ -1356,7 +1364,8 @@
       "column_state": "State",
       "column_value": "Purchase value",
       "column_last_movement": "Last movement",
-      "column_actions": "Actions"
+      "column_actions": "Actions",
+      "drawing_format": "{count, plural, =0 {{format}: none} other {{format}: about {quantity}}}"
     },
     "movements": {
       "search_label": "Search a movement",

@@ -19,9 +19,9 @@ export function StockMovementCard({ movement: m, first }: { movement: StockMovem
     <div className={cn('flex flex-col gap-1.5 px-4 py-3', !first && 'border-t border-border')}>
       <div className="flex items-start gap-3">
         <Link href={`/products/${m.product_id}`} className="min-w-0 flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <StockVariantCell productName={m.product_name} packagingName={m.variant_name} />
+          <StockVariantCell productName={m.product_name} packagingName={m.variant_name} stockPool={m.is_stock_pool} />
         </Link>
-        <MovementQuantity signed={m.signed_quantity} />
+        <MovementQuantity signed={m.signed_quantity} unit={m.is_stock_pool ? m.unit : undefined} />
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem]">
         <MovementTypeBadge group={m.type_group} />

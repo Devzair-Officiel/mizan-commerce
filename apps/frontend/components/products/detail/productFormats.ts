@@ -1,4 +1,4 @@
-import type { ProductDetail, ProductVariant } from '@/lib/hooks/useProducts';
+import type { ProductDetail, ProductVariant, StockPool } from '@/lib/hooks/useProducts';
 import type { QuickEntryVariant } from '@/components/stock/quick-entry/QuickEntryForm';
 
 /** Formats dans l'ordre de la fiche : position, puis nom. */
@@ -7,6 +7,9 @@ export function sortedFormats(product: ProductDetail): ProductVariant[] {
 }
 
 export const activeFormats = (product: ProductDetail): ProductVariant[] => sortedFormats(product).filter((v) => v.is_active);
+
+/** Formats actifs qui ont leur propre stock : un format qui puise dans le stock commun n'en a pas. */
+export const ownStockFormats = (product: ProductDetail): ProductVariant[] => activeFormats(product).filter((v) => !v.stock_source);
 
 /** Valeur commune à tous les formats, `null` s'il n'y en a aucun ou si elle diffère d'un format à l'autre. */
 export function sharedValue<T>(values: T[]): { value: T } | null {
@@ -22,4 +25,14 @@ export const quickEntryOf = (product: ProductDetail, variant: ProductVariant): Q
   packaging_name: variant.packaging_name,
   stock_quantity: variant.stock_quantity,
   purchase_price: variant.purchase_price,
+});
+
+/** Stock commun à réapprovisionner, tel que l'attend l'entrée rapide (« Miel, Stock commun »). */
+export const quickEntryOfPool = (product: ProductDetail, pool: StockPool): QuickEntryVariant => ({
+  id: pool.id,
+  product_name: product.name,
+  packaging_name: '',
+  stock_quantity: pool.stock_quantity,
+  purchase_price: pool.purchase_price,
+  is_stock_pool: true,
 });

@@ -4,10 +4,10 @@ import { useTranslations } from 'next-intl';
 import { DetailActionsMenu } from '@/components/detail/DetailActionsMenu';
 import type { DetailMenuActions } from '@/components/detail/types';
 import { StockEntryButton } from '@/components/stock/StockEntryButton';
-import { StockLevelQuantity } from '@/components/stock/levels/StockLevelQuantity';
 import type { ProductVariant } from '@/lib/hooks/useProducts';
 import { cn } from '@/lib/utils';
 import { ProductFormatState } from './ProductFormatState';
+import { ProductFormatStock } from './ProductFormatStock';
 import type { FormatLabels } from './useFormatLabels';
 import type { ProductDetailActions } from './useProductDetailState';
 
@@ -19,7 +19,7 @@ interface ProductFormatsTableProps {
   formats: ProductVariant[];
   labels: FormatLabels;
   actions: ProductDetailActions;
-  /** Article actif : « + Entrée » sur ses formats actifs. */
+  /** Article actif : « + Entrée » sur ses formats actifs qui ont leur propre stock. */
   canEnter: boolean;
   /** Menu « ⋯ » du format. */
   menuFor: (variant: ProductVariant) => DetailMenuActions;
@@ -46,12 +46,12 @@ export function ProductFormatsTable({ formats, labels, actions, canEnter, menuFo
               </button>
             </td>
             <td className={cn(TD, 'whitespace-nowrap tabular-nums')}>{labels.price(v)}</td>
-            <td className={TD}><StockLevelQuantity quantity={v.stock_quantity} state={v.is_active ? v.stock_state : 'in'} /></td>
+            <td className={TD}><ProductFormatStock variant={v} /></td>
             <td className={cn(TD, 'tabular-nums text-muted-foreground')}>{labels.threshold(v)}</td>
             <td className={TD}><ProductFormatState variant={v} /></td>
             <td className={cn(TD, 'text-end')}>
               <div className="flex items-center justify-end gap-2">
-                {canEnter && v.is_active && <StockEntryButton label={labels.full(v)} onClick={() => actions.openEntry(v)} />}
+                {canEnter && v.is_active && !v.stock_source && <StockEntryButton label={labels.full(v)} onClick={() => actions.openEntry(v)} />}
                 <DetailActionsMenu actions={menuFor(v)} variant="menu" label={t('format.actions_label', { name: labels.full(v) })} />
               </div>
             </td>

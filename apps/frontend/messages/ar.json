@@ -1273,7 +1273,11 @@
       },
       "photos": "الصور",
       "photos_manage": "إدارة الصور",
-      "photos_add": "إضافة صور"
+      "photos_add": "إضافة صور",
+      "stock_pool_hint": "في المخزون المشترك",
+      "stock_own_formats": "{count, plural, one {و{quantity} في الشكل ذي المخزون المستقل} other {و{quantity} في الأشكال ذات المخزون المستقل}}",
+      "drawing_available": "{count, plural, =0 {لا شيء متاح} other {حوالي {quantity} متاح}}",
+      "price_per_unit": "{unit, select, piece {{price} / قطعة} other {{price} / {unit}}}"
     }
   },
   "stock": {
@@ -1294,7 +1298,11 @@
       "save_error": "تعذّر الحفظ. حاول مرة أخرى.",
       "none": "غير محدد",
       "lines_empty": "أضف منتجًا واحدًا على الأقل.",
-      "line_unassociated": "اربط هذا السطر بمنتج."
+      "line_unassociated": "اربط هذا السطر بمنتج.",
+      "stock_pool": "المخزون المشترك",
+      "via": "عبر {format}",
+      "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} قطعة} two {{quantity} قطعة} few {{quantity} قطع} other {{quantity} قطعة}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} في المخزون}}"
     },
     "page": {
       "title": "المخزون",
@@ -1356,7 +1364,8 @@
       "column_state": "الحالة",
       "column_value": "قيمة الشراء",
       "column_last_movement": "آخر حركة",
-      "column_actions": "الإجراءات"
+      "column_actions": "الإجراءات",
+      "drawing_format": "{count, plural, =0 {{format}: لا شيء} other {{format}: حوالي {quantity}}}"
     },
     "movements": {
       "search_label": "البحث عن حركة",

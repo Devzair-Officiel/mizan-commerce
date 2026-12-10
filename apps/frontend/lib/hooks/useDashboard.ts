@@ -31,7 +31,10 @@ export interface ProductSummary {
   id: string;
   variant_id: string;
   name: string;
+  /** Vide pour un stock commun (`is_stock_pool`) : jamais le nom interne. */
   variant_name: string;
+  /** Stock commun d'un article : quantité dans son unité (kg, L, pièces). */
+  is_stock_pool: boolean;
   unit: ProductUnit;
   base_quantity: string;
   stock_quantity: string;
