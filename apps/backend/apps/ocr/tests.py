@@ -3624,6 +3624,48 @@ class InvoiceLineAssociationTest(TestCase):
         _make_variant(self.shop, _make_product(self.shop, 'Sandales-cuir'), 'Pointure 41')  # noqa: E501
         self.assertIsNone(self.associate(_invoice_line('Sandales cuir pointure 41')))
 
+    def test_memory_to_a_format_converted_to_common_stock(self) -> None:
+        # Passage au stock commun : la mémoire vers le pot n'associe plus,
+        # n'est pas touchée, et le stock commun est proposé sans préremplissage.
+        from apps.products.conversion import (
+            FormatContent, convert_to_common_stock, preview_conversion,
+        )
+
+        from .matching import line_label_key, match_invoice_lines_to_variants
+        from .models import SupplierLineMatch
+
+        honey = _make_product(self.shop, 'Miel')
+        pot = _make_variant(self.shop, honey, 'Pot 250 g', selling_price='6.00')
+        bucket = _make_variant(self.shop, honey, 'Seau 4 kg', selling_price='50.00')
+        line = _invoice_line('Miel pot 250 g lot')
+        memory = SupplierLineMatch.objects.create(
+            shop=self.shop, supplier_key='acme',
+            label_key=line_label_key(line.description, None), variant=pot,
+        )
+        self.assertEqual(self.associate(line).variant_id, str(pot.pk))
+
+        items = [
+            FormatContent(pot.pk, 'g', Decimal('250'), Decimal('0')),
+            FormatContent(bucket.pk, 'kg', Decimal('4'), Decimal('0')),
+        ]
+        plan = preview_conversion(honey, 'g', items)
+        pool = convert_to_common_stock(
+            honey, self.user, unit='g', items=items, purchase_price=None,
+            selling_price=Decimal('0.03'), gap_acknowledged=True,
+            values_before=(plan.purchase_value_before, plan.sale_value_before),
+        )
+        extraction = _invoice_extraction([line])
+        (matched,) = match_invoice_lines_to_variants(
+            shop_id=self.shop.id, extraction=extraction,
+        ).lines
+        self.assertIsNone(matched.association)
+        self.assertIn(str(pool.pk), [c.variant_id for c in matched.candidates])
+        self.assertNotIn(str(pot.pk), [c.variant_id for c in matched.candidates])
+        self.assertEqual(
+            SupplierLineMatch.objects.values_list('pk', 'variant_id', 'label_key').get(),  # noqa: E501
+            (memory.pk, pot.pk, memory.label_key),
+        )
+
 
 class InvoiceStockEntryTest(TestCase):
     """POST /stock/entries/ avec `ocr_document` : entrée, mémoire, facture validée."""

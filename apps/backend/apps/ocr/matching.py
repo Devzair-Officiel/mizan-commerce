@@ -323,7 +323,14 @@ def _supplier_memory(
     supplier_name: str | None,
     variants: list[_NormalizedVariant],
 ) -> _SupplierMemory:
-    """Associations et lignes ignorées mémorisées pour ce fournisseur."""
+    """Associations et lignes ignorées mémorisées pour ce fournisseur.
+
+    Une association vers un format qui puise désormais dans un stock commun
+    (passage au stock commun, lot 5) est ignorée : ce format n'est pas dans
+    `by_pk`, qui ne connaît que le stock commun. Elle n'est ni modifiée ni
+    supprimée ; la ligne reste « à associer », le stock commun parmi les
+    candidats, sans préremplissage.
+    """
     by_pk = {str(v.variant.pk): v for v in variants}
     rows = SupplierLineMatch.objects.filter(
         shop_id=shop_id, supplier_key=_normalize_text(supplier_name),

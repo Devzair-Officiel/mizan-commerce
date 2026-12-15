@@ -17,6 +17,7 @@ class AuditLog(models.Model):
         # Stock commun : unité et formats seulement, jamais de montant.
         ('stock_pool_created', 'Création stock commun'),
         ('variant_stock_source_set', 'Format rattaché au stock commun'),
+        ('stock_pool_converted', 'Passage au stock commun'),
         ('customer_activity_export', 'Export activité client'),
         ('orders_export', 'Export commandes'),
         ('stock_export', 'Export stock'),

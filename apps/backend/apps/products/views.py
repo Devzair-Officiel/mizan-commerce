@@ -10,16 +10,19 @@ from rest_framework.views import APIView
 
 from apps.core.permissions import HasModulePermission, get_shop
 from apps.core.storage import is_storage_configured
+from apps.stock.errors import StockRuleError
 from apps.subscriptions.permissions import HasPlanForFeature
 
 HasProductsModule = HasModulePermission.for_module('products')
+HasStockModule = HasModulePermission.for_module('stock')
 HasInvoicesModule = HasModulePermission.for_module('invoices')
 HasInvoicesPlan = HasPlanForFeature.for_feature('invoices')
-from . import services  # noqa: E402
+from . import conversion, services  # noqa: E402
 from .filters import ProductOrderingFilter  # noqa: E402
 from .models import Product, ProductImage, ProductVariant  # noqa: E402
 from .services import PRODUCT_SEARCH_FIELDS, products_with_stats  # noqa: E402
 from .serializers import (  # noqa: E402
+    ConversionPlanSerializer, ConversionPreviewSerializer, ConversionSerializer,
     ProductImagePrimarySerializer, ProductImageSerializer, ProductListSerializer,
     ProductSerializer, ProductVariantCreateSerializer, ProductVariantSerializer,
     ServiceFromInvoiceLineSerializer,
@@ -381,3 +384,69 @@ class ProductFromInvoiceLineView(APIView):
             {'id': str(product.pk), 'name': product.name, 'type': product.type},
             status=status.HTTP_201_CREATED,
         )
+
+
+def _formats(rows: list[dict]) -> list[conversion.FormatContent]:
+    return [
+        conversion.FormatContent(
+            row['variant_id'], row['unit'], row['base_quantity'],
+            row.get('expected_stock'),
+        )
+        for row in rows
+    ]
+
+
+def _shop_product(request: Request, pk: str) -> Product:
+    return get_object_or_404(Product.objects.filter(shop=get_shop(request.user)), pk=pk)  # noqa: E501
+
+
+class ProductConversionPreviewView(APIView):
+    """POST — aperçu du passage au stock commun : quantités et valeurs « avant »,
+    sans rien enregistrer. Mêmes rôles que l'ajustement de stock."""
+
+    permission_classes = (IsAuthenticated, HasStockModule)
+
+    def post(self, request: Request, pk: str) -> Response:
+        product = _shop_product(request, pk)
+        payload = ConversionPreviewSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        d = payload.validated_data
+        plan = conversion.preview_conversion(product, d['unit'], _formats(d['formats']))
+        return Response(ConversionPlanSerializer(plan).data)
+
+
+class ProductConversionView(APIView):
+    """POST — passage au stock commun, définitif. 409 si des commandes à
+    préparer ou préparées réservent les formats (`open_orders`, 5 numéros au
+    plus) ou si le stock a changé depuis l'aperçu (`stale`)."""
+
+    permission_classes = (IsAuthenticated, HasStockModule)
+
+    def post(self, request: Request, pk: str) -> Response:
+        product = _shop_product(request, pk)
+        payload = ConversionSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        d = payload.validated_data
+        try:
+            pool = conversion.convert_to_common_stock(
+                product, request.user, unit=d['unit'], items=_formats(d['formats']),
+                purchase_price=d.get('purchase_price'),
+                selling_price=d['selling_price'],
+                values_before=(d['purchase_value_before'], d['sale_value_before']),
+                gap_acknowledged=d['gap_acknowledged'],
+            )
+        except conversion.OpenOrdersError as exc:
+            return Response(
+                {
+                    'detail': str(exc), 'code': 'open_orders',
+                    'order_numbers': exc.numbers, 'count': exc.count,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except conversion.ConversionStaleError as exc:
+            return Response(
+                {'detail': str(exc), 'code': 'stale'}, status=status.HTTP_409_CONFLICT,
+            )
+        except StockRuleError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'stock_pool_id': str(pool.pk)}, status=status.HTTP_201_CREATED)

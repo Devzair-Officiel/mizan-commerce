@@ -1,6 +1,11 @@
 from decimal import Decimal
+from typing import TYPE_CHECKING
+
 from rest_framework import serializers
 from .models import Product, ProductImage, ProductVariant
+
+if TYPE_CHECKING:
+    from .conversion import ConversionPlan
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
@@ -526,3 +531,76 @@ class ServiceFromInvoiceLineSerializer(serializers.Serializer):
     unit_price_ht = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal('0'),
     )
+
+
+# ─── Passage au stock commun (lot 5) ────────────────────────────────────────
+
+_CONTENT = {'max_digits': 14, 'decimal_places': 3, 'min_value': Decimal('0.001')}
+_STOCK = {'max_digits': 16, 'decimal_places': 3}
+_VALUE = {'max_digits': 18, 'decimal_places': 2}
+
+
+class ConversionFormatSerializer(serializers.Serializer):
+    """Format choisi et son contenu (unité de la famille du stock commun)."""
+
+    variant_id = serializers.UUIDField()
+    unit = serializers.ChoiceField(choices=Product.UNIT_CHOICES)
+    base_quantity = serializers.DecimalField(**_CONTENT)
+
+
+class ConversionConfirmFormatSerializer(ConversionFormatSerializer):
+    """À la confirmation : le stock du format vu à l'aperçu."""
+
+    expected_stock = serializers.DecimalField(**_STOCK)
+
+
+class ConversionPreviewSerializer(serializers.Serializer):
+    unit = serializers.ChoiceField(choices=Product.UNIT_CHOICES)
+    formats = ConversionFormatSerializer(many=True, max_length=VARIANT_ROWS_MAX)
+
+
+class ConversionSerializer(ConversionPreviewSerializer):
+    """Confirmation : stocks et valeurs « avant » vus à l'aperçu, prix par unité
+    du stock commun, et l'écart de valeur reconnu s'il n'est pas nul."""
+
+    formats = ConversionConfirmFormatSerializer(many=True, max_length=VARIANT_ROWS_MAX)
+    purchase_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal('0'),
+        required=False, allow_null=True,
+    )
+    selling_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal('0.01'),
+    )
+    purchase_value_before = serializers.DecimalField(**_VALUE)
+    sale_value_before = serializers.DecimalField(**_VALUE)
+    gap_acknowledged = serializers.BooleanField(default=False)
+
+
+class ConversionLineSerializer(serializers.Serializer):
+    """Ligne de l'aperçu : stock du format, contenu et quantité transférée."""
+
+    variant_id = serializers.UUIDField(source='variant.pk')
+    packaging_name = serializers.CharField(source='variant.packaging_name')
+    stock_quantity = serializers.DecimalField(source='variant.stock_quantity', **_STOCK)
+    content = serializers.DecimalField(**_STOCK)
+    quantity = serializers.DecimalField(**_STOCK)
+    unit_selling_price = serializers.DecimalField(**_VALUE)
+
+
+class ConversionPlanSerializer(serializers.Serializer):
+    """Aperçu : quantité du stock commun, valeurs avant, prix d'achat proposé
+    et formats sans prix d'achat (leur stock sera valorisé au prix proposé)."""
+
+    unit = serializers.CharField()
+    lines = ConversionLineSerializer(many=True)
+    quantity = serializers.DecimalField(**_STOCK)
+    counted_quantity = serializers.DecimalField(**_STOCK)
+    purchase_value_before = serializers.DecimalField(**_VALUE)
+    sale_value_before = serializers.DecimalField(**_VALUE)
+    proposed_purchase_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, allow_null=True,
+    )
+    unpriced_ids = serializers.SerializerMethodField()
+
+    def get_unpriced_ids(self, obj: 'ConversionPlan') -> list[str]:
+        return [str(v.pk) for v in obj.unpriced]
