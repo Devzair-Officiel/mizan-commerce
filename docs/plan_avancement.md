@@ -584,7 +584,10 @@ Spécification : `docs/specs/spec_stock_commun.md`.
 - [ ] Lot 4 — Pages Stock (entrée avec prix d'achat par unité), sélecteur de commande, tableau de bord
   - [~] 4a — Fiche article (stock commun, formats qui puisent, entrée), pages Stock (ligne du stock commun et ses formats, recherche « via », mouvements en kg), tableau de bord ; backend : `drawing_formats`, recherche par format qui puise, jamais de quantité préremplie
   - [~] 4b — Entrées et facture (prix d'achat par unité, totaux par unité), sélecteur de commande, OCR, audit `stock` étendu — relu et validé, avec trois correctifs : focus sur la quantité après le choix d'un stock commun, quantités par type de ligne (pièces d'un stock commun à part), total de ligne exact en centimes (`components/stock/stockSums.ts`)
-- [ ] Lot 5 — Conversion d'un article existant, documentation
+- [~] Lot 5 — Conversion d'un article existant, documentation (terminé, non déployé)
+  - [~] Backend (PR #76) : `products/conversion.py`, aperçu et confirmation (`…/common-stock-conversion/preview/`, `…/common-stock-conversion/`), ajustements « Transféré au stock commun » et « Reçu des formats », 409 `stale` et `open_orders`, écart de valeur reconnu, journal `stock_pool_converted` (`core.0016`) ; l'aperçu signale les commandes ouvertes (5 numéros, nombre) ; `shop_id` ajouté aux requêtes du lot qui filtraient seulement par article
+  - [~] Frontend : feuille « Passer au stock commun » en deux étapes depuis la fiche article (`components/products/convert/`), valeurs avant / après en centimes (`stockSums.ts`), messages serveur traduits ; audit `common-stock-convert` (nominal avec valeurs identiques sur Stock, fiche et zakat, écart, commande ouverte, stock changé)
+  - [~] Documentation : `schema_base_donnees.md` (stock commun, conversion, actions d'audit), URS-118 et URS-119, `CLAUDE.md` (format qui puise, ordre des verrous, tests unitaires)
 
 ### Tests
 
