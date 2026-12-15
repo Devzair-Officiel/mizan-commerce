@@ -14,6 +14,7 @@
     "audit:product-formats": "node audit-product-formats.mjs",
     "audit:common-stock": "node audit-common-stock.mjs",
     "audit:common-stock-pages": "node audit-common-stock-pages.mjs",
+    "audit:common-stock-convert": "node audit-common-stock-convert.mjs",
     "audit:product-photos": "node audit-product-photos.mjs",
     "audit:product-scan": "node audit-product-scan.mjs",
     "audit:stock": "node audit-stock.mjs",

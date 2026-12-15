@@ -289,12 +289,17 @@ Variante (packaging concret) d'un produit — ex. « Pot 250 g », « Seau 5 kg 
 | barcode | VARCHAR(64) | DEFAULT `''` | Code-barres EAN/UPC/QR (optionnel, préparation scan) |
 | position | INTEGER | NOT NULL, DEFAULT 0 | Ordre d'affichage |
 | is_active | BOOLEAN | NOT NULL, DEFAULT true | |
+| is_stock_pool | BOOLEAN | NOT NULL, DEFAULT false | Stock commun de l'article (vrac) : son stock est en unité de contenu (kg, L, pièces) ; nom interne, jamais affiché |
+| stock_source_id | UUID | FK → product_variants.id, DO_NOTHING, NULL | Stock commun dans lequel le format puise (`NULL` : stock propre) |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | |
 
 **Contraintes** :
 - `UNIQUE (product_id, packaging_name)` — deux variantes d'un même produit ne peuvent pas partager le même nom de packaging.
 - `UNIQUE (shop_id, sku) WHERE sku <> ''` — un SKU non vide est unique par boutique.
+- `UNIQUE (product_id) WHERE is_stock_pool` (`unique_stock_pool_per_product`) — un article a au plus un stock commun.
+- `CHECK NOT (is_stock_pool AND stock_source_id IS NOT NULL)` (`stock_pool_has_no_source`) — un stock commun ne puise nulle part.
+- `stock_source_id` en `DO_NOTHING` (pas `RESTRICT`, qui ferait dépendre la table d'elle-même dans le collecteur de suppression) : les services refusent de supprimer un stock commun dans lequel des formats puisent (`StockPoolInUseError`), la clé étrangère, vérifiée au commit, rattrape une suppression directe. Migration `products.0012_productvariant_stock_pool`.
 
 **Index** : `(shop_id, product_id)`, `(shop_id, sku)`, `(shop_id, barcode)`.
 
@@ -304,6 +309,13 @@ Variante (packaging concret) d'un produit — ex. « Pot 250 g », « Seau 5 kg 
 - `is_out_of_stock` = `stock_quantity <= 0` ; `is_low_stock` = `low_stock_threshold` défini et `0 < stock_quantity <= low_stock_threshold`.
 - **Écriture depuis le formulaire article** (tout ou rien, une transaction) : `POST /products/` accepte `variants` (`packaging_name`, `selling_price`, `purchase_price`, `low_stock_threshold`, `sku`, `barcode`, `initial_stock`…) et crée l'article, ses formats et leurs stocks initiaux (mouvements `is_initial`) ; `PATCH /products/{id}/` avec `variants` synchronise les formats (`products.services.sync_variants`) : ligne avec `id` modifiée (jamais `stock_quantity`), ligne sans `id` créée avec son stock initial, format absent supprimé s'il n'a jamais servi (sinon refus : le retirer de la vente), au moins un format actif. Noms uniques dans l'article (insensible à la casse), contrôlés avant l'écriture.
 - Un `Product` de `type = 'service'` peut posséder une variante « unique », mais aucun mouvement de stock n'est généré depuis les commandes pour ce type (voir `orders._reserve_stock`).
+
+**Stock commun** (spécification `docs/specs/spec_stock_commun.md`, URS-118 et URS-119) :
+- Un format qui puise (`stock_source_id` renseigné) a `stock_quantity = 0` et **n'a jamais de mouvement à lui après son rattachement** : `create_movement` redirige la vente (réservation, libération) vers le stock commun, convertie en `quantité × base_quantity` dans l'unité du stock commun, et refuse toute autre écriture sur le format. Entrées, pertes, inventaire : sur le stock commun, en unité de contenu.
+- Le stock commun porte le prix d'achat (dernier prix par unité, remplacé à chaque entrée avec un prix), le prix de vente de référence par unité (saisi, obligatoire, strictement positif) et le seuil d'alerte ; le format qui puise n'en a pas (`purchase_price` et `low_stock_threshold` à `NULL`). Il est indisponible quand le stock commun est inférieur à son contenu.
+- Lectures (niveaux, tableau de bord, zakat, exports) : lignes à stock propre, stock commun compris (`ProductVariant.objects.own_stock()`), qui ne compte ainsi qu'une fois ; valeur = `stock × prix`, un seul arrondi sur la somme.
+- **Ordre des verrous**, sur tous les chemins : la ligne de l'article d'abord (`FOR NO KEY UPDATE`), puis les formats, stock commun compris, par id croissant.
+- **Passage au stock commun d'un article existant** (`products/conversion.py`, `POST /api/products/<id>/common-stock-conversion/`, aperçu sans écriture sur `…/preview/`) : tout ou rien, sous les verrous ci-dessus. Crée le stock commun (`is_stock_pool`), remet à zéro le stock de chaque format choisi par un mouvement `adjustment` « Transféré au stock commun » (aucun si le stock est nul), inscrit sur le stock commun un mouvement `adjustment` « Reçu des formats » de Σ `stock × contenu`, négatifs compris (aucun si la somme est nulle ; un ajustement, pas une entrée : rien n'a été acheté), enregistre le contenu saisi de chaque format (`unit`, `base_quantity`) puis son `stock_source_id`. Les motifs restent en français dans l'historique, comme « Stock initial ». L'historique des mouvements est conservé ; aucune annulation. Refus : commandes à préparer ou préparées qui ont réservé les formats choisis (409 `open_orders`, 5 numéros au plus et le nombre), stock ou valeurs « avant » changés depuis l'aperçu (409 `stale`), écart de valeur d'achat ou de vente non reconnu (400 `gap_acknowledged`). Journalisé (`stock_pool_converted`, sans montant).
 
 ---
 
@@ -1473,7 +1485,7 @@ Journalisation des actions sensibles (URS-062 + fiche technique §14.4).
 | id | UUID | PK | |
 | shop_id | UUID | NOT NULL, indexé (sans FK) | Boutique concernée |
 | user_id | UUID | FK → users.id, ON DELETE SET NULL | Auteur |
-| action | VARCHAR(30) | NOT NULL | Liste fermée `AuditLog.ACTION_CHOICES` (`apps/core/models.py`) : stock (`stock_entry`, `stock_exit`, `stock_adjustment`), commandes, suppressions et désactivations, exports (`customer_activity_export`, `orders_export`, `stock_export`), `product_scan`, zakat (`zakat_*`), abonnement (`subscription_*`). ~~`stock.update`, `product.deactivate`, `order.status_change`, `data.export`, `document.access`, `telegram.publish`, `public_page.update`, `project.report`, `subscription.change`~~ : nomenclature d'origine, remplacée (2026-10-28). |
+| action | VARCHAR(30) | NOT NULL | Liste fermée `AuditLog.ACTION_CHOICES` (`apps/core/models.py`) : stock (`stock_entry`, `stock_exit`, `stock_adjustment`), stock commun (`stock_pool_created`, `variant_stock_source_set` : migration `core.0015` ; `stock_pool_converted`, passage d'un article existant au stock commun, `changes` = article, stock commun, unité et contenu de chaque format, jamais de montant : migration `core.0016`), commandes, suppressions et désactivations, exports (`customer_activity_export`, `orders_export`, `stock_export`), `product_scan`, zakat (`zakat_*`), abonnement (`subscription_*`). ~~`stock.update`, `product.deactivate`, `order.status_change`, `data.export`, `document.access`, `telegram.publish`, `public_page.update`, `project.report`, `subscription.change`~~ : nomenclature d'origine, remplacée (2026-10-28). |
 | ~~target_type~~ | ~~VARCHAR(50)~~ | | Nom réel : `model_name` (2026-10-28). |
 | ~~target_id~~ | ~~UUID~~ | | Nom réel : `object_id` (2026-10-28). |
 | ~~metadata~~ | ~~JSONB~~ | | Nom réel : `changes` (2026-10-28). |

@@ -146,6 +146,8 @@ export const qk = {
     facets: (filters: Omit<ProductsPageFilters, 'page'>) => ['products', 'facets', filters] as const,
     summary: ['products', 'summary'] as const,
     detail: (id: string) => ['products', id] as const,
+    /** Aperçu du passage au stock commun (formats et contenus saisis, sérialisés). */
+    conversionPreview: (id: string, input: string) => ['products', 'conversion-preview', id, input] as const,
   },
 
   stock: {

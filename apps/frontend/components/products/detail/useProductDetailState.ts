@@ -20,13 +20,15 @@ export interface ProductDetailActions {
   /** Entrée rapide du stock commun (sans effet si l'article n'en a pas). */
   openPoolEntry: () => void;
   openFormat: (target: Exclude<FormatDialogTarget, null>) => void;
+  /** Passage de l'article au stock commun (feuille en deux étapes). */
+  openConversion: () => void;
   confirmDeactivate: () => void;
   confirmDelete: () => void;
   reactivate: () => void;
   pending: boolean;
 }
 
-/** État de la fiche article : entrée rapide, fenêtre de format, désactivation et suppression. */
+/** État de la fiche article : entrée rapide, fenêtre de format, passage au stock commun, désactivation et suppression. */
 export function useProductDetailState(product: ProductDetail) {
   const t = useTranslations('articles.sheet');
   const router = useRouter();
@@ -35,6 +37,7 @@ export function useProductDetailState(product: ProductDetail) {
   const remove = useDeleteProduct();
   const [entry, setEntry] = useState<QuickEntryVariant | null>(null);
   const [format, setFormat] = useState<FormatDialogTarget>(null);
+  const [converting, setConverting] = useState(false);
   // Le type reste celui de la dernière confirmation : le texte ne change pas pendant la fermeture.
   const [confirm, setConfirm] = useState<{ kind: 'deactivate' | 'delete'; open: boolean }>({ kind: 'deactivate', open: false });
   const values = { type: product.type };
@@ -43,6 +46,7 @@ export function useProductDetailState(product: ProductDetail) {
     openEntry: (variant) => setEntry(quickEntryOf(product, variant)),
     openPoolEntry: () => { if (product.stock_pool) setEntry(quickEntryOfPool(product, product.stock_pool)); },
     openFormat: setFormat,
+    openConversion: () => setConverting(true),
     confirmDeactivate: () => setConfirm({ kind: 'deactivate', open: true }),
     confirmDelete: () => setConfirm({ kind: 'delete', open: true }),
     reactivate: () => reactivate.mutate(product.id, {
@@ -70,6 +74,7 @@ export function useProductDetailState(product: ProductDetail) {
     actions,
     entry: { variant: entry, close: () => setEntry(null) },
     format: { target: format, close: () => setFormat(null) },
+    conversion: { open: converting, close: () => setConverting(false) },
     confirm: {
       ...confirm,
       setOpen: (open: boolean) => setConfirm((c) => ({ ...c, open })),

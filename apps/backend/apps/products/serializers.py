@@ -587,9 +587,15 @@ class ConversionLineSerializer(serializers.Serializer):
     unit_selling_price = serializers.DecimalField(**_VALUE)
 
 
+class ConversionOpenOrdersSerializer(serializers.Serializer):
+    numbers = serializers.ListField(child=serializers.CharField())
+    count = serializers.IntegerField()
+
+
 class ConversionPlanSerializer(serializers.Serializer):
-    """Aperçu : quantité du stock commun, valeurs avant, prix d'achat proposé
-    et formats sans prix d'achat (leur stock sera valorisé au prix proposé)."""
+    """Aperçu : quantité du stock commun, valeurs avant, prix d'achat proposé,
+    formats sans prix d'achat (leur stock sera valorisé au prix proposé) et
+    commandes ouvertes qui bloqueraient la confirmation (5 numéros au plus)."""
 
     unit = serializers.CharField()
     lines = ConversionLineSerializer(many=True)
@@ -601,6 +607,7 @@ class ConversionPlanSerializer(serializers.Serializer):
         max_digits=12, decimal_places=2, allow_null=True,
     )
     unpriced_ids = serializers.SerializerMethodField()
+    open_orders = ConversionOpenOrdersSerializer()
 
     def get_unpriced_ids(self, obj: 'ConversionPlan') -> list[str]:
         return [str(v.pk) for v in obj.unpriced]

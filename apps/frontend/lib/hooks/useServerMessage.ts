@@ -30,6 +30,16 @@ const SERVER_MESSAGES: Readonly<Record<string, string>> = {
   'Le prix de vente de référence par unité doit être strictement positif.': 'pool_price',
   'Cet article a déjà un stock commun.': 'pool_exists',
   'Le stock commun demande le tableau des formats.': 'pool_needs_formats',
+  "Un service n'a pas de stock commun.": 'conversion_service',
+  'Un article à un seul format garde son stock par format.': 'conversion_single_format',
+  'Choisissez au moins un format.': 'conversion_choose_format',
+  'Choisissez au moins un format en vente.': 'conversion_choose_active',
+  'Un format est choisi deux fois.': 'conversion_duplicate_format',
+  "Un format n'appartient pas à cet article.": 'conversion_foreign_format',
+  "Confirmez avoir pris connaissance de l'écart de valeur.": 'conversion_gap',
+  'Le stock a changé pendant votre saisie : vérifiez les nouveaux chiffres.': 'conversion_stale',
+  "Des commandes à préparer ou préparées réservent ces formats : expédiez-les ou annulez-les d'abord.": 'conversion_open_orders',
+  'Unité inconnue.': 'conversion_unit_unknown',
 };
 
 /** Message de refus du serveur dans la langue de l'interface, ou tel quel s'il n'est pas répertorié. */

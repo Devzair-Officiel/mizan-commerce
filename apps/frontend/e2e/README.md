@@ -17,6 +17,7 @@ docker compose run --rm e2e npm run audit:product-form        # formulaire artic
 docker compose run --rm e2e npm run audit:product-formats     # formats dans le formulaire article (création, modification)
 docker compose run --rm e2e npm run audit:common-stock        # article en stock commun (question, création 4/7/23 kg, modification)
 docker compose run --rm e2e npm run audit:common-stock-pages  # stock commun lu par la fiche, le Stock, l'accueil ; absent de la commande et de la page publique
+docker compose run --rm e2e npm run audit:common-stock-convert  # passage d'un article existant au stock commun : aperçu, confirmation, valeurs au centime (Stock, fiche, zakat), écart, commande ouverte, stock changé
 docker compose run --rm e2e npm run audit:product-photos      # photos d'articles au format carré
 docker compose run --rm e2e npm run audit:product-scan        # scan d'emballage (endpoint simulé)
 docker compose run --rm e2e npm run audit:stock               # stock : niveaux, mouvements, entrées, sorties
@@ -126,6 +127,12 @@ Code de sortie 0 = tout est conforme, 1 = au moins une vérification en échec (
   - accueil : stock commun négatif (vente de 5 seaux) une seule fois dans « Stock faible », en kg ;
   - jamais de stock commun dans le sélecteur de la nouvelle commande ni sur la page publique (aperçu) ;
   - captures `results/common-stock-pages-{fiche,stock,accueil}-<taille>-<langue>-<thème>.png` ; nettoyage : commande annulée, article retiré de la page publique, articles désactivés.
+- `audit-common-stock-convert.mjs` — passage d'un article existant au stock commun (lot 5), en smoke ; articles à la pièce créés par l'API (Seau 4 kg, 7 kg, 23 kg, achat 8,00 €/kg) :
+  - nominal (50 kg) : « ⋯ » › « Passer au stock commun », contenus saisis, aperçu (50 kg, achat 400,00 €, vente 560,00 €, prix d'achat proposé 8.00, prix de vente vide), étape 2 sans case d'écart ; après confirmation, 400,00 € au centime sur la page Stock (1440px), la fiche et la zakat, 560,00 € sur la zakat ; l'action n'est plus proposée ;
+  - écart : case « J'ai pris connaissance de l'écart de valeur » obligatoire, bouton désactivé sans elle, puis conversion enregistrée ;
+  - refus : une commande à préparer créée par l'API est listée à l'étape 1, « Continuer » désactivé ;
+  - stock changé entre l'aperçu et la confirmation : retour à l'étape 1 avec « Le stock a changé pendant votre saisie », aperçu relu ;
+  - captures `results/common-stock-convert-{confirmer,ecart,commandes}-<taille>-<langue>-<thème>.png` ; nettoyage : commande annulée, articles désactivés, fiche de zakat supprimée.
 - `audit-product-photos.mjs` — photos d'articles au format carré, mêmes tailles, thèmes et langues : des photos très hautes et très larges envoyées sans recadrage (comme des photos anciennes) apparaissent en carré (`object-cover`, fond `bg-muted`) dans la liste, sur la fiche (photo principale, miniatures, « Gérer les photos ») et dans le catalogue de la nouvelle commande. « Audit photo haute » et « Audit photo large » sont créés une fois, réactivés au début et désactivés à la fin.
 - `audit-product-scan.mjs` — scan d'emballage dans le formulaire de création (URS-109), endpoint `/api/ocr/product-scan` simulé par `page.route` (aucune photo n'est envoyée) : encadré en tête du formulaire (bouton ≥ 44px), absent pour un service et en modification ; squelette pendant la lecture ; seuls les champs vides sont pré-remplis (le nom saisi reste intact), badge « Détecté, à vérifier » retiré dès la correction, carte Référence ouverte, prix jamais pré-rempli, avertissement du quota ; article créé après correction, relu dans l'API ; panne réseau → alerte et « Réessayer ». Les articles créés sont supprimés à la fin.
 - `audit-stock.mjs` — stock à 1440px et 360px :

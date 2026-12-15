@@ -40,6 +40,7 @@ __all__ = (
     'ConversionPlan',
     'ConversionStaleError',
     'FormatContent',
+    'OpenOrders',
     'OpenOrdersError',
     'RECEIVED_REASON',
     'TRANSFERRED_REASON',
@@ -102,6 +103,14 @@ class ConversionLine:
 
 
 @dataclass(frozen=True)
+class OpenOrders:
+    """Commandes à préparer ou préparées qui réservent les formats choisis."""
+
+    numbers: list[str]  # les plus anciennes, OPEN_ORDERS_LISTED au plus
+    count: int
+
+
+@dataclass(frozen=True)
 class ConversionPlan:
     unit: str
     lines: list[ConversionLine]
@@ -111,6 +120,7 @@ class ConversionPlan:
     sale_value_before: Decimal
     proposed_purchase_price: Decimal | None
     unpriced: list[ProductVariant]
+    open_orders: OpenOrders
 
     def value_after(self, price: Decimal | None) -> Decimal:
         """Valeur du stock commun à ce prix par unité (0 sans prix)."""
@@ -171,7 +181,7 @@ def _line(variant: ProductVariant, item: FormatContent, unit: str) -> Conversion
 def _product_errors(product: Product, variants: Sequence[ProductVariant]) -> list[str]:
     if product.type != 'product':
         return ["Un service n'a pas de stock commun."]
-    others = ProductVariant.objects.filter(product=product)
+    others = ProductVariant.objects.filter(shop_id=product.shop_id, product=product)
     if others.filter(is_stock_pool=True).exists():
         return ['Cet article a déjà un stock commun.']
     if others.count() < 2:
@@ -252,7 +262,12 @@ def _proposed_price(lines: Sequence[ConversionLine]) -> Decimal | None:
     return _round(value / content)
 
 
-def _plan(product: Product, unit: str, lines: list[ConversionLine]) -> ConversionPlan:
+def _plan(
+    product: Product,
+    unit: str,
+    lines: list[ConversionLine],
+    open_orders: OpenOrders,
+) -> ConversionPlan:
     counted = [line.variant for line in lines if _counted(line.variant)]
     quantity = sum((line.quantity for line in lines), _ZERO)
     return ConversionPlan(
@@ -279,6 +294,7 @@ def _plan(product: Product, unit: str, lines: list[ConversionLine]) -> Conversio
             for line in lines
             if line.variant.stock_quantity > 0 and line.variant.purchase_price is None
         ],
+        open_orders=open_orders,
     )
 
 
@@ -297,7 +313,8 @@ def _build_plan(
     errors = _product_errors(product, variants)
     if errors:
         raise ValidationError({'product': errors})
-    return _plan(product, unit, _lines(variants, items, unit))
+    lines = _lines(variants, items, unit)
+    return _plan(product, unit, lines, _open_orders(product, variants))
 
 
 def preview_conversion(
@@ -305,11 +322,13 @@ def preview_conversion(
     unit: str,
     items: Sequence[FormatContent],
 ) -> ConversionPlan:
-    """Aperçu sans verrou ni écriture : quantités et valeurs avant la conversion."""
+    """Aperçu sans verrou ni écriture : quantités et valeurs avant la
+    conversion, et commandes ouvertes signalées (refusées à la confirmation)."""
     return _build_plan(product, unit, items, lock=False)
 
 
-def _check_open_orders(product: Product, variants: Sequence[ProductVariant]) -> None:
+def _open_orders(product: Product, variants: Sequence[ProductVariant]) -> OpenOrders:
+    """Même requête pour l'aperçu (signalées) et la confirmation (refusées)."""
     from apps.orders.models import Order
 
     numbers = list(
@@ -323,8 +342,12 @@ def _check_open_orders(product: Product, variants: Sequence[ProductVariant]) -> 
         .order_by('created_at')
         .values_list('order_number', flat=True)
     )
-    if numbers:
-        raise OpenOrdersError(numbers[:OPEN_ORDERS_LISTED], len(numbers))
+    return OpenOrders(numbers[:OPEN_ORDERS_LISTED], len(numbers))
+
+
+def _check_open_orders(plan: ConversionPlan) -> None:
+    if plan.open_orders.count:
+        raise OpenOrdersError(plan.open_orders.numbers, plan.open_orders.count)
 
 
 def _check_expected(
@@ -465,7 +488,7 @@ def convert_to_common_stock(
         plan = _build_plan(locked, unit, items, lock=True)
         # Commandes ouvertes d'abord : refus qui dure, à régler avant de revoir
         # les chiffres.
-        _check_open_orders(locked, [line.variant for line in plan.lines])
+        _check_open_orders(plan)
         _check_expected(plan, items, values_before)
         _check_gap(plan, purchase_price, selling_price, gap_acknowledged)
         pool = create_stock_pool(

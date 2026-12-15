@@ -529,8 +529,12 @@ def delete_unused_product(product: Product) -> None:
     sinon `ProductInUseError`."""
     with transaction.atomic():
         # Ordre des verrous : l'article, puis ses formats.
-        Product.objects.select_for_update(no_key=True).filter(pk=product.pk).first()
-        _delete_unused_variants(ProductVariant.objects.filter(product=product))
+        Product.objects.select_for_update(no_key=True).filter(
+            pk=product.pk, shop_id=product.shop_id,
+        ).first()
+        _delete_unused_variants(
+            ProductVariant.objects.filter(shop_id=product.shop_id, product=product),
+        )
         product.delete()
 
 
@@ -751,7 +755,9 @@ def sync_variants(
     les formats, par id) mais jamais modifié ni supprimé ici.
     """
     with transaction.atomic():
-        locked = ProductVariant.objects.select_for_update().filter(product=product)
+        locked = ProductVariant.objects.select_for_update().filter(
+            shop_id=product.shop_id, product=product,
+        )
         variants = list(locked.order_by(*_LOCK_ORDER))
         pool = next((v for v in variants if v.is_stock_pool), None)
         current = {v.pk: v for v in variants if not v.is_stock_pool}
@@ -800,7 +806,7 @@ def update_product(
             # ses formats par id, avant que `_save_stock_pool` ne prenne le
             # stock commun seul.
             list(ProductVariant.objects.select_for_update().filter(
-                product=product,
+                shop_id=product.shop_id, product=product,
             ).order_by(*_LOCK_ORDER))
         if stock_pool is not UNCHANGED:
             _save_stock_pool(product, user, stock_pool)
@@ -974,7 +980,9 @@ def set_stock_source(
         locked_pool = ProductVariant.objects.select_for_update().filter(
             pk=pool.pk, shop_id=variant.shop_id,
         ).first()
-        locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
+        locked = ProductVariant.objects.select_for_update().get(
+            pk=variant.pk, shop_id=variant.shop_id,
+        )
         if locked_pool is not None and locked.stock_source_id == locked_pool.pk:
             return locked
         errors = _stock_source_errors(locked, locked_pool)
@@ -1004,6 +1012,7 @@ def check_variant_update(variant: ProductVariant, data: Mapping[str, object]) ->
     unité, un contenu de 1 et un prix de référence strictement positif."""
     locked = ProductVariant.objects.select_for_update().filter(
         Q(pk=variant.pk) | Q(product_id=variant.product_id, is_stock_pool=True),
+        shop_id=variant.shop_id,
     ).order_by(*_LOCK_ORDER)
     pool = next((v for v in locked if v.is_stock_pool), None)
     if pool is None or pool.pk != variant.pk:
