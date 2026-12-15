@@ -471,6 +471,8 @@ class ProductListSerializer(serializers.ModelSerializer):
     total_stock = serializers.DecimalField(
         max_digits=16, decimal_places=3, read_only=True, allow_null=True, default=None,
     )
+    # Annoté aussi : unité du stock commun (« kg »), `None` sans stock commun.
+    stock_unit = serializers.CharField(read_only=True, allow_null=True, default=None)
 
     class Meta:
         model = Product
@@ -479,7 +481,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             'is_active', 'is_low_stock', 'is_out_of_stock', 'is_negative_stock',
             'stock_state',
             'min_selling_price', 'max_selling_price', 'variant_count', 'total_stock',
-            'primary_image', 'updated_at',
+            'stock_unit', 'primary_image', 'updated_at',
         )
 
     def _agg(self, obj):

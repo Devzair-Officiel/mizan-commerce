@@ -517,9 +517,16 @@ def _money(value: Decimal | None) -> str:
 
 
 def build_levels_summary(shop: Shop) -> dict:
-    """Indicateurs du stock : négatif, rupture, faible, valeur d'achat totale."""
-    totals = stock_levels(shop).aggregate(
-        formats=Count('pk'),
+    """Indicateurs du stock : négatif, rupture, faible, valeur d'achat totale.
+
+    `levels` : lignes de la page Stock (le stock commun en est une) ; `formats` :
+    formats suivis, ceux qui ont leur propre stock et ceux qui puisent dans un
+    stock commun suivi ; le stock commun lui-même n'est pas un format.
+    """
+    levels = stock_levels(shop)
+    totals = levels.aggregate(
+        levels=Count('pk'),
+        own_formats=Count('pk', filter=Q(is_stock_pool=False)),
         negative=Count('pk', filter=STOCK_STATES['negative']),
         out_of_stock=Count('pk', filter=STOCK_STATES['out']),
         low_stock=Count('pk', filter=STOCK_STATES['low']),
@@ -527,7 +534,15 @@ def build_levels_summary(shop: Shop) -> dict:
         total_value=Sum('purchase_value'),
     )
     total_value = totals.pop('total_value')
-    return {**totals, 'purchase_value': _money(total_value)}
+    own_formats = totals.pop('own_formats')
+    drawing = ProductVariant.objects.filter(
+        shop=shop, is_active=True,
+        stock_source__in=levels.filter(is_stock_pool=True).values('pk'),
+    ).count()
+    return {
+        **totals, 'formats': own_formats + drawing,
+        'purchase_value': _money(total_value),
+    }
 
 
 # ─── Mouvements ─────────────────────────────────────────────────────────────

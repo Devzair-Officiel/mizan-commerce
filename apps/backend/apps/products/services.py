@@ -74,6 +74,13 @@ def _active_variants() -> QuerySet[ProductVariant]:
     ).own_stock()
 
 
+def _active_pool() -> QuerySet[ProductVariant]:
+    """Stock commun actif de l'article : son stock se compte dans son unité."""
+    return ProductVariant.objects.filter(
+        product=OuterRef('pk'), is_active=True, is_stock_pool=True,
+    )
+
+
 def _per_product(aggregate, variants: QuerySet[ProductVariant]) -> Subquery:
     """Agrégat de `variants` (formats d'un article), en sous-requête.
 
@@ -88,7 +95,9 @@ def products_with_stats(shop: 'Shop') -> QuerySet[Product]:
     """Articles et services de la boutique, annotés pour le tri et les filtres.
 
     `min_price` : plus petit prix des formats actifs ; `total_stock` : stock total
-    des formats actifs, `None` pour un service (en fin de liste au tri).
+    des formats actifs, `None` pour un service (en fin de liste au tri). Avec un
+    stock commun, `total_stock` est son stock seul, dans son unité (`stock_unit`) :
+    jamais une somme de kg et de pièces.
     """
     return Product.objects.filter(shop=shop).annotate(
         # Formats vendables : le prix du stock commun est un prix de référence.
@@ -98,7 +107,16 @@ def products_with_stats(shop: 'Shop') -> QuerySet[Product]:
                 product=OuterRef('pk'), is_active=True, is_stock_pool=False,
             ),
         ),
+        stock_unit=Subquery(_active_pool().values('unit')[:1]),
         total_stock=Case(
+            When(
+                Exists(_active_pool()),
+                then=Coalesce(
+                    _per_product(Sum('stock_quantity'), _active_pool()),
+                    Value(0),
+                    output_field=_QUANTITY,
+                ),
+            ),
             When(
                 _IS_ARTICLE,
                 then=Coalesce(

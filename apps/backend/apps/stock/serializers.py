@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from rest_framework import serializers
 
@@ -184,8 +184,10 @@ class StockLevelSerializer(serializers.ModelSerializer):
     product_id = serializers.UUIDField(read_only=True)
     product_name = serializers.CharField(source='product.name', read_only=True)
     state = serializers.CharField(read_only=True)
+    # Arrondi commercial comme la carte du haut, la zakat et l'export (DRF : au pair).
     purchase_value = serializers.DecimalField(
         max_digits=20, decimal_places=2, read_only=True, allow_null=True,
+        rounding=ROUND_HALF_UP,
     )
     last_movement_at = serializers.DateTimeField(read_only=True, allow_null=True)
     packaging_name = serializers.CharField(source='display_packaging_name', read_only=True)  # noqa: E501

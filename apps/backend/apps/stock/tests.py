@@ -411,7 +411,7 @@ class StockLevelsTest(_StockApiCase):
     def test_summary_and_facets_match_the_list(self):
         summary = self.client.get(reverse('stock-levels-summary')).data
         self.assertEqual(summary, {
-            'formats': 4, 'negative': 1, 'out_of_stock': 1, 'low_stock': 1,
+            'levels': 4, 'formats': 4, 'negative': 1, 'out_of_stock': 1, 'low_stock': 1,
             'purchase_value': '60.00',
         })
         facets = self.client.get(reverse('stock-levels-facets'), {'state': 'low'}).data
@@ -423,6 +423,27 @@ class StockLevelsTest(_StockApiCase):
             self.assertEqual(len(self.ids(**params)), count, state)
         searched = self.client.get(reverse('stock-levels-facets'), {'search': 'ceint'})
         self.assertEqual(searched.data['state']['all'], 1)
+
+
+class StockLevelValueRoundingTest(_StockApiCase):
+    """Valeur d'achat au demi-centime : arrondi commercial, liste comme résumé."""
+
+    def test_half_cent_rounds_up_in_list_and_summary(self):
+        self.variant.delete()
+        self.product.delete()
+        product = Product.objects.create(shop=self.shop, name='Safran')
+        variant = ProductVariant.objects.create(
+            shop=self.shop, product=product, packaging_name='Vrac', unit='kg',
+            base_quantity=1, selling_price='25.00', purchase_price='17.00',
+        )
+        create_movement(
+            self.shop, variant, 'in', Decimal('47.765'), created_by=self.user,
+        )
+        # 47,765 × 17,00 = 812,005 : 812,01, et non 812,00 (arrondi au pair de DRF).
+        [row] = self.client.get(reverse('stock-levels')).data['results']
+        self.assertEqual(row['purchase_value'], '812.01')
+        summary = self.client.get(reverse('stock-levels-summary')).data
+        self.assertEqual(summary['purchase_value'], '812.01')
 
 
 class StockMovementHistoryTest(_StockApiCase):
@@ -857,9 +878,13 @@ class StockPoolReadTest(_PoolCase):
         self.assertNotIn('~stock-commun', response.content.decode())
 
     def test_summary_counts_the_pool_once(self):
-        # « Article » de setup() (sans prix d'achat) et le stock commun, ni pot ni seau.
+        # Lignes : « Article » de setup() (sans prix d'achat) et le stock commun.
+        # Formats suivis : l'article, le pot et le seau ; pas le stock commun.
         summary = self.client.get(reverse('stock-levels-summary')).data
-        self.assertEqual((summary['formats'], summary['purchase_value']), (2, '698.00'))
+        self.assertEqual(
+            (summary['levels'], summary['formats'], summary['purchase_value']),
+            (2, 3, '698.00'),
+        )
 
     def test_movements_show_no_internal_name(self):
         create_movement(self.shop, self.pot, 'reservation', 2, created_by=self.user)

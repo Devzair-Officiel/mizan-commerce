@@ -851,7 +851,8 @@ class ResetAuditShopTest(TestCase):
         self.assertEqual(
             sorted(owners.values_list('name', flat=True)),
             ['Boutique Audit', 'Boutique Audit 2', 'Boutique Audit Devis',
-             'Boutique Audit Factures', 'Boutique Audit Éditeur'],
+             'Boutique Audit Factures', 'Boutique Audit Valeurs',
+             'Boutique Audit Éditeur'],
         )
         invoices = Shop.objects.get(name='Boutique Audit Factures')
         self.assertEqual(
@@ -884,6 +885,13 @@ class ResetAuditShopTest(TestCase):
             {'e2e-quotes@example.com', 'e2e-quotes-staff@example.com'},
         )
         self.assertFalse(quotes.quotes.exists())
+        # Boutique d'audit-stock-values : aucun article (totaux de l'audit seul).
+        values = Shop.objects.get(name='Boutique Audit Valeurs')
+        self.assertEqual(
+            set(values.members.values_list('user__email', flat=True)),
+            {'e2e-values@example.com', 'e2e-values-staff@example.com'},
+        )
+        self.assertFalse(Product.objects.filter(shop=values).exists())
         shop = Shop.objects.get(name='Boutique Audit 2')
         self.assertEqual(
             set(shop.members.values_list('user__email', flat=True)),

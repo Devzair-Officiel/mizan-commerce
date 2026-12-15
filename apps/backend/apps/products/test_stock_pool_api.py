@@ -278,6 +278,28 @@ class StockPoolReadApiTest(_ApiCase):
                 self.assertEqual(response.status_code, status.HTTP_200_OK)
                 self.assertNotIn(POOL_NAME, response.content.decode())
 
+    def test_list_reads_the_pool_stock_in_its_unit(self):
+        self.create([format_row('Taille S')], stock_pool=None, name='Lin')
+        rows = self.client.get(reverse('product-list')).data['results']
+        by_name = {row['name']: row for row in rows}
+        self.assertEqual(
+            (by_name['Miel']['total_stock'], by_name['Miel']['stock_unit']),
+            ('100.000', 'kg'),
+        )
+        self.assertIsNone(by_name['Lin']['stock_unit'])
+
+    def test_list_never_adds_pieces_to_the_pool(self):
+        # Format au stock propre dans un article à stock commun (API seulement) :
+        # la liste ne lit que le stock commun, jamais 100 kg + 3 pièces.
+        product = Product.objects.get(pk=self.product_id)
+        ProductVariant.objects.create(
+            product=product, shop=self.shop, packaging_name='Pot', unit='kg',
+            base_quantity=Decimal('1'),
+            selling_price=Decimal('5.00'), stock_quantity=Decimal('3'),
+        )
+        row = self.client.get(reverse('product-list')).data['results'][0]
+        self.assertEqual((row['total_stock'], row['stock_unit']), ('100.000', 'kg'))
+
     def test_variants_endpoint_lists_the_sellable_formats_only(self):
         url = reverse('product-variant-list', args=[self.product_id])
         rows = self.client.get(url).data
