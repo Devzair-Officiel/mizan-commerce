@@ -113,8 +113,9 @@ def _lock_target(
         return _lock_pool(shop, variant, source_id, movement_type, qty, reason)
     locked = ProductVariant.objects.select_for_update().get(pk=variant.pk)
     if locked.stock_source_id is not None:
-        # Rattaché entre la lecture et le verrou : verrouiller maintenant le
-        # stock commun inverserait l'ordre des verrous (stock commun d'abord).
+        # Rattaché entre la lecture et le verrou (conversion, `products/
+        # conversion.py`) : verrouiller maintenant le stock commun sortirait de
+        # l'ordre des verrous par id. Refus : la vente est à refaire.
         raise StockRuleError('Ce format vient de passer au stock commun : réessayez.')
     return _Target(locked, qty, reason)
 

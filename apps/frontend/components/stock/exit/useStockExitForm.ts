@@ -9,7 +9,7 @@ import type { ProductUnit } from '@/lib/hooks/useProducts';
 import type { StockAdjustmentPayload, StockExitPayload, StockExitReason, StockLevel } from '@/lib/hooks/useStock';
 import { parseQuantity } from '../QuantityStepper';
 import { QUANTITY, toDecimal } from '../stockSchema';
-import { quantitiesByUnit } from '../useQuantitiesLabel';
+import { quantitiesByUnit } from '../stockSums';
 
 /** Motif d'une sortie ; « correction » remplace le stock par la quantité comptée. */
 export type StockExitMotive = StockExitReason | 'adjustment';

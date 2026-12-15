@@ -281,7 +281,11 @@ async function checkPoolInvoice(page, browser, ctx, { pool, other, stamp }) {
   await pickExisting(page, 'SEAU', pool);
   const poolLabel = fmt('fr', 'stock.common.variant_label', { product: pool.name, format: msg('fr', 'stock.common.stock_pool') });
   const field = (key, name, unit) => visible(page.getByRole('textbox', { name: fmt('fr', `stock.entry.${key}`, { label: name, unit }), exact: true })).first();
+  const quantityName = fmt('fr', 'stock.entry.line_quantity', { label: poolLabel, unit: 'kg' });
   const state = {
+    // Après le choix du stock commun, sa quantité reçoit le focus (comme la recherche et ?variant=).
+    focused: await page.waitForFunction((name) => document.activeElement?.getAttribute('aria-label') === name, quantityName, { timeout: 3000 })
+      .then(() => true, () => false),
     quantity: await field('line_quantity', poolLabel, 'kg').inputValue() === '',
     price: await field('line_price', poolLabel, 'kg').inputValue() === '',
     hint: await visible(page.getByText(fmt('fr', 'stock.invoice.pool_hint', { unit: 'kg' }))).count() > 0,
@@ -292,7 +296,7 @@ async function checkPoolInvoice(page, browser, ctx, { pool, other, stamp }) {
     .waitFor({ timeout: 5000 }).then(() => true, () => false);
   state.notSaved = await stockOf(page, pool.variants[0].id) === before;
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : ligne « 2 × 40,00 € » associée au stock commun — quantité et prix vides, en kg, « ${fmt('fr', 'stock.entry.pool_quantity_required', { unit: 'kg' })} » à l'envoi ${JSON.stringify(state)}`);
+    `${ctx.label} : ligne « 2 × 40,00 € » associée au stock commun — quantité focalisée, quantité et prix vides, en kg, « ${fmt('fr', 'stock.entry.pool_quantity_required', { unit: 'kg' })} » à l'envoi ${JSON.stringify(state)}`);
 
   await visible(page.getByRole('button', { name: new RegExp(`^${reEscape(fmt('fr', 'stock.invoice.change_article', { label: '' }).split('«')[0])}`) })).first().click();
   const sheet = page.getByRole('dialog');

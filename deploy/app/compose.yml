@@ -397,7 +397,7 @@ services:
       APP_ENV: ${APP_ENV:?}
       AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY:?}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_INVOICE_MODEL: ${OPENAI_INVOICE_MODEL:-gpt-5-mini}
+      OPENAI_INVOICE_MODEL: ${OPENAI_INVOICE_MODEL:-gpt-6.1-terra}
       OPENAI_INVOICE_TIMEOUT_SECONDS: ${OPENAI_INVOICE_TIMEOUT_SECONDS:-45}
       # Scan d'emballage, deux niveaux (checklist de lancement : politique de
       # confidentialité revue avant d'activer l'un ou l'autre) :

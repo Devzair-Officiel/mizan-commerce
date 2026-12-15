@@ -1304,7 +1304,8 @@
       "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
       "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} قطعة} two {{quantity} قطعة} few {{quantity} قطع} other {{quantity} قطعة}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} في المخزون}}",
       "quantity_units": "{units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
-      "quantity_pieces": "{count, plural, one {{label} قطعة} other {{label} قطع}}"
+      "quantity_pieces": "{count, plural, one {{label} قطعة} other {{label} قطع}}",
+      "quantity_pool_pieces": "{count, plural, one {{label} قطعة (المخزون المشترك)} other {{label} قطع (المخزون المشترك)}}"
     },
     "page": {
       "title": "المخزون",

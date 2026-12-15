@@ -39,11 +39,11 @@ API_KEY: str = os.environ.get('AI_SERVICE_API_KEY', '')
 # qu'accepter silencieusement de laisser fuiter des factures sans provider.
 OPENAI_API_KEY: str = os.environ.get('OPENAI_API_KEY', '')
 
-# Modèle par défaut choisi pour le POC : `gpt-5-mini` — compromis
+# Modèle par défaut choisi pour le POC : `gpt-6.1-terra` — compromis
 # qualité/coût raisonnable pour une extraction structurée courte. On
 # rend le nom configurable pour A/B tester d'autres modèles sans
 # rebuild image.
-OPENAI_INVOICE_MODEL: str = os.environ.get('OPENAI_INVOICE_MODEL', 'gpt-5-mini')
+OPENAI_INVOICE_MODEL: str = os.environ.get('OPENAI_INVOICE_MODEL', 'gpt-6.1-terra')
 
 # Timeout unifié (secondes) sur l'appel provider. Volontairement plus
 # long que l'OCR : le LLM peut prendre plusieurs dizaines de secondes
