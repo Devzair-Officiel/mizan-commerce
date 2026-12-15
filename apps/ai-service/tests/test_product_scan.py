@@ -429,7 +429,7 @@ def test_vision_unreadable_quantity_becomes_null() -> None:
 # ─── Fournisseur OpenAI ────────────────────────────────────────────────────
 
 
-def _openai_provider(mock_client: MagicMock, model: str = 'gpt-5-mini') -> OpenAIVisionProvider:
+def _openai_provider(mock_client: MagicMock, model: str = 'gpt-6.1-terra') -> OpenAIVisionProvider:
     provider = OpenAIVisionProvider(api_key=_TEST_OPENAI_KEY, model=model, timeout=30)
     provider._client = lambda timeout: mock_client  # type: ignore[method-assign]
     return provider
@@ -511,7 +511,7 @@ def test_openai_provider_logs_usage_but_no_content(caplog: pytest.LogCaptureFixt
     with caplog.at_level(logging.DEBUG):
         _openai_provider(mock_client).extract(image, 'image/jpeg')
     assert 'provider=openai' in caplog.text
-    assert 'model=gpt-5-mini' in caplog.text
+    assert 'model=gpt-6.1-terra' in caplog.text
     assert "'input_tokens': 1105" in caplog.text
     assert _SECRET_TEXT not in caplog.text
     assert PRODUCT_VISION_SYSTEM_PROMPT not in caplog.text
