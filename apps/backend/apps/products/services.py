@@ -444,9 +444,11 @@ def create_variant(
 
 _INITIAL_MOVEMENT = Q(is_initial=True)
 
-# Ordre des verrous sur les formats d'un article : le stock commun d'abord,
-# comme `create_movement` et `set_stock_source` (pas d'interblocage).
-_POOL_FIRST = ('-is_stock_pool', 'position', 'created_at')
+# Ordre des verrous, sur tous les chemins (pas d'interblocage) : la ligne de
+# l'article d'abord, puis ses formats (stock commun compris) par id croissant,
+# comme les réservations d'une commande (`orders.services.reserve_stock`). Aucun
+# chemin ne verrouille un format puis l'article.
+_LOCK_ORDER = ('pk',)
 
 
 def _variants_have_served(variants: QuerySet[ProductVariant]) -> bool:
@@ -469,7 +471,7 @@ def _delete_unused_variants(variants: QuerySet[ProductVariant]) -> None:
     """
     from apps.stock.models import StockMovement
 
-    locked = list(variants.select_for_update().order_by(*_POOL_FIRST))
+    locked = list(variants.select_for_update().order_by(*_LOCK_ORDER))
     if _pools_still_drawn(locked):
         raise StockPoolInUseError()
     if _variants_have_served(variants):
@@ -526,6 +528,8 @@ def delete_unused_product(product: Product) -> None:
     """Supprime un article qui n'a jamais servi, avec son stock initial ;
     sinon `ProductInUseError`."""
     with transaction.atomic():
+        # Ordre des verrous : l'article, puis ses formats.
+        Product.objects.select_for_update(no_key=True).filter(pk=product.pk).first()
         _delete_unused_variants(ProductVariant.objects.filter(product=product))
         product.delete()
 
@@ -743,12 +747,12 @@ def sync_variants(
     Ligne avec `id` : format modifié ; sans `id` : format créé avec son stock
     initial ; format absent du tableau : supprimé s'il n'a jamais servi, sinon
     refus (le retirer de la vente). L'ordre du tableau devient celui des formats.
-    Le stock commun n'est pas une ligne du tableau : il est verrouillé (en
-    premier) mais jamais modifié ni supprimé ici.
+    Le stock commun n'est pas une ligne du tableau : il est verrouillé (avec
+    les formats, par id) mais jamais modifié ni supprimé ici.
     """
     with transaction.atomic():
         locked = ProductVariant.objects.select_for_update().filter(product=product)
-        variants = list(locked.order_by(*_POOL_FIRST))
+        variants = list(locked.order_by(*_LOCK_ORDER))
         pool = next((v for v in variants if v.is_stock_pool), None)
         current = {v.pk: v for v in variants if not v.is_stock_pool}
         _check_variant_rows(product, rows, current, pool)
@@ -791,6 +795,13 @@ def update_product(
         for field, value in data.items():
             setattr(product, field, value)
         product.save()
+        if stock_pool is not UNCHANGED or variants is not None:
+            # Ordre des verrous : l'article (enregistré ci-dessus), puis tous
+            # ses formats par id, avant que `_save_stock_pool` ne prenne le
+            # stock commun seul.
+            list(ProductVariant.objects.select_for_update().filter(
+                product=product,
+            ).order_by(*_LOCK_ORDER))
         if stock_pool is not UNCHANGED:
             _save_stock_pool(product, user, stock_pool)
         if variants is not None:
@@ -954,8 +965,10 @@ def set_stock_source(
 ) -> ProductVariant:
     """Le format puise désormais dans le stock commun `pool`.
 
-    Verrous : le stock commun d'abord, puis le format (même ordre que
-    `create_movement`). Le format ne doit plus avoir de stock propre.
+    Appelé par la conversion seulement (`conversion.py`), qui tient déjà la
+    ligne de l'article et le format ; le stock commun, créé dans la même
+    transaction, n'est visible de personne d'autre. Le format ne doit plus
+    avoir de stock propre.
     """
     with transaction.atomic():
         locked_pool = ProductVariant.objects.select_for_update().filter(
@@ -986,12 +999,13 @@ def set_stock_source(
 
 
 def check_variant_update(variant: ProductVariant, data: Mapping[str, object]) -> None:
-    """Avant la modification d'un format : verrouille le stock commun de
-    l'article (avant le format) ; un stock commun garde son unité, un contenu
-    de 1 et un prix de référence strictement positif."""
-    pool = ProductVariant.objects.select_for_update().filter(
-        product_id=variant.product_id, is_stock_pool=True,
-    ).first()
+    """Avant la modification d'un format : verrouille le format et le stock
+    commun de l'article, par id (ordre des verrous) ; un stock commun garde son
+    unité, un contenu de 1 et un prix de référence strictement positif."""
+    locked = ProductVariant.objects.select_for_update().filter(
+        Q(pk=variant.pk) | Q(product_id=variant.product_id, is_stock_pool=True),
+    ).order_by(*_LOCK_ORDER)
+    pool = next((v for v in locked if v.is_stock_pool), None)
     if pool is None or pool.pk != variant.pk:
         return
     errors = _pool_errors(

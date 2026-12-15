@@ -311,21 +311,33 @@ def transition_status(order: Order, new_status: str, user) -> Order:
     return order
 
 
+def _stock_items(order: Order) -> list[OrderItem]:
+    """Lignes d'articles (ni services ni lignes libres), triées par la ligne de
+    stock que leur mouvement verrouille : le stock commun d'un format qui y
+    puise, sinon le format. Ordre des verrous par id, comme
+    `products.services` : deux commandes aux mêmes formats saisis dans l'ordre
+    inverse ne s'interbloquent pas."""
+    items = [
+        item for item in order.items.select_related('variant__product')
+        if item.variant and item.variant.product.type == 'product'
+    ]
+    return sorted(items, key=lambda item: item.variant.stock_source_id or item.variant_id)  # noqa: E501
+
+
 def reserve_stock(order: Order, user) -> None:
     """Crée un mouvement 'reservation' pour chaque ligne produit (skip services et lignes libres)."""  # noqa: E501
     if order.stock_reserved:
         return
-    for item in order.items.select_related('variant__product').all():
-        if item.variant and item.variant.product.type == 'product':
-            create_movement(
-                shop=order.shop,
-                variant=item.variant,
-                movement_type='reservation',
-                quantity=item.quantity,
-                reason=f'Réservation commande {order.order_number}',
-                order_id=order.id,
-                created_by=user,
-            )
+    for item in _stock_items(order):
+        create_movement(
+            shop=order.shop,
+            variant=item.variant,
+            movement_type='reservation',
+            quantity=item.quantity,
+            reason=f'Réservation commande {order.order_number}',
+            order_id=order.id,
+            created_by=user,
+        )
     order.stock_reserved = True
     order.save(update_fields=['stock_reserved', 'updated_at'])
 
@@ -334,17 +346,16 @@ def _release_stock(order: Order, user) -> None:
     """Libère le stock réservé (skip services et lignes libres)."""
     if not order.stock_reserved:
         return
-    for item in order.items.select_related('variant__product').all():
-        if item.variant and item.variant.product.type == 'product':
-            create_movement(
-                shop=order.shop,
-                variant=item.variant,
-                movement_type='release',
-                quantity=item.quantity,
-                reason=f'Annulation commande {order.order_number}',
-                order_id=order.id,
-                created_by=user,
-            )
+    for item in _stock_items(order):
+        create_movement(
+            shop=order.shop,
+            variant=item.variant,
+            movement_type='release',
+            quantity=item.quantity,
+            reason=f'Annulation commande {order.order_number}',
+            order_id=order.id,
+            created_by=user,
+        )
     order.stock_reserved = False
     order.save(update_fields=['stock_reserved', 'updated_at'])
 

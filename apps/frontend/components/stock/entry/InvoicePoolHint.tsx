@@ -3,9 +3,9 @@
 import { useWatch } from 'react-hook-form';
 import { useTranslations } from 'next-intl';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
-import { parseQuantity } from '../QuantityStepper';
+import { lineTotalCents, scaledInteger } from '../stockSums';
 import { useStockFormat } from '../useStockFormat';
-import { lineTotal, type StockEntryForm } from './useStockEntryForm';
+import type { StockEntryForm } from './useStockEntryForm';
 
 interface InvoicePoolHintProps {
   form: StockEntryForm;
@@ -25,10 +25,11 @@ export function InvoicePoolHint({ form, index, currencyCode }: InvoicePoolHintPr
   const line = useWatch({ control: form.control, name: `lines.${index}` });
   if (!line.pool || !line.variant) return null;
   const money = (value: string | number) => formatMoney(value, currencyCode);
-  const readTotal = parseQuantity(line.readTotal);
-  const entered = lineTotal(line.quantity, line.price);
-  const gap = entered !== null && Number.isFinite(readTotal) ? Math.round(Math.abs(entered - readTotal) * 100) / 100 : 0;
-  const total = Number.isFinite(readTotal) ? money(readTotal) : 'none';
+  // En centimes, comme le total de la ligne : pas d'écart fantôme dû aux flottants.
+  const readCents = scaledInteger(line.readTotal, 2);
+  const entered = lineTotalCents(line.quantity, line.price);
+  const gap = entered !== null && readCents !== null ? Math.abs(entered - Number(readCents)) : 0;
+  const total = readCents !== null ? money(Number(readCents) / 100) : 'none';
   const read = line.readQuantity && line.readPrice
     ? t('pool_read', { quantity: f.quantity(line.readQuantity), price: money(line.readPrice), total })
     : total !== 'none' ? t('pool_read_total', { total }) : null;
@@ -36,7 +37,7 @@ export function InvoicePoolHint({ form, index, currencyCode }: InvoicePoolHintPr
   return (
     <p className="text-xs whitespace-normal text-muted-foreground">
       {read && <>{read} </>}{t('pool_hint', { unit: line.unit })}
-      {gap > 0.01 && <span className="block font-medium text-amber-700 dark:text-amber-400">{t('pool_gap', { gap: money(gap), total })}</span>}
+      {gap > 1 && <span className="block font-medium text-amber-700 dark:text-amber-400">{t('pool_gap', { gap: money(gap / 100), total })}</span>}
     </p>
   );
 }

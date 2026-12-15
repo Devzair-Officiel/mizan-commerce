@@ -4,7 +4,7 @@ from .views import (
     ProductImageUploadView, ProductImageSignedUrlView, ProductSummaryView,
     ProductImageDetailView, ProductImageFileView,
     ProductFacetsView, ProductVariantListCreateView, ProductVariantDetailView,
-    ProductFromInvoiceLineView,
+    ProductFromInvoiceLineView, ProductConversionPreviewView, ProductConversionView,
 )
 
 urlpatterns = [
@@ -14,6 +14,8 @@ urlpatterns = [
     path('from-invoice-line/', ProductFromInvoiceLineView.as_view(), name='product-from-invoice-line'),  # noqa: E501
     path('<uuid:pk>/', ProductDetailView.as_view(), name='product-detail'),
     path('<uuid:pk>/deactivate/', ProductDeactivateView.as_view(), name='product-deactivate'),  # noqa: E501
+    path('<uuid:pk>/common-stock-conversion/preview/', ProductConversionPreviewView.as_view(), name='product-conversion-preview'),  # noqa: E501
+    path('<uuid:pk>/common-stock-conversion/', ProductConversionView.as_view(), name='product-conversion'),  # noqa: E501
     path('<uuid:pk>/reactivate/', ProductReactivateView.as_view(), name='product-reactivate'),  # noqa: E501
     path('<uuid:pk>/images/', ProductImageUploadView.as_view(), name='product-image-upload'),  # noqa: E501
     path('<uuid:pk>/images/<uuid:image_pk>/', ProductImageDetailView.as_view(), name='product-image-detail'),  # noqa: E501
