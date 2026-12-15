@@ -12,13 +12,34 @@ export function scaledInteger(value: string, digits: number): bigint | null {
 }
 
 /**
- * Total d'une ligne en centimes : millièmes de quantité × centimes de prix, arrondi au demi
- * supérieur comme l'API, sans flottant (1,005 × 1,00 → 101) ; `null` sans quantité ou prix lisible.
+ * Quantité × prix en centimes exacts : millièmes de quantité × centimes de prix, arrondi une fois au
+ * demi supérieur comme l'API, sans flottant (1,005 × 1,00 → 101n) ; `null` sans quantité ou prix lisible.
  */
-export function lineTotalCents(quantity: string, price: string): number | null {
+export function lineTotal(quantity: string, price: string): bigint | null {
   const q = scaledInteger(quantity, 3);
   const p = scaledInteger(price, 2);
-  return q === null || p === null ? null : Number((q * p + BigInt(500)) / BigInt(1000));
+  return q === null || p === null ? null : (q * p + BigInt(500)) / BigInt(1000);
+}
+
+/** Total d'une ligne en centimes (`lineTotal`), en nombre pour l'affichage d'une saisie. */
+export function lineTotalCents(quantity: string, price: string): number | null {
+  const total = lineTotal(quantity, price);
+  return total === null ? null : Number(total);
+}
+
+/**
+ * Valeur d'un stock à un prix par unité, en centimes, comme `ConversionPlan.value_after` de l'API :
+ * prix vide (aucun prix d'achat), 0 ; `null` si la quantité ou le prix est illisible.
+ */
+export function stockValueCents(quantity: string, price: string): bigint | null {
+  return price.trim() === '' ? (scaledInteger(quantity, 3) === null ? null : ZERO) : lineTotal(quantity, price);
+}
+
+/** Centimes au format décimal de l'API (12345n → « 123.45 », -5n → « -0.05 »), sans flottant. */
+export function centsToDecimal(cents: bigint): string {
+  const abs = cents < ZERO ? -cents : cents;
+  const hundred = BigInt(100);
+  return `${cents < ZERO ? '-' : ''}${abs / hundred}.${String(abs % hundred).padStart(2, '0')}`;
 }
 
 /** Quantités d'une saisie : formats comptés d'un côté, chaque unité de stock commun de l'autre. */
