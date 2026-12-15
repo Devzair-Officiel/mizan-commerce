@@ -38,10 +38,11 @@ _IMAGE_DETAIL = 'high'
 
 
 def _reasoning_options(model: str) -> dict[str, dict[str, str]]:
-    """`minimal` n'existe que sur la famille gpt-5 ; les autres modèles le refusent."""
+    """`minimal` pour la famille gpt-5 ; sinon `OPENAI_REASONING_EFFORT`, car les
+    modèles plus récents refusent `minimal`."""
     if model == 'gpt-5' or model.startswith('gpt-5-'):
         return {'reasoning': {'effort': 'minimal'}}
-    return {}
+    return {'reasoning': {'effort': config.OPENAI_REASONING_EFFORT}}
 
 
 class OpenAIVisionProvider:

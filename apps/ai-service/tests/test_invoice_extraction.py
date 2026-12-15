@@ -503,8 +503,8 @@ def test_get_client_disables_sdk_autoretry() -> None:
     assert kwargs.get('timeout') is not None
 
 
-def test_call_provider_disables_response_storage_and_sets_minimal_reasoning() -> None:
-    """`store=False` + `reasoning.effort=minimal` doivent être passés à chaque appel."""
+def test_call_provider_disables_response_storage_and_sets_configured_reasoning() -> None:
+    """`store=False` + `reasoning.effort=OPENAI_REASONING_EFFORT` à chaque appel."""
     from app.invoice_extraction import _call_provider
 
     fake_response = MagicMock(output_parsed=_sample_extraction(), usage=None)
@@ -520,7 +520,7 @@ def test_call_provider_disables_response_storage_and_sets_minimal_reasoning() ->
     mock_client.responses.parse.assert_called_once()
     kwargs = mock_client.responses.parse.call_args.kwargs
     assert kwargs.get('store') is False
-    assert kwargs.get('reasoning') == {'effort': 'minimal'}
+    assert kwargs.get('reasoning') == {'effort': 'none'}
     # Contrat existant préservé — on n'a pas déplacé les autres paramètres.
     assert kwargs.get('text_format') is InvoiceExtraction
     assert 'input' in kwargs and 'model' in kwargs
@@ -669,6 +669,36 @@ def test_call_provider_never_logs_api_key_or_raw_ocr(caplog) -> None:
     assert _TEST_OPENAI_KEY not in log_output
     assert sensitive_text not in log_output
     assert INVOICE_EXTRACTION_SYSTEM_PROMPT not in log_output
+
+
+def test_call_provider_logs_error_identity_without_secrets(caplog) -> None:
+    """Refus du fournisseur : classe, statut et code journalisés ; ni la clé, ni
+    les en-têtes, ni le corps, ni le message complet."""
+    from openai import APIError, BadRequestError
+
+    secret_message = 'Unsupported value MESSAGE_SECRET_8842'
+    body = {'message': secret_message, 'code': 'unsupported_value', 'param': 'BODY_SECRET_PARAM'}
+    request = httpx.Request(
+        'POST', 'https://api.openai.com/v1/responses',
+        headers={'Authorization': f'Bearer {_TEST_OPENAI_KEY}'},
+    )
+    response = httpx.Response(
+        400, request=request, json={'error': body}, headers={'x-request-id': 'HEADER_SECRET_REQ'},
+    )
+    errors = [
+        BadRequestError(secret_message, response=response, body=body),
+        APIError(secret_message, request=request, body=body),
+    ]
+    for error in errors:
+        with caplog.at_level(logging.WARNING), pytest.raises(Exception):
+            _call_with_openai_side_effect(error)
+
+    bad_request, api_error = (rec.getMessage() for rec in caplog.records)
+    assert 'error=BadRequestError, status_code=400, code=unsupported_value' in bad_request
+    assert 'error=APIError, status_code=None, code=unsupported_value' in api_error
+    log_output = bad_request + api_error
+    for secret in (_TEST_OPENAI_KEY, 'Bearer', 'MESSAGE_SECRET', 'BODY_SECRET', 'HEADER_SECRET'):
+        assert secret not in log_output
 
 
 def test_endpoint_response_does_not_expose_prompt_or_raw_document() -> None:

@@ -449,7 +449,7 @@ def test_openai_provider_sends_image_input_without_storage() -> None:
     kwargs = mock_client.responses.parse.call_args.kwargs
     assert kwargs['store'] is False
     assert kwargs['text_format'] is ProductReading
-    assert kwargs['reasoning'] == {'effort': 'minimal'}
+    assert kwargs['reasoning'] == {'effort': 'none'}
     system, user = kwargs['input']
     assert system == {'role': 'system', 'content': PRODUCT_VISION_SYSTEM_PROMPT}
     image_part = user['content'][1]
@@ -457,11 +457,16 @@ def test_openai_provider_sends_image_input_without_storage() -> None:
     assert image_part['image_url'] == 'data:image/jpeg;base64,anBlZy1ieXRlcw=='
 
 
-def test_openai_provider_omits_reasoning_for_other_models() -> None:
+def test_openai_provider_reasoning_minimal_for_gpt5_else_configured() -> None:
     mock_client = MagicMock()
     mock_client.responses.parse.return_value = MagicMock(output_parsed=ProductReading(), usage=None)
-    _openai_provider(mock_client, model='gpt-4.1-mini').extract(b'x', 'image/jpeg')
-    assert 'reasoning' not in mock_client.responses.parse.call_args.kwargs
+    _openai_provider(mock_client, model='gpt-5-mini').extract(b'x', 'image/jpeg')
+    assert mock_client.responses.parse.call_args.kwargs['reasoning'] == {'effort': 'minimal'}
+    _openai_provider(mock_client, model='gpt-6.1-terra').extract(b'x', 'image/jpeg')
+    assert mock_client.responses.parse.call_args.kwargs['reasoning'] == {'effort': 'none'}
+    with patch('app.config.OPENAI_REASONING_EFFORT', 'low'):
+        _openai_provider(mock_client, model='gpt-6.1-terra').structure([])
+    assert mock_client.responses.parse.call_args.kwargs['reasoning'] == {'effort': 'low'}
 
 
 def test_openai_client_disables_sdk_retries() -> None:
