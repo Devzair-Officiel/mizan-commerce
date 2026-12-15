@@ -1,0 +1,257 @@
+/**
+ * Audit du passage d'un article existant au stock commun (lot 5), en smoke (1440 fr clair, 360 ar
+ * sombre). Articles créés par l'API, formats vendus à la pièce Seau 4 kg, Seau 7 kg (et Seau 23 kg),
+ * achat 8,00 €/kg (32, 56 et 184 €), vente 50, 80 et 230 € :
+ *  - nominal, miel (5, 1 et 1 seaux : 50 kg) : « ⋯ » › « Passer au stock commun », contenus 4, 7 et
+ *    23 kg ; l'aperçu donne 50 kg, achat 400,00 €, vente 560,00 € ; prix de vente de référence 11,20
+ *    €/kg (vide au départ) : aucun écart, donc aucune case ; après confirmation, 400,00 € (achat) au
+ *    centime sur la page Stock (colonne Valeur, 1440px), la fiche et la zakat, 560,00 € (vente) sur la
+ *    zakat ; l'action n'est plus proposée ;
+ *  - écart (2 et 1 seaux : 15 kg, vente 180,00 €) : à 13,00 €/kg la vente passe à 195,00 € ; la case
+ *    « J'ai pris connaissance de l'écart de valeur » est obligatoire, « Passer au stock commun » est
+ *    désactivé sans elle, puis la conversion aboutit ;
+ *  - refus : une commande à préparer (créée par l'API) réserve un seau : son numéro est listé à
+ *    l'étape 1, « Continuer » reste désactivé ;
+ *  - stock changé entre l'aperçu et la confirmation (entrée de stock par l'API) : retour à l'étape 1,
+ *    « Le stock a changé pendant votre saisie », aperçu relu (22 kg → 26 kg).
+ * Nettoyage : commande annulée, articles désactivés, fiche de zakat supprimée.
+ */
+import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
+import { fmt, msg } from './lib/messages.mjs';
+import { api, deactivate } from './lib/products.mjs';
+
+const report = createReport();
+const CALCS = 'zakat/calculations/';
+const CHOICES = {
+  calendar: 'hijri', nisab_method: 'silver', nisab_unit_price: '1000.00',
+  stock_valuation: 'sale', receivables_mode: 'yearly', debts_mode: 'all',
+};
+const BUCKETS = { 'Seau 4 kg': ['4', '50.00', '32.00'], 'Seau 7 kg': ['7', '80.00', '56.00'], 'Seau 23 kg': ['23', '230.00', '184.00'] };
+const visible = (locator) => locator.filter({ visible: true });
+/** Texte lisible : sans marques de direction ni isolats, espaces insécables ramenées à l'espace. */
+const flat = (text) => text.replace(/[؜‎‏⁦-⁩]/g, '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
+const textOf = async (locator) => (await locator.count() ? flat(await locator.first().innerText()) : '');
+const isoDay = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const shot = (page, ctx, step) => page.screenshot({ path: `results/common-stock-convert-${step}-${ctx.viewport.name}-${ctx.locale}-${ctx.theme}.png`, fullPage: true });
+
+/** Montant tel que l'app le formate (formatMoney : symbole court, 2 décimales, chiffres latins en arabe). */
+const moneyIn = (page, locale) => async (value) => flat(await page.evaluate(([l, v]) => new Intl.NumberFormat(l === 'ar' ? 'ar-u-nu-latn' : l, {
+  style: 'currency', currency: 'EUR', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2,
+}).format(v), [locale, value]));
+
+/** `check()` vrai avant `timeout` ms (sondé toutes les 100 ms) : true, sinon false. */
+async function until(check, timeout = 8000) {
+  for (const start = Date.now(); Date.now() - start < timeout; await new Promise((r) => setTimeout(r, 100))) {
+    if (await check().catch(() => false)) return true;
+  }
+  return false;
+}
+
+async function goto(page, path) {
+  await page.goto(`${BASE}${path}`);
+  await page.waitForLoadState('networkidle');
+}
+
+/** Article à la pièce, un format par seau (`stocks` : nom du seau → stock), chacun avec son stock initial. */
+async function createBuckets(page, name, stocks) {
+  const format = (packaging) => {
+    const [, selling, purchase] = BUCKETS[packaging];
+    return { packaging_name: packaging, unit: 'piece', base_quantity: '1', selling_price: selling, purchase_price: purchase };
+  };
+  const [first, ...others] = Object.keys(stocks);
+  const product = await api(page, 'products/', {
+    method: 'POST', data: { name, type: 'product', description: '', variant: format(first), initial_stock: String(stocks[first]) },
+  });
+  for (const packaging of others) {
+    await api(page, `products/${product.id}/variants/`, { method: 'POST', data: { ...format(packaging), initial_stock: String(stocks[packaging]) } });
+  }
+  return api(page, `products/${product.id}/`);
+}
+
+/** Fiche de l'article, menu « ⋯ » › « Passer au stock commun » : la feuille ouverte, ou null si l'action manque. */
+async function openSheet(page, ctx, product) {
+  await goto(page, `/products/${product.id}`);
+  await visible(page.getByRole('button', { name: msg(ctx.locale, 'ui.detail.more_actions'), exact: true })).first().click();
+  const items = ctx.viewport.mobile ? page.getByRole('dialog').getByRole('button') : page.getByRole('menuitem');
+  const item = visible(items.filter({ hasText: msg(ctx.locale, 'articles.convert.menu') }));
+  if (!await until(async () => await item.count() > 0, 2000)) {
+    await page.keyboard.press('Escape');
+    return null;
+  }
+  await item.first().click();
+  const sheet = page.getByRole('dialog', { name: msg(ctx.locale, 'articles.convert.title') });
+  await sheet.waitFor();
+  return sheet;
+}
+
+/** Étape 1 : contenu de chaque seau, prix de vente de référence ; attend l'aperçu (total affiché). */
+async function fillFormats(sheet, ctx, formats, selling) {
+  for (const packaging of formats) {
+    await sheet.getByLabel(fmt(ctx.locale, 'articles.convert.content', { format: packaging })).fill(BUCKETS[packaging][0]);
+  }
+  await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_selling_price', { unit: 'kg' })).fill(selling);
+  await sheet.getByText(msg(ctx.locale, 'articles.convert.total')).waitFor();
+}
+
+const button = (sheet, ctx, key) => sheet.getByRole('button', { name: msg(ctx.locale, `articles.convert.${key}`), exact: true });
+const kg = (ctx, quantity) => flat(fmt(ctx.locale, 'stock.common.quantity_unit', { unit: 'kg', quantity }));
+
+async function nominal(page, ctx, money, created, stamp) {
+  const name = `Conversion miel ${stamp}`;
+  const product = await createBuckets(page, name, { 'Seau 4 kg': 5, 'Seau 7 kg': 1, 'Seau 23 kg': 1 });
+  created.products.push(product.id);
+  const sheet = await openSheet(page, ctx, product);
+  if (!sheet) return report.check(false, `${ctx.label} : « ${msg(ctx.locale, 'articles.convert.menu')} » absent du menu « ⋯ »`);
+  const sellingEmpty = await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_selling_price', { unit: 'kg' })).inputValue() === '';
+  await fillFormats(sheet, ctx, Object.keys(BUCKETS), '11.20');
+  const preview = await textOf(sheet);
+  const [purchase, sale] = [await money(400), await money(560)];
+  const proposed = await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_purchase_price', { unit: 'kg' })).inputValue();
+  report.check(sellingEmpty && preview.includes(kg(ctx, '50')) && preview.includes(purchase) && preview.includes(sale) && proposed === '8.00',
+    `${ctx.label} : nominal, aperçu — 50 kg, achat ${purchase}, vente ${sale}, prix d'achat proposé 8.00, prix de vente vide au départ ${JSON.stringify({ sellingEmpty, proposed })}`);
+  await until(() => button(sheet, ctx, 'continue').isEnabled());
+  await button(sheet, ctx, 'continue').click();
+  await button(sheet, ctx, 'confirm').waitFor();
+  const step2 = await textOf(sheet);
+  const noBox = await sheet.getByLabel(msg(ctx.locale, 'articles.convert.gap_ack')).count() === 0;
+  report.check(noBox && step2.includes(purchase) && step2.includes(sale) && step2.includes(msg(ctx.locale, 'articles.convert.definitive')),
+    `${ctx.label} : nominal, étape 2 — après : achat ${purchase}, vente ${sale}, aucune case d'écart, texte « définitif »`);
+  await shot(page, ctx, 'confirmer');
+  await button(sheet, ctx, 'confirm').click();
+  const closed = await until(async () => await sheet.count() === 0);
+  const detail = await api(page, `products/${product.id}/`);
+  report.check(closed && detail.stock_pool?.stock_quantity === '50.000' && detail.purchase_value === '400.00',
+    `${ctx.label} : nominal, conversion — stock commun 50 kg, valeur d'achat 400.00 ${JSON.stringify({ closed, pool: detail.stock_pool?.stock_quantity, value: detail.purchase_value })}`);
+  await checkValues(page, ctx, money, detail, { purchase, sale });
+}
+
+/** Valeur après conversion, au centime : page Stock (1440px), fiche, zakat (vente puis achat) ; plus d'action « Passer au stock commun ». */
+async function checkValues(page, ctx, money, product, { purchase, sale }) {
+  const state = {};
+  if (!ctx.viewport.mobile) {
+    await goto(page, '/stock');
+    state.stock = (await textOf(visible(page.locator('main tr').filter({ hasText: product.name })))).includes(purchase);
+  }
+  const reopened = await openSheet(page, ctx, product);
+  state.menu = reopened === null;
+  const label = msg(ctx.locale, 'articles.sheet.purchase_value');
+  state.sheet = (await textOf(visible(page.locator('main dl > div').filter({ hasText: label })))).includes(purchase);
+  for (const calc of (await api(page, CALCS)).results) await api(page, `${CALCS}${calc.id}/`, { method: 'DELETE' });
+  let calc = await api(page, CALCS, { method: 'POST', data: { choices: CHOICES, reference_date: isoDay(30), current_step: 2 } });
+  for (const [valuation, expected] of [['sale', sale], ['purchase', purchase]]) {
+    calc = await api(page, `${CALCS}${calc.id}/`, { method: 'PATCH', data: { version: calc.version, choices: { ...CHOICES, stock_valuation: valuation } } });
+    await goto(page, `/zakat/${calc.id}?etape=3`);
+    const row = visible(page.locator('main tr, main li').filter({ hasText: product.name }));
+    await row.first().waitFor();
+    state[`zakat ${valuation}`] = (await textOf(row)).includes(expected);
+  }
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : nominal, valeurs — achat ${purchase} (page Stock, fiche, zakat), vente ${sale} (zakat), action retirée ${JSON.stringify(state)}`);
+}
+
+async function gap(page, ctx, money, created, stamp) {
+  const product = await createBuckets(page, `Conversion écart ${stamp}`, { 'Seau 4 kg': 2, 'Seau 7 kg': 1 });
+  created.products.push(product.id);
+  const sheet = await openSheet(page, ctx, product);
+  await fillFormats(sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '13.00');
+  await until(() => button(sheet, ctx, 'continue').isEnabled());
+  await button(sheet, ctx, 'continue').click();
+  const box = sheet.getByLabel(msg(ctx.locale, 'articles.convert.gap_ack'));
+  await box.waitFor();
+  const step2 = await textOf(sheet);
+  const disabled = await button(sheet, ctx, 'confirm').isDisabled();
+  await box.check();
+  const enabled = await button(sheet, ctx, 'confirm').isEnabled();
+  report.check(disabled && enabled && step2.includes(await money(180)) && step2.includes(await money(195)),
+    `${ctx.label} : écart — vente ${await money(180)} → ${await money(195)}, bouton désactivé sans la case, activé avec ${JSON.stringify({ disabled, enabled })}`);
+  await shot(page, ctx, 'ecart');
+  await button(sheet, ctx, 'confirm').click();
+  const closed = await until(async () => await sheet.count() === 0);
+  const pool = (await api(page, `products/${product.id}/`)).stock_pool;
+  report.check(closed && pool?.stock_quantity === '15.000', `${ctx.label} : écart reconnu — conversion enregistrée, 15 kg ${JSON.stringify({ closed, pool: pool?.stock_quantity })}`);
+}
+
+async function openOrders(page, ctx, created, stamp) {
+  const product = await createBuckets(page, `Conversion commande ${stamp}`, { 'Seau 4 kg': 2, 'Seau 7 kg': 2 });
+  created.products.push(product.id);
+  const seau = product.variants.find((v) => v.packaging_name === 'Seau 4 kg');
+  const order = await api(page, 'orders/', { method: 'POST', data: { items: [{ variant: seau.id, quantity: 1 }] } });
+  created.orders.push(order.id);
+  const sheet = await openSheet(page, ctx, product);
+  await fillFormats(sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '12.00');
+  const listed = await until(async () => (await textOf(sheet)).includes(order.order_number));
+  await shot(page, ctx, 'commandes');
+  const text = await textOf(sheet);
+  const disabled = await button(sheet, ctx, 'continue').isDisabled();
+  report.check(listed && disabled && text.includes(msg(ctx.locale, 'articles.convert.open_orders_text')),
+    `${ctx.label} : refus — commande ${order.order_number} listée à l'étape 1, « ${msg(ctx.locale, 'articles.convert.continue')} » désactivé ${JSON.stringify({ listed, disabled })}`);
+  await button(sheet, ctx, 'cancel').click();
+}
+
+async function stale(page, ctx, created, stamp) {
+  const product = await createBuckets(page, `Conversion relue ${stamp}`, { 'Seau 4 kg': 2, 'Seau 7 kg': 2 });
+  created.products.push(product.id);
+  const sheet = await openSheet(page, ctx, product);
+  await fillFormats(sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '12.00');
+  const before = (await textOf(sheet)).includes(kg(ctx, '22'));
+  await until(() => button(sheet, ctx, 'continue').isEnabled());
+  await button(sheet, ctx, 'continue').click();
+  // 22 kg × 12,00 = 264 contre 260 avant : écart, la case est requise pour confirmer.
+  await sheet.getByLabel(msg(ctx.locale, 'articles.convert.gap_ack')).check();
+  const seau = product.variants.find((v) => v.packaging_name === 'Seau 4 kg');
+  await api(page, 'stock/entries/', { method: 'POST', data: { lines: [{ variant: seau.id, quantity: '1' }] } });
+  await button(sheet, ctx, 'confirm').click();
+  const notice = await until(async () => (await textOf(sheet)).includes(msg(ctx.locale, 'articles.convert.stale')));
+  const reread = await until(async () => (await textOf(sheet)).includes(kg(ctx, '26')));
+  const pool = (await api(page, `products/${product.id}/`)).stock_pool;
+  report.check(before && notice && reread && pool === null,
+    `${ctx.label} : stock changé — retour à l'étape 1, « ${msg(ctx.locale, 'articles.convert.stale')} », aperçu relu 22 kg → 26 kg, rien d'enregistré ${JSON.stringify({ before, notice, reread })}`);
+  await button(sheet, ctx, 'cancel').click();
+}
+
+async function run(page, ctx, created) {
+  const money = moneyIn(page, ctx.locale);
+  const stamp = String(Date.now()).slice(-6);
+  await nominal(page, ctx, money, created, stamp);
+  await gap(page, ctx, money, created, stamp);
+  await openOrders(page, ctx, created, stamp);
+  await stale(page, ctx, created, stamp);
+}
+
+const browser = await launch();
+try {
+  for (const viewport of VIEWPORTS) {
+    const { ctx, page, watch, setLocale, setTheme } = await openSession(browser, viewport);
+    for (const locale of ['fr', 'ar']) {
+      for (const theme of ['light', 'dark']) {
+        if (!inMatrix(viewport, locale, theme)) continue;
+        const label = `${viewport.name}px ${locale} ${theme === 'dark' ? 'sombre' : 'clair'}`;
+        console.log(`\n=== ${label}`);
+        await setLocale(locale);
+        setTheme(theme);
+        watch.setLabel(label);
+        const before = watch.problems.length;
+        const created = { products: [], orders: [] };
+        const context = { label, viewport, locale, theme };
+        try {
+          await run(page, context, created);
+        } catch (error) {
+          report.check(false, `${label} : parcours interrompu (${page.url()}) — ${error.message.split('\n').slice(0, process.env.DEBUG ? 6 : 1).join('\n')}`);
+          await shot(page, context, 'interrompu');
+        } finally {
+          for (const id of created.orders) await api(page, `orders/${id}/status/`, { method: 'POST', data: { status: 'cancelled' } }).catch(() => {});
+          await deactivate(page, created.products).catch(() => {});
+          for (const calc of (await api(page, CALCS)).results) await api(page, `${CALCS}${calc.id}/`, { method: 'DELETE' }).catch(() => {});
+        }
+        // Le 409 `stale` de la confirmation est provoqué par l'audit (entrée de stock pendant l'étape 2).
+        const provoked = (p) => /status of 409 .*\/api\/proxy\/products\/[0-9a-f-]{36}\/common-stock-conversion\/?\)/.test(p);
+        const problems = watch.problems.slice(before).filter((p) => !provoked(p));
+        report.check(problems.length === 0, `${label} : console propre${problems.map((p) => `\n      ${p}`).join('')}`);
+      }
+    }
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+}
+report.finish();

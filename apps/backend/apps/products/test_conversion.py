@@ -477,6 +477,35 @@ class ConversionOrdersTest(_ConversionCase):
         )
         self.assertIsNone(self.pool())
 
+    def open_orders(self):
+        response = self.preview()
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        return response.data['open_orders']
+
+    def test_preview_reports_open_orders_without_refusing(self):
+        self.assertEqual(self.open_orders(), {'numbers': [], 'count': 0})
+        first = self.order(self.bucket)
+        self.assertEqual(
+            self.open_orders(), {'numbers': [first.order_number], 'count': 1},
+        )
+        orders = [first] + [self.order(self.pot) for _ in range(5)]
+        self.assertEqual(
+            self.open_orders(),
+            {'numbers': [o.order_number for o in orders[:5]], 'count': 6},
+        )
+
+    def test_preview_ignores_shipped_orders(self):
+        from apps.orders import services as orders
+
+        self.shop.fulfillment_mode = 'delivery'  # « préparée » existe en livraison
+        self.shop.save(update_fields=['fulfillment_mode'])
+        orders.advance_order_to(self.order(self.pot), 'shipped', self.user)
+        prepared = self.order(self.bucket)
+        orders.advance_order_to(prepared, 'prepared', self.user)
+        self.assertEqual(
+            self.open_orders(), {'numbers': [prepared.order_number], 'count': 1},
+        )
+
     def test_shipped_order_cancelled_after_conversion_credits_the_pool(self):
         from apps.orders import services as orders
 

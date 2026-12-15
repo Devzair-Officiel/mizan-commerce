@@ -1360,6 +1360,45 @@ Un produit du catalogue est en fait un **article** (produit physique ou service)
 
 ---
 
+## URS-118 — Partager un stock commun entre plusieurs formats (proposée)
+
+> Numéro : URS-111 à URS-117 sont réservées à la facturation (`docs/specs/spec_facturation_devis_pro.md`). Spécification : `docs/specs/spec_stock_commun.md`.
+
+**En tant que** commerçant qui conditionne à la demande (miel, huile, épices en vrac),
+**je veux** suivre une seule quantité de contenu (100 kg, 40 L) dans laquelle puisent plusieurs formats,
+**afin de** vendre des seaux de 4, 7 ou 23 kg sans devoir dire combien de seaux de chaque taille j'ai.
+
+### Critères d'acceptation
+
+- Le choix se fait article par article : par défaut, chaque format a son propre stock. La question n'apparaît qu'à partir du deuxième format, en une phrase ; un article à un seul format ne change pas.
+- Les deux modes peuvent coexister sur un article (seaux sur le stock commun, pots de 250 g comptés à la pièce).
+- Chaque vente d'un format qui puise retranche son contenu du stock commun (un seau de 4 kg retranche 4 kg) ; le format est indisponible quand le stock commun est inférieur à son contenu. La vente n'est jamais bloquée, le stock négatif reste toléré.
+- Entrées, pertes et inventaire se saisissent sur le stock commun, en unité de contenu ; un format qui puise n'a jamais de mouvement à lui.
+- Le stock commun porte le prix d'achat par unité (dernier prix d'entrée), un prix de vente de référence par unité saisi par le commerçant (obligatoire, jamais déduit par Mizan) et le seuil d'alerte. Le prix par unité de chaque format est affiché à titre indicatif.
+- Valeur du stock, zakat et exports comptent le stock commun une seule fois, au centime près, avec un seul arrondi.
+- L'interface dit « stock commun » partout.
+
+---
+
+## URS-119 — Passer un article existant au stock commun (proposée)
+
+**En tant que** commerçant dont l'article a déjà des formats avec du stock,
+**je veux** regrouper le stock de certains formats dans un stock commun,
+**afin de** passer au conditionnement à la demande sans ressaisir mon stock ni fausser sa valeur.
+
+### Critères d'acceptation
+
+- L'action « Passer au stock commun » est proposée sur la fiche d'un article de type produit qui a au moins deux formats et pas encore de stock commun, aux membres qui ont les droits du stock (mêmes droits que l'ajustement de stock).
+- Je choisis l'unité du stock commun (kg, g, L, mL) et les formats à convertir ; pour chacun, je saisis son contenu, jamais prérempli sauf pour un format vendu au poids ou au volume. Un format d'une autre famille d'unités reste à stock propre, avec une phrase qui l'explique.
+- Un aperçu calculé par le serveur montre, par format, le stock, le contenu et la quantité transférée (stock × contenu), puis le stock commun obtenu et les valeurs d'achat et de vente actuelles. Le prix d'achat par unité proposé est la moyenne pondérée des formats, modifiable ; les formats sans prix d'achat sont signalés. Le prix de vente de référence n'est jamais prérempli.
+- Tant que des commandes à préparer ou préparées réservent les formats choisis, la conversion est impossible : leurs numéros (5 au plus) et leur nombre sont affichés, avec l'invitation à les expédier ou les annuler.
+- Avant de confirmer, je vois les valeurs d'achat et de vente avant et après, calculées comme le serveur au centime près. Si l'une change, je dois cocher « J'ai pris connaissance de l'écart de valeur » ; sans écart, pas de case.
+- L'écran dit clairement que l'opération est définitive : elle ne s'annule pas.
+- Si le stock a changé entre l'aperçu et la confirmation, rien n'est enregistré : l'écran revient au choix des formats avec les nouveaux chiffres et « Le stock a changé pendant votre saisie : vérifiez les nouveaux chiffres. »
+- La conversion est tout ou rien et l'historique des mouvements est conservé : chaque format est remis à zéro (« Transféré au stock commun ») et le stock commun reçoit la somme (« Reçu des formats »). Elle est consignée dans le journal d'audit, sans montant.
+
+---
+
 # 20ter. URS — Vue de stock agrégée (v1 — ajout)
 
 ## URS-093 — Consulter un tableau de bord stock
@@ -2299,7 +2338,7 @@ Fonctionnalités :
 - Rappels
 - Zakat simple
 - Sécurité de base
-- Formats d'articles (variantes), références et codes-barres
+- Formats d'articles (variantes), références et codes-barres, stock commun entre formats
 - Vue de stock agrégée
 - Facturation client
 - Modification d'une commande, suppression d'un article
@@ -2314,6 +2353,7 @@ URS-089 à URS-099
 URS-101 à URS-103
 URS-105 à URS-108 (proposées)
 URS-110 (proposée)
+URS-118 et URS-119 (proposées)
 ```
 
 ---

@@ -49,7 +49,8 @@ docker compose exec -T frontend npm run text:check  # Obligatoire avant tout com
 docker compose exec -T frontend npm run deps:check  # Obligatoire avant tout commit frontend : @base-ui/utils installé une seule fois, à la version qu'attend @base-ui/react — deux copies font deux verrous de défilement qui s'ignorent, et la page reste bloquée (6e3b998)
 docker compose exec -T frontend npm run lint     # ESLint
 docker compose restart frontend && docker compose exec -T frontend npm run build    # Build de prod, toujours après redémarrage du frontend (le serveur de dev grossit jusqu'à faire tuer le build faute de mémoire)
-# npm run test n'existe pas encore — aucune infra Vitest en place ; seul test unitaire : npm run test:session (node --test, lib/session-security.test.mjs)
+# Tests unitaires (node --test, pas de Vitest ni de npm run test) : test:session, test:margin, test:estimate, test:stock-quantity, test:stock-sums
+docker compose exec -T frontend npm run test:stock-sums
 
 # Stack complète
 docker compose up -d
@@ -73,6 +74,8 @@ docker compose exec backend python manage.py reset_audit_shop  # Dev uniquement 
 - Logique métier non triviale → toujours dans `services.py`, **jamais dans les views ni les serializers**.
 - Argent : `Decimal` uniquement, jamais `float`. Devise via `shop.currency`.
 - Stock : ne **jamais** modifier `product.stock_quantity` directement. Toujours créer un `StockMovement` via `stock.services.create_movement()`. La quantité est dérivée.
+- Stock commun (`docs/specs/spec_stock_commun.md`) : un format qui puise (`stock_source`) **n'a jamais de mouvement à lui après son rattachement** ; `create_movement` redirige ses ventes vers le stock commun et refuse le reste. Lectures du stock : `ProductVariant.objects.own_stock()` (stock commun compris, formats qui puisent exclus).
+- **Ordre des verrous**, sur tous les chemins : la ligne de l'article d'abord, puis les formats, stock commun compris, par id croissant. Jamais un format puis l'article.
 - Multi-tenant : tout queryset filtré par `shop_id` du membre courant. Utiliser le mixin `ShopScopedQuerysetMixin`. **Aucune** vue qui retourne des données sans filtrage explicite par boutique.
 
 ## Code rules — Frontend (TypeScript / React)
