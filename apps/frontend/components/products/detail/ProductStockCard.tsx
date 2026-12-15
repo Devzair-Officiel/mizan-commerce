@@ -23,7 +23,9 @@ export function ProductStockCard({ product, currency }: { product: ProductDetail
   const formatMoney = useFormatMoney();
   const pool = product.stock_pool;
   const formats = ownStockFormats(product);
-  const negative = formats.filter((v) => v.stock_state === 'negative').length;
+  // Un stock commun négatif compte aussi : le badge dit alors « à régulariser », pas « format ».
+  const poolNegative = pool?.stock_state === 'negative';
+  const negative = formats.filter((v) => v.stock_state === 'negative').length + (poolNegative ? 1 : 0);
   const thresholdLabel = () => {
     // Stock commun seul : son seuil, dans son unité ; à côté de formats comptés à part, il varie.
     if (pool) {
@@ -37,7 +39,7 @@ export function ProductStockCard({ product, currency }: { product: ProductDetail
   };
   const badge = negative > 0 && (
     <span className={cn('inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold', STATE_BADGE.negative)}>
-      {t('negative_formats', { count: negative })}
+      {t('negative_formats', { count: negative, pool: poolNegative ? 'yes' : 'no' })}
     </span>
   );
 

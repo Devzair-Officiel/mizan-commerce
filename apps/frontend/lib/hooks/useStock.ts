@@ -164,6 +164,9 @@ export function useStockLevelsFacets(filters: Omit<StockLevelsFilters, 'page' | 
 }
 
 export interface StockLevelsSummary {
+  /** Lignes de la page Stock (le stock commun en est une). */
+  levels: number;
+  /** Formats suivis : stock propre ou puisé dans un stock commun ; le stock commun n'en est pas un. */
   formats: number;
   negative: number;
   out_of_stock: number;

@@ -787,7 +787,7 @@
       "switch_on_site_hint": "وإلا، تُسجَّل عملية البيع كمُسلَّمة للعميل.",
       "switch_both": "تم التسليم بالفعل",
       "switch_services": "تم الإنجاز بالفعل",
-      "stock_negative_warning": "المخزون غير كافٍ: سيصبح سالبًا"
+      "stock_negative_warning": "{estimated, select, yes {المخزون المشترك غير كافٍ على الأرجح: سيصبح سالبًا} other {المخزون غير كافٍ: سيصبح سالبًا}}"
     },
     "edit": {
       "topbar": "تعديل الطلب",
@@ -815,7 +815,7 @@
       "variant_count": "{count, plural, zero {لا أشكال} one {شكل واحد} two {شكلان} few {# أشكال} many {# شكل} other {# شكل}}",
       "no_variants": "لا يوجد شكل نشط.",
       "out_of_stock": "نفد",
-      "stock_label": "المخزون: {qty}",
+      "stock_label": "{estimated, select, yes {متوفر حوالي {qty}} other {المخزون: {qty}}}",
       "variant_formats": "{count} أحجام",
       "service_badge": "خدمة",
       "free_back": "العودة إلى الفهرس",
@@ -1205,7 +1205,7 @@
       "movements_error": "تعذّر تحميل الحركات.",
       "stock_title": "المخزون",
       "stock_total_hint": "{count, plural, one {في المخزون} other {في المخزون، كل الأشكال}}",
-      "negative_formats": "{count, plural, one {شكل واحد سالب} two {شكلان سالبان} few {# أشكال سالبة} many {# شكلًا سالبًا} other {# شكل سالب}}",
+      "negative_formats": "{pool, select, yes {{count, plural, one {المخزون المشترك للتسوية} two {مخزونان للتسوية} few {# مخزونات للتسوية} many {# مخزونًا للتسوية} other {# مخزون للتسوية}}} other {{count, plural, one {شكل واحد سالب} two {شكلان سالبان} few {# أشكال سالبة} many {# شكلًا سالبًا} other {# شكل سالب}}}}",
       "purchase_value": "قيمة الشراء",
       "threshold": "حد التنبيه",
       "threshold_each": "{threshold} لكل شكل",
@@ -1302,7 +1302,9 @@
       "stock_pool": "المخزون المشترك",
       "via": "عبر {format}",
       "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
-      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} قطعة} two {{quantity} قطعة} few {{quantity} قطع} other {{quantity} قطعة}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} في المخزون}}"
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} قطعة} two {{quantity} قطعة} few {{quantity} قطع} other {{quantity} قطعة}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} في المخزون}}",
+      "quantity_units": "{units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
+      "quantity_pieces": "{count, plural, one {{label} قطعة} other {{label} قطع}}"
     },
     "page": {
       "title": "المخزون",
@@ -1469,13 +1471,13 @@
         "manual_short": "يدوي",
         "invoice_short": "فاتورة"
       },
-      "line_quantity": "الكمية المستلمة: {label}",
-      "line_price": "سعر الشراء للوحدة: {label}",
+      "line_quantity": "{unit, select, piece {الكمية المستلمة: {label}} other {الكمية المستلمة ({unit}): {label}}}",
+      "line_price": "{unit, select, piece {سعر الشراء للوحدة: {label}} other {سعر الشراء لكل {unit}: {label}}}",
       "stock_change": "المخزون {before}، ثم {after}",
       "remove_line": "حذف السطر: {label}",
       "card_stock": "المخزون",
       "line_total": "المجموع",
-      "footer_count": "{invoice, select, true {{count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}} other {{count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}}}، {units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
+      "footer_count": "{invoice, select, true {{count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}} other {{count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}}}، {quantities}",
       "footer_total": "مجموع الشراء <b>{amount}</b>",
       "col_article": "المنتج",
       "col_state": "الحالة",
@@ -1492,11 +1494,12 @@
       "supplier_name": "المورّد",
       "invoice_number": "رقم الفاتورة",
       "invoice_date": "تاريخ الفاتورة",
-      "success": "تم تسجيل الإدخال: {count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}، {units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
+      "success": "تم تسجيل الإدخال: {count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}، {quantities}",
       "empty_lines": "ابحث عن المنتجات المستلمة أو امسحها لإضافتها.",
       "note_manual": "سيتم تحديث المخزون وقيمة الشراء.",
       "submit_empty": "أضف منتجًا للمتابعة",
-      "submit": "تسجيل الإدخال ({units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}})"
+      "submit": "تسجيل الإدخال ({quantities})",
+      "pool_quantity_required": "{unit, select, piece {أدخل الكمية المستلمة بالقطع.} other {أدخل الكمية المستلمة ({unit}).}}"
     },
     "invoice": {
       "associated": "مرتبط",
@@ -1533,7 +1536,7 @@
       "prompt_title": "صوّر فاتورة المورّد أو اختر ملفها",
       "prompt_help": "صورة (JPEG أو PNG أو WebP) أو ملف PDF من {pages} صفحات كحد أقصى، {max} ميغابايت كحد أقصى. ستُربط الأسطر المقروءة بمنتجاتك؛ لا يُضاف شيء إلى المخزون قبل تأكيدك.",
       "prompt_cta": "التقاط صورة أو اختيار ملف",
-      "success": "تم تسجيل الفاتورة: {count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}، {units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
+      "success": "تم تسجيل الفاتورة: {count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}، {quantities}",
       "already_recorded": "سبق تسجيل هذه الفاتورة في المخزون.",
       "note": "تبقى الفاتورة مرفقة بهذا الإدخال.",
       "associate_to_continue": "اربط أو تجاهل {count, plural, one {سطرًا واحدًا} two {سطرين} few {# أسطر} many {# سطرًا} other {# سطر}} للمتابعة",
@@ -1557,7 +1560,11 @@
       "create_purchase_help": "مأخوذ من سطر الفاتورة.",
       "create_note": "يمكنك إكمال بطاقة المنتج (الفئة، الصيغ، الصورة) لاحقًا من منتجاتك.",
       "create_success": "تم إنشاء المنتج «{name}» وربطه بالسطر.",
-      "create_failed": "تعذّر إنشاء المنتج. حاول مرة أخرى."
+      "create_failed": "تعذّر إنشاء المنتج. حاول مرة أخرى.",
+      "pool_read": "{total, select, none {المقروء في الفاتورة: {quantity} × {price}.} other {المقروء في الفاتورة: {quantity} × {price} = {total}.}}",
+      "pool_read_total": "الإجمالي المقروء في الفاتورة: {total}.",
+      "pool_hint": "{unit, select, piece {أدخل الكمية المستلمة بالقطع وسعر الشراء للقطعة.} other {أدخل الكمية المستلمة ({unit}) وسعر الشراء لكل {unit}.}}",
+      "pool_gap": "فرق قدره {gap} عن الإجمالي المقروء في الفاتورة ({total})."
     },
     "exit": {
       "title": "إخراج من المخزون",
@@ -1577,11 +1584,11 @@
       "reason_help_adjustment": "بعد الجرد: يأخذ المخزون الكمية المعدودة.",
       "reason_required": "اختر سببًا.",
       "count_invalid": "أدخل الكمية المعدودة، 0 أو أكثر.",
-      "insufficient": "المخزون غير كافٍ: المتوفر {available, number}.",
+      "insufficient": "{unit, select, piece {المخزون غير كافٍ: المتوفر {available, number}.} other {المخزون غير كافٍ: المتوفر {available, number} {unit}.}}",
       "rejected_line": "المخزون غير كافٍ لهذه الكمية.",
       "rejected": "تغيّر المخزون: تحقق من الكميات المشار إليها.",
-      "line_quantity": "الكمية المُخرجة: {label}",
-      "line_counted": "الكمية المعدودة: {label}",
+      "line_quantity": "{unit, select, piece {الكمية المُخرجة: {label}} other {الكمية المُخرجة ({unit}): {label}}}",
+      "line_counted": "{unit, select, piece {الكمية المعدودة: {label}} other {الكمية المعدودة ({unit}): {label}}}",
       "gap_aria": "الفرق {gap}",
       "col_quantity": "الكمية المُخرجة",
       "col_counted": "الكمية المعدودة",
@@ -1591,15 +1598,16 @@
       "note_label": "ملاحظة",
       "empty_lines": "ابحث عن المنتجات الخارجة من المخزون أو امسحها.",
       "empty_lines_count": "ابحث عن المنتجات المعدودة أو امسحها.",
-      "footer": "{count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}، {units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
+      "footer": "{count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}، {quantities}",
       "footer_count": "{count, plural, one {منتج واحد معدود} two {منتجان معدودان} few {# منتجات معدودة} many {# منتجًا معدودًا} other {# منتج معدود}}، {changed, plural, =0 {لا فرق} one {فرق واحد} two {فرقان} few {# فروق} many {# فرقًا} other {# فرق}}",
       "note_exit": "سينخفض المخزون بهذه الكميات.",
       "note_count": "سيأخذ مخزون كل منتج الكمية المعدودة.",
       "submit_empty": "أضف منتجًا للمتابعة",
-      "submit": "تسجيل الإخراج ({units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}})",
+      "submit": "تسجيل الإخراج ({quantities})",
       "submit_count": "تسجيل التصحيح ({count, plural, =0 {لا فرق} one {فرق واحد} two {فرقان} few {# فروق} many {# فرقًا} other {# فرق}})",
-      "success": "تم تسجيل الإخراج: {count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}، {units, plural, one {{unitsLabel} وحدة} other {{unitsLabel} وحدات}}",
-      "adjust_success": "{count, plural, =0 {لا فرق: كان المخزون صحيحًا.} one {تم تصحيح مخزون منتج واحد.} two {تم تصحيح مخزون منتجين.} few {تم تصحيح مخزون # منتجات.} many {تم تصحيح مخزون # منتجًا.} other {تم تصحيح مخزون # منتج.}}"
+      "success": "تم تسجيل الإخراج: {count, plural, one {منتج واحد} two {منتجان} few {# منتجات} many {# منتجًا} other {# منتج}}، {quantities}",
+      "adjust_success": "{count, plural, =0 {لا فرق: كان المخزون صحيحًا.} one {تم تصحيح مخزون منتج واحد.} two {تم تصحيح مخزون منتجين.} few {تم تصحيح مخزون # منتجات.} many {تم تصحيح مخزون # منتجًا.} other {تم تصحيح مخزون # منتج.}}",
+      "pool_quantity_required": "{counting, select, true {{unit, select, piece {أدخل الكمية المعدودة بالقطع.} other {أدخل الكمية المعدودة ({unit}).}}} other {{unit, select, piece {أدخل الكمية المُخرجة بالقطع.} other {أدخل الكمية المُخرجة ({unit}).}}}}"
     },
     "export": {
       "button_label": "تصدير المخزون",

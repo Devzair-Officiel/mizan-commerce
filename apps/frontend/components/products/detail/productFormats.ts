@@ -35,4 +35,5 @@ export const quickEntryOfPool = (product: ProductDetail, pool: StockPool): Quick
   stock_quantity: pool.stock_quantity,
   purchase_price: pool.purchase_price,
   is_stock_pool: true,
+  unit: pool.unit,
 });

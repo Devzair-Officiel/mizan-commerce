@@ -13,7 +13,9 @@ export function useExitLine(form: StockExitForm, index: number) {
   return {
     line,
     counting,
-    label: f.variantLabel(line.name, line.packaging),
+    label: f.variantLabel(line.name, line.packaging, line.pool),
+    /** Unité affichée : celle du stock commun ; rien pour un format compté. */
+    unit: line.pool ? line.unit : undefined,
     change: counting ? lineGap(line.stock, line.quantity) : -parseQuantity(line.quantity),
   };
 }

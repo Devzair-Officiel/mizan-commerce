@@ -8,7 +8,7 @@ import { useFormLeave } from '@/components/form/useFormLeave';
 import { useStockEntry, type StockLevel } from '@/lib/hooks/useStock';
 import { notify } from '@/lib/notify';
 import { StockVariantSearch } from '../search/StockVariantSearch';
-import { useStockFormat } from '../useStockFormat';
+import { useQuantitiesLabel } from '../useQuantitiesLabel';
 import { StockEntryFooter } from './StockEntryFooter';
 import { StockEntryLines } from './StockEntryLines';
 import { StockEntrySupplierSection } from './StockEntrySupplierSection';
@@ -26,18 +26,18 @@ interface ManualEntryFormProps {
 export function ManualEntryForm({ currencyCode, initial, onLeave, onSaved }: ManualEntryFormProps) {
   const t = useTranslations('stock.entry');
   const tc = useTranslations('stock.common');
-  const f = useStockFormat();
+  const entryQuantities = useQuantitiesLabel();
   const entry = useStockEntry();
   const { form, lines, totals, addLevel } = useStockEntryForm(initial ? { ...EMPTY_ENTRY, lines: [lineFromLevel(initial)] } : EMPTY_ENTRY);
   const [supplierOpen, setSupplierOpen] = useState(false);
   const dirty = form.formState.isDirty;
   const cancel = useFormLeave(dirty && !entry.isPending, onLeave);
-  const units = f.quantity(totals.units);
+  const quantities = entryQuantities(totals);
 
   const submit = form.handleSubmit((values) => entry.mutate(entryPayload(values, null), {
     onSuccess: () => {
       form.reset(values);
-      notify.success(t('success', { count: totals.count, units: totals.units, unitsLabel: units }));
+      notify.success(t('success', { count: totals.count, quantities }));
       onSaved();
     },
     onError: () => notify.error(tc('save_error')),
@@ -52,7 +52,7 @@ export function ManualEntryForm({ currencyCode, initial, onLeave, onSaved }: Man
         </div>
         {totals.count > 0 && (
           <div>
-            <StockEntryLines form={form} lines={lines} currencyCode={currencyCode} />
+            <StockEntryLines form={form} lines={lines} currencyCode={currencyCode} autoFocusIndex={initial?.is_stock_pool ? 0 : undefined} />
             <StockEntryFooter totals={totals} currencyCode={currencyCode} invoice={false} />
           </div>
         )}
@@ -60,7 +60,7 @@ export function ManualEntryForm({ currencyCode, initial, onLeave, onSaved }: Man
       </FormCard>
       <FormActions dirty={dirty} submitting={entry.isPending} note={t('note_manual')} onCancel={cancel}
         submitDisabled={totals.count === 0}
-        submitLabel={totals.count === 0 ? t('submit_empty') : t('submit', { units: totals.units, unitsLabel: units })} />
+        submitLabel={totals.count === 0 ? t('submit_empty') : t('submit', { quantities })} />
     </form>
   );
 }

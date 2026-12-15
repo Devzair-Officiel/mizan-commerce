@@ -13,7 +13,7 @@ interface StockVariantOptionsProps {
   onPick: (level: StockLevel) => void;
 }
 
-/** Résultats de la recherche d'article : nom, format et stock actuel. */
+/** Résultats de la recherche d'article : nom, format (« Stock commun · via Seau 5 kg ») et stock actuel, dans son unité. */
 export function StockVariantOptions({ id, results, active, onPick }: StockVariantOptionsProps) {
   const t = useTranslations('stock.search');
   const f = useStockFormat();
@@ -26,10 +26,11 @@ export function StockVariantOptions({ id, results, active, onPick }: StockVarian
         <li key={level.id} id={`${id}-${i}`} role="option" aria-selected={i === active}
           onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(level)}
           className={cn('flex cursor-pointer items-center gap-3 px-4 py-2.5', i === active ? 'bg-muted' : 'hover:bg-muted/60')}>
-          <span className="min-w-0 flex-1"><StockVariantCell productName={level.product_name} packagingName={level.packaging_name} /></span>
+          <span className="min-w-0 flex-1"><StockVariantCell productName={level.product_name} packagingName={level.packaging_name}
+            stockPool={level.is_stock_pool} via={level.via} /></span>
           <span className={cn('shrink-0 text-[0.8125rem] tabular-nums',
             Number(level.stock_quantity) <= 0 ? 'font-semibold text-red-700 dark:text-red-400' : 'text-muted-foreground')}>
-            {t('stock', { quantity: f.quantity(level.stock_quantity) })}
+            {t('stock', { quantity: f.withUnit(level.stock_quantity, level.is_stock_pool ? level.unit : undefined) })}
           </span>
         </li>
       ))}

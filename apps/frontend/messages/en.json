@@ -787,7 +787,7 @@
       "switch_on_site_hint": "Otherwise, the sale is recorded as delivered to the customer.",
       "switch_both": "Already delivered",
       "switch_services": "Already completed",
-      "stock_negative_warning": "Not enough stock: it will go negative"
+      "stock_negative_warning": "{estimated, select, yes {Shared stock probably too low: it will go negative} other {Not enough stock: it will go negative}}"
     },
     "edit": {
       "topbar": "Edit order",
@@ -815,7 +815,7 @@
       "variant_count": "{count, plural, one {# format} other {# formats}}",
       "no_variants": "No active format.",
       "out_of_stock": "Out of stock",
-      "stock_label": "Stock: {qty}",
+      "stock_label": "{estimated, select, yes {About {qty} available} other {Stock: {qty}}}",
       "variant_formats": "{count} formats",
       "service_badge": "Service",
       "free_back": "Back to catalog",
@@ -1205,7 +1205,7 @@
       "movements_error": "Movements could not be loaded.",
       "stock_title": "Stock",
       "stock_total_hint": "{count, plural, one {in stock} other {in stock, all formats}}",
-      "negative_formats": "{count, plural, one {# negative format} other {# negative formats}}",
+      "negative_formats": "{pool, select, yes {{count, plural, one {Common stock to correct} other {# stocks to correct}}} other {{count, plural, one {# negative format} other {# negative formats}}}}",
       "purchase_value": "Purchase value",
       "threshold": "Alert threshold",
       "threshold_each": "{threshold} per format",
@@ -1302,7 +1302,9 @@
       "stock_pool": "Shared stock",
       "via": "via {format}",
       "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
-      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} piece} other {{quantity} pieces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} in stock}}"
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} piece} other {{quantity} pieces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} in stock}}",
+      "quantity_units": "{units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "quantity_pieces": "{count, plural, one {{label} piece} other {{label} pieces}}"
     },
     "page": {
       "title": "Stock",
@@ -1469,13 +1471,13 @@
         "manual_short": "Manual",
         "invoice_short": "Invoice"
       },
-      "line_quantity": "Quantity received: {label}",
-      "line_price": "Unit purchase price: {label}",
+      "line_quantity": "{unit, select, piece {Quantity received: {label}} other {Quantity received in {unit}: {label}}}",
+      "line_price": "{unit, select, piece {Unit purchase price: {label}} other {Purchase price per {unit}: {label}}}",
       "stock_change": "Stock {before}, then {after}",
       "remove_line": "Remove line: {label}",
       "card_stock": "Stock",
       "line_total": "Total",
-      "footer_count": "{invoice, select, true {{count, plural, one {# line} other {# lines}}} other {{count, plural, one {# item} other {# items}}}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "footer_count": "{invoice, select, true {{count, plural, one {# line} other {# lines}}} other {{count, plural, one {# item} other {# items}}}}, {quantities}",
       "footer_total": "Purchase total <b>{amount}</b>",
       "col_article": "Item",
       "col_state": "Status",
@@ -1492,11 +1494,12 @@
       "supplier_name": "Supplier",
       "invoice_number": "Invoice number",
       "invoice_date": "Invoice date",
-      "success": "Entry recorded: {count, plural, one {# item} other {# items}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "success": "Entry recorded: {count, plural, one {# item} other {# items}}, {quantities}",
       "empty_lines": "Search for or scan the items received to add them.",
       "note_manual": "Stock and purchase value will be updated.",
       "submit_empty": "Add an item to continue",
-      "submit": "Record the entry ({units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}})"
+      "submit": "Record the entry ({quantities})",
+      "pool_quantity_required": "{unit, select, piece {Enter the quantity received, in pieces.} other {Enter the quantity received, in {unit}.}}"
     },
     "invoice": {
       "associated": "Matched",
@@ -1533,7 +1536,7 @@
       "prompt_title": "Take a photo of the supplier's invoice or choose a file",
       "prompt_help": "Photo (JPEG, PNG, WebP) or PDF of up to {pages} pages, {max} MB max. Lines read will be matched to your items; nothing is added to stock until you confirm.",
       "prompt_cta": "Take a photo or choose a file",
-      "success": "Invoice recorded: {count, plural, one {# line} other {# lines}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "success": "Invoice recorded: {count, plural, one {# line} other {# lines}}, {quantities}",
       "already_recorded": "This invoice has already been recorded in stock.",
       "note": "The invoice stays attached to this entry.",
       "associate_to_continue": "Match or ignore {count, plural, one {# line} other {# lines}} to continue",
@@ -1557,7 +1560,11 @@
       "create_purchase_help": "Taken from the invoice line.",
       "create_note": "You can complete the item (category, formats, photo) later from your items.",
       "create_success": "Item “{name}” created and matched to the line.",
-      "create_failed": "The item could not be created. Try again."
+      "create_failed": "The item could not be created. Try again.",
+      "pool_read": "{total, select, none {Read on the invoice: {quantity} × {price}.} other {Read on the invoice: {quantity} × {price} = {total}.}}",
+      "pool_read_total": "Total read on the invoice: {total}.",
+      "pool_hint": "{unit, select, piece {Enter the quantity received in pieces and the purchase price per piece.} other {Enter the quantity received in {unit} and the purchase price per {unit}.}}",
+      "pool_gap": "Difference of {gap} from the total read on the invoice ({total})."
     },
     "exit": {
       "title": "Stock exit",
@@ -1577,11 +1584,11 @@
       "reason_help_adjustment": "After a count: stock takes the counted quantity.",
       "reason_required": "Choose a reason.",
       "count_invalid": "Enter the counted quantity, 0 or more.",
-      "insufficient": "Not enough stock: {available, number} available.",
+      "insufficient": "{unit, select, piece {Not enough stock: {available, number} available.} other {Not enough stock: {available, number} {unit} available.}}",
       "rejected_line": "Not enough stock for this quantity.",
       "rejected": "Stock has changed: check the flagged quantities.",
-      "line_quantity": "Quantity out: {label}",
-      "line_counted": "Counted quantity: {label}",
+      "line_quantity": "{unit, select, piece {Quantity out: {label}} other {Quantity out in {unit}: {label}}}",
+      "line_counted": "{unit, select, piece {Counted quantity: {label}} other {Counted quantity in {unit}: {label}}}",
       "gap_aria": "Difference {gap}",
       "col_quantity": "Quantity out",
       "col_counted": "Counted quantity",
@@ -1591,15 +1598,16 @@
       "note_label": "Note",
       "empty_lines": "Search for or scan the items leaving the stock.",
       "empty_lines_count": "Search for or scan the items counted.",
-      "footer": "{count, plural, one {# item} other {# items}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "footer": "{count, plural, one {# item} other {# items}}, {quantities}",
       "footer_count": "{count, plural, one {# item counted} other {# items counted}}, {changed, plural, =0 {no difference} one {# difference} other {# differences}}",
       "note_exit": "Stock will be reduced by these quantities.",
       "note_count": "Each item’s stock will take the counted quantity.",
       "submit_empty": "Add an item to continue",
-      "submit": "Record the exit ({units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}})",
+      "submit": "Record the exit ({quantities})",
       "submit_count": "Record the correction ({count, plural, =0 {no difference} one {# difference} other {# differences}})",
-      "success": "Exit recorded: {count, plural, one {# item} other {# items}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
-      "adjust_success": "{count, plural, =0 {No difference: the stock was right.} one {Stock corrected for # item.} other {Stock corrected for # items.}}"
+      "success": "Exit recorded: {count, plural, one {# item} other {# items}}, {quantities}",
+      "adjust_success": "{count, plural, =0 {No difference: the stock was right.} one {Stock corrected for # item.} other {Stock corrected for # items.}}",
+      "pool_quantity_required": "{counting, select, true {{unit, select, piece {Enter the counted quantity, in pieces.} other {Enter the counted quantity, in {unit}.}}} other {{unit, select, piece {Enter the quantity out, in pieces.} other {Enter the quantity out, in {unit}.}}}}"
     },
     "export": {
       "button_label": "Export stock",

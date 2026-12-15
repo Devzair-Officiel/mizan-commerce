@@ -1,18 +1,20 @@
 import { useTranslations } from 'next-intl';
-import { useFormatNumber } from '@/lib/hooks/useFormat';
+import { useStockFormat } from '@/components/stock/useStockFormat';
 import type { Product } from '@/lib/hooks/useProducts';
 
 /**
  * Stock total d'un article : en rouge « −2, à régulariser » s'il est négatif
  * (vendu au-delà du stock), badge rouge « Rupture », quantité en ambre sous
  * le seuil d'alerte, sinon la quantité. Rien pour un service.
- * `labelled` ajoute « en stock » (liste mobile, sans en-tête de colonne).
+ * `labelled` ajoute « en stock » (liste mobile, sans en-tête de colonne). Un stock commun se lit
+ * dans son unité (« 100 kg »).
  */
 export function ProductStock({ product, labelled }: { product: Product; labelled?: boolean }) {
   const t = useTranslations('articles.list');
-  const formatNumber = useFormatNumber();
+  const f = useStockFormat();
   if (product.type === 'service') return null;
-  const stock = formatNumber(parseFloat(product.total_stock ?? '0'), { maximumFractionDigits: 3 });
+  // Stock commun : « 100 kg », son stock seul (jamais additionné à des pièces).
+  const stock = f.withUnit(product.total_stock ?? '0', product.stock_unit ?? undefined);
   if (product.stock_state === 'negative') {
     return (
       <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-red-700 dark:text-red-400">

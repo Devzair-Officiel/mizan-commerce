@@ -51,6 +51,7 @@ export function useNewSaleLines(initial: LineItem[] = []): NewSaleLines {
         quantity: 1,
         unit_price: pick.unitPrice,
         stock: pick.stock,
+        stockEstimated: pick.stockEstimated,
       }];
     });
   }, []);

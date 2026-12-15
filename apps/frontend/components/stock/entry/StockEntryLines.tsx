@@ -14,20 +14,22 @@ interface StockEntryLinesProps {
   currencyCode: string;
   /** Facture : suggestions de chaque ligne lue, par index de ligne de facture. */
   candidates?: Map<number, OcrMatchingCandidate[]>;
+  /** Ligne dont la quantité reçoit le focus à l'ouverture (stock commun prérempli). */
+  autoFocusIndex?: number;
 }
 
 /**
  * Lignes de l'entrée : tableau sur desktop, cartes sur mobile. Une seule des deux vues est
  * montée, pour que chaque champ n'ait qu'un élément enregistré.
  */
-export function StockEntryLines({ form, lines, currencyCode, candidates }: StockEntryLinesProps) {
+export function StockEntryLines({ form, lines, currencyCode, candidates, autoFocusIndex }: StockEntryLinesProps) {
   const t = useTranslations('stock.entry');
   const isDesktop = useIsDesktop();
   if (isDesktop === undefined || lines.fields.length === 0) return null;
   const props = (index: number) => {
     const invoiceIndex = form.getValues(`lines.${index}.invoiceIndex`);
     return {
-      form, index, currencyCode, onRemove: () => lines.remove(index),
+      form, index, currencyCode, onRemove: () => lines.remove(index), autoFocusQuantity: index === autoFocusIndex,
       invoice: candidates ? { candidates: (invoiceIndex !== null && candidates.get(invoiceIndex)) || [] } : null,
     };
   };

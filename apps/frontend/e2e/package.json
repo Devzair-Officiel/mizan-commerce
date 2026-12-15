@@ -17,6 +17,7 @@
     "audit:product-photos": "node audit-product-photos.mjs",
     "audit:product-scan": "node audit-product-scan.mjs",
     "audit:stock": "node audit-stock.mjs",
+    "audit:stock-values": "node audit-stock-values.mjs",
     "audit:product-sheet": "node audit-product-sheet.mjs",
     "audit:loading": "node audit-loading.mjs",
     "audit:reminders": "node audit-reminders.mjs",

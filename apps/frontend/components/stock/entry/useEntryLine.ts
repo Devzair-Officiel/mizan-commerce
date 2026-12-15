@@ -14,7 +14,7 @@ export function useEntryLine(form: StockEntryForm, index: number, currencyCode: 
   const total = lineTotal(line.quantity, line.price);
   return {
     line,
-    label: line.variant ? f.variantLabel(line.name, line.packaging) : line.readLabel,
+    label: line.variant ? f.variantLabel(line.name, line.packaging, line.pool) : line.readLabel,
     added: parseQuantity(line.quantity),
     total: total === null ? null : formatMoney(total, currencyCode),
   };

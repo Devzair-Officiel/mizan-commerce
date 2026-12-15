@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import { qk } from '@/lib/query-keys';
+import type { ProductUnit } from '@/lib/hooks/useProducts';
 
 // ── Choix d'avis ─────────────────────────────────────────────────────────────
 
@@ -224,6 +225,9 @@ export interface StockLine {
   product_id: string;
   product_name: string;
   packaging_name: string;
+  /** Stock commun : `packaging_name` vide, quantité et prix dans son unité (kg, L…). */
+  unit: ProductUnit;
+  is_stock_pool: boolean;
   quantity: string;
   sale_price: string;
   purchase_price: string | null;

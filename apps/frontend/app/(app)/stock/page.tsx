@@ -28,7 +28,7 @@ function StockContent() {
   // Changer d'onglet repart d'une liste sans filtre : les filtres ne valent que pour leur onglet.
   const changeTab = (next: StockTab) => router.push(next === 'movements' ? `/stock?tab=${MOVEMENTS_PARAM}` : '/stock', { scroll: false });
   const tabs = (
-    <StockTabs active={tab} counts={{ levels: summary?.formats, movements: movements?.count }} onChange={changeTab} />
+    <StockTabs active={tab} counts={{ levels: summary?.levels, movements: movements?.count }} onChange={changeTab} />
   );
 
   return (

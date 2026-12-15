@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { DetailRow } from '@/components/detail/DetailRow';
+import { isolateNumber } from '@/components/orders/OrderNumber';
 import { UNIT_NAMES } from '@/components/products/form/productFormSchema';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { useFormatMoney, useFormatNumber } from '@/lib/hooks/useFormat';
@@ -29,7 +30,8 @@ export function ProductReferencesCard({ product, currency }: { product: ProductD
   const selling = pool ? { value: pool.selling_price } : shared((v) => v.selling_price);
   const purchase = pool ? { value: pool.purchase_price } : shared((v) => v.purchase_price);
   const purchaseLabel = (value: string) => {
-    const price = pool ? t('price_per_unit', { price: formatMoney(value, currency), unit: pool.unit }) : formatMoney(value, currency);
+    // Prix et unité lus de gauche à droite : en arabe, sans isolement, « 6,50 € / kg » devient « kg / € 6,50 ».
+    const price = pool ? isolateNumber(t('price_per_unit', { price: formatMoney(value, currency), unit: pool.unit })) : formatMoney(value, currency);
     const sale = Number(selling?.value);
     if (!sale) return price;
     const margin = formatNumber(((sale - Number(value)) / sale) * 100, { maximumFractionDigits: 0 });

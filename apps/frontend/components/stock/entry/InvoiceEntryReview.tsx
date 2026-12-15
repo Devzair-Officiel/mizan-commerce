@@ -9,7 +9,7 @@ import { ApiError } from '@/lib/api-client';
 import type { OcrResult } from '@/lib/hooks/useOcr';
 import { useStockEntry } from '@/lib/hooks/useStock';
 import { notify } from '@/lib/notify';
-import { useStockFormat } from '../useStockFormat';
+import { useQuantitiesLabel } from '../useQuantitiesLabel';
 import { InvoiceReviewAlert } from './InvoiceReviewAlert';
 import { invoiceCandidates, invoiceDefaults } from './invoiceDefaults';
 import { StockEntryFooter } from './StockEntryFooter';
@@ -35,7 +35,7 @@ export function InvoiceEntryReview({ result, documentId, currencyCode, fileCard,
   const t = useTranslations('stock.entry');
   const ti = useTranslations('stock.invoice');
   const tc = useTranslations('stock.common');
-  const f = useStockFormat();
+  const entryQuantities = useQuantitiesLabel();
   const entry = useStockEntry();
   const defaults = useMemo(() => invoiceDefaults(result), [result]);
   const candidates = useMemo(() => invoiceCandidates(result), [result]);
@@ -43,10 +43,10 @@ export function InvoiceEntryReview({ result, documentId, currencyCode, fileCard,
   const [supplierOpen, setSupplierOpen] = useState(false);
   // Une facture lue et non enregistrée est un travail en cours : quitter demande confirmation.
   const cancel = useFormLeave(!entry.isPending && !entry.isSuccess, onLeave);
-  const units = { units: totals.units, unitsLabel: f.quantity(totals.units) };
+  const quantities = entryQuantities(totals);
 
   const submit = form.handleSubmit((values) => entry.mutate(entryPayload(values, documentId), {
-    onSuccess: () => { notify.success(ti('success', { count: totals.count, ...units })); onSaved(); },
+    onSuccess: () => { notify.success(ti('success', { count: totals.count, quantities })); onSaved(); },
     onError: (e) => notify.error(e instanceof ApiError && e.status === 409 ? ti('already_recorded') : tc('save_error')),
   }));
 
@@ -63,7 +63,7 @@ export function InvoiceEntryReview({ result, documentId, currencyCode, fileCard,
       </FormCard>
       <FormActions dirty submitting={entry.isPending} note={ti('note')} onCancel={cancel}
         submitDisabled={totals.unassociated > 0 || totals.count === 0}
-        submitLabel={totals.unassociated > 0 ? ti('associate_to_continue', { count: totals.unassociated }) : t('submit', units)} />
+        submitLabel={totals.unassociated > 0 ? ti('associate_to_continue', { count: totals.unassociated }) : t('submit', { quantities })} />
     </form>
   );
 }

@@ -162,6 +162,19 @@ Découpé en **2a** (lectures et calculs : filtre `own_stock()`, zakat, exports,
 
 Découpage : **lot 4a** = fiche article, pages Stock (lecture, recherche, mouvements), tableau de bord, backend B1/B2 (commit backend séparé) ; **lot 4b** = entrées (C), commande (D), OCR et audit `stock` (F).
 
+**Notes du lot 4b** :
+
+- **D1, ce que voit le commerçant** : un format qui puise affiche « Environ N disponibles » (N = `available_quantity`, entier inférieur) dans le sélecteur de commande, mobile et desktop ; l'avertissement de stock insuffisant est indicatif et ne bloque jamais la vente. Limite V1 : deux formats du même stock commun dans une même vente (2 seaux de 4 kg + 3 pots de 1 kg sur 10 kg) sont chacun comparés aux 10 kg, sans cumul ; la vente passe, le stock commun devient négatif et s'affiche « à régulariser ».
+- **C2, arrondi au centime** : la mention « Écart de … avec le total lu » n'existe que dans l'import de facture (`InvoicePoolHint`), seul écran qui connaît un montant total (celui lu sur la facture). L'entrée à la main et l'entrée rapide n'ont pas de total de référence : rien n'y est mentionné (aucun montant inventé).
+- **Comptages de la page Stock** : `build_levels_summary` renvoie `levels` (lignes de la page, le stock commun en est une) et `formats` (formats suivis : comptés à part + qui puisent ; le stock commun n'est pas un format). L'en-tête « N formats suivis » lit `formats`.
+- **Liste des articles** : `stock_unit` (unité du stock commun, `null` sinon) ; `total_stock` d'un article en stock commun est le stock commun seul (« 20 kg »), jamais additionné aux pièces d'un format compté à part.
+- **Audit de cohérence des valeurs** (`audit-stock-values`, boutique réservée `e2e-values@example.com`, sans article) : l'exemple de référence du § 4 donne 818,00 (achat) sur la page Stock, la fiche article et la zakat, 1303,38 (vente) dans la zakat ; cas du demi-centime 47,765 kg × 17,00 = 812,005 → 812,01. **Écart constaté puis corrigé** : la colonne « Valeur » de la ligne sur la page Stock (desktop) affichait 812,00 au lieu de 812,01 — `purchase_value` de `StockLevelSerializer` (`apps/stock/serializers.py`) était un `DecimalField` sans `rounding`, DRF arrondissait donc au pair (`ROUND_HALF_EVEN`), alors que la carte du haut, la fiche, la zakat et l'export arrondissent en `ROUND_HALF_UP`. Le champ porte désormais `rounding=ROUND_HALF_UP` (test `StockLevelValueRoundingTest`) ; l'audit passe 20/20. La valeur de vente n'est affichée que par la zakat (ni la page Stock ni la fiche n'en ont).
+- **À corriger à part** (constatés pendant le lot, hors périmètre) :
+  - export du stock : le total « formats » compte les lignes (`Count('pk')` sur les niveaux) — le stock commun y compte pour un format et les formats qui puisent n'y comptent pas, à l'inverse de l'en-tête de la page Stock ;
+  - arabe : virgule latine en dur dans la ligne de mouvement (« Stock commun, … ») ;
+  - `CatalogItem` : « Rupture » et « Sur devis » en dur (hors `t()`) ;
+  - page publique : prix formatés en `fr-FR` quelle que soit la langue.
+
 ### Lot 5 — Passage d'un article existant au stock commun, documentation
 
 - Les formats d'un article existant ont tous `base_quantity = 1` (le formulaire ne demande le contenu qu'en mode commun) : la conversion **demande le contenu de chaque format** avant de l'exécuter.

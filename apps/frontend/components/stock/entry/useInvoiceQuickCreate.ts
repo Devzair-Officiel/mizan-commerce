@@ -68,7 +68,7 @@ export function useInvoiceQuickCreate(readLabel: string, purchasePrice: string, 
       const [variant] = product.variants;
       if (!variant) throw new Error('format manquant');
       notify.success(ti('create_success', { name: product.name }));
-      onCreated({ variant: variant.id, name: product.name, packaging: variant.packaging_name });
+      onCreated({ variant: variant.id, name: product.name, packaging: variant.packaging_name, pool: false, unit: 'piece' });
     } catch (err) {
       const field = serverField(err);
       if (field === null) { notify.error(ti('create_failed')); return; }

@@ -144,6 +144,8 @@ export interface Product {
   variant_count: number;
   /** Stock total des formats actifs (liste seulement) ; `null` pour un service. */
   total_stock?: string | null;
+  /** Unité du stock commun (liste seulement) : `total_stock` est alors son stock, dans cette unité ; `null` sinon. */
+  stock_unit?: ProductUnit | null;
 }
 
 /** Photo d'un article : `url` signée (lecture seule, expire), `null` si le stockage n'est pas configuré. */

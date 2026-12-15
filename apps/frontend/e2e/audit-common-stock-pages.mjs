@@ -11,11 +11,16 @@
  *   principale mène à l'entrée complète (deux stocks) ;
  * - page Stock : une ligne « Stock commun » en kg (aucune ligne de format qui puise), formats qui
  *   puisent sous la ligne (« Seau 4 kg : environ 2 ») ; la recherche par le code-barres du seau
- *   trouve la ligne « via Seau 4 kg » ; mouvements « Stock commun », « +2 kg » ;
+ *   trouve la ligne « via Seau 4 kg » ; mouvements « Stock commun », « +2 kg » ; « N formats suivis »
+ *   compte les formats (4 de plus : les 3 qui puisent et Taille S), pas le stock commun (3 lignes de plus) ;
+ * - liste des articles : « 8 kg » pour le miel, « 20 kg » pour le lin (jamais 23 : les 3 pièces de
+ *   Taille S ne s'ajoutent pas aux kg) ;
+ * - nouvelle commande, avant la vente : « Environ 2 disponibles » (Seau 4 kg), « Environ 8
+ *   disponibles » (Pot 1 kg), jamais le stock commun dans le sélecteur (2 formats) ;
  * - accueil : une vente de 5 seaux passe le stock commun à −12 kg ; il apparaît une seule fois dans
  *   « Stock faible », en kg, nommé « Stock commun » ;
- * - le stock commun n'apparaît jamais dans le sélecteur de la nouvelle commande (2 formats) ni sur
- *   la page publique (aperçu : prix du premier format, 50 €, et non le prix de référence au kg).
+ * - le stock commun n'apparaît jamais sur la page publique (aperçu : prix du premier format, 50 €, et
+ *   non le prix de référence au kg).
  * Captures (fiche, stock, accueil) dans `results/common-stock-pages-*.png`.
  * Nettoyage : commande annulée, article retiré de la page publique, articles désactivés.
  */
@@ -126,16 +131,19 @@ async function checkLinenSheet(page, ctx, linen, nested) {
 }
 
 /** Page Stock : la ligne du stock commun, ses formats, la recherche par un format, les mouvements. */
-async function checkStockPage(page, ctx, honey, barcode, nested) {
+async function checkStockPage(page, ctx, honey, barcode, nested, before) {
   const { locale } = ctx;
+  const summary = await api(page, 'stock/levels/summary/');
   const c = (key, values) => fmt(locale, `stock.common.${key}`, values);
   const l = (key, values) => fmt(locale, `stock.levels.${key}`, values);
   const levels = (await api(page, `stock/levels/?search=${encodeURIComponent(honey.name)}`)).results;
   await goto(page, `/stock?search=${encodeURIComponent(honey.name)}`, nested);
   const poolLabel = c('variant_label', { product: honey.name, format: c('stock_pool') });
   const text = await mainText(page);
+  const tracked = flat(fmt(locale, 'stock.page.subtitle', { count: summary.formats, value: '\u0000' })).split('\u0000')[0];
   const state = {
     api: levels.length === 1 && levels[0].is_stock_pool && levels[0].drawing_formats.length === 2,
+    formats: summary.formats - before.formats === 4 && summary.levels - before.levels === 3 && text.includes(tracked),
     row: await visible(page.getByRole('button', { name: l('entry_for', { name: poolLabel }), exact: true })).count() === 1,
     noDrawingRow: await visible(page.getByRole('button', { name: l('entry_for', { name: c('variant_label', { product: honey.name, format: 'Seau 4 kg' }) }), exact: true })).count() === 0,
     quantity: text.includes(c('quantity_unit', { unit: 'kg', quantity: '8' })) && text.includes(c('stock_pool')),
@@ -149,7 +157,26 @@ async function checkStockPage(page, ctx, honey, barcode, nested) {
   const movements = await mainText(page);
   state.movements = movements.includes(c('stock_pool')) && movements.includes(c('quantity_unit', { unit: 'kg', quantity: '+2' }));
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : Stock — une ligne « ${c('stock_pool')} » à 8 kg, « ${l('drawing_format', { count: 2, format: 'Seau 4 kg', quantity: '2' })} », code-barres du seau → « ${c('via', { format: 'Seau 4 kg' })} », mouvement « +2 kg » ${JSON.stringify(state)}`);
+    `${ctx.label} : Stock — une ligne « ${c('stock_pool')} » à 8 kg, « ${l('drawing_format', { count: 2, format: 'Seau 4 kg', quantity: '2' })} », code-barres du seau → « ${c('via', { format: 'Seau 4 kg' })} », mouvement « +2 kg », « ${tracked}… » (+4 formats, +3 lignes) ${JSON.stringify(state)}`);
+}
+
+/** Liste des articles : le stock d'un article en stock commun est en kg, sans les pièces d'un format compté à part. */
+async function checkProductsList(page, ctx, honey, linen, nested) {
+  const { locale } = ctx;
+  const stamp = honey.name.split(' ').pop();
+  const listed = (await api(page, `products/?search=${stamp}`)).results;
+  const unitOf = (p) => listed.find((l) => l.id === p.id);
+  await goto(page, `/products?search=${stamp}`, nested);
+  await visible(page.locator('main').getByText(linen.name)).first().waitFor();
+  const text = await mainText(page);
+  const kg = (quantity) => fmt(locale, 'stock.common.quantity_unit', { unit: 'kg', quantity });
+  const state = {
+    api: unitOf(honey)?.stock_unit === 'kg' && Number(unitOf(linen)?.total_stock) === 20,
+    honey: text.includes(kg('8')),
+    linen: text.includes(kg('20')) && !/(^|\s)23(\s|$)/.test(text),
+  };
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : liste des articles — « ${kg('8')} » (miel), « ${kg('20')} » (lin, jamais 23) ${JSON.stringify(state)}`);
 }
 
 /** Accueil : stock commun négatif, une seule fois dans « Stock faible », en kg et nommé. */
@@ -173,7 +200,7 @@ async function checkDashboard(page, ctx, honey, nested) {
   await shot(page, ctx, 'accueil');
 }
 
-/** Nouvelle commande : le miel propose ses 2 formats, jamais le stock commun. */
+/** Nouvelle commande (stock commun à 8 kg) : les 2 formats du miel, disponibles « environ », jamais le stock commun. */
 async function checkOrderPicker(page, ctx, honey, nested) {
   const { locale } = ctx;
   const p = (key, values) => fmt(locale, `orders.picker.${key}`, values);
@@ -189,8 +216,10 @@ async function checkOrderPicker(page, ctx, honey, nested) {
   const state = { formats: text.includes(count) };
   state.noPool = !text.includes(msg(locale, 'stock.common.stock_pool')) && !text.includes('~')
     && text.includes('Seau 4 kg') && text.includes('Pot 1 kg');
+  const about = (n) => flat(p('stock_label', { estimated: 'yes', count: n, qty: String(n) }));
+  state.estimated = text.includes(about(2)) && text.includes(about(8));
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : nouvelle commande — « ${count} » (Seau 4 kg, Pot 1 kg), jamais le stock commun ${JSON.stringify(state)}`);
+    `${ctx.label} : nouvelle commande — « ${count} » (Seau 4 kg « ${about(2)} », Pot 1 kg « ${about(8)} »), jamais le stock commun ${JSON.stringify(state)}`);
 }
 
 /** Page publique (aperçu administrateur) : le miel au prix de son premier format, sans stock commun. */
@@ -215,17 +244,19 @@ async function checkPublicPage(page, ctx, honey, nested, cleanup) {
 
 async function run(page, ctx, nested, cleanup) {
   try {
+    const before = await api(page, 'stock/levels/summary/');
     const { honey, linen, barcode } = await createArticles(page, Date.now());
     cleanup.products.push(honey.id, linen.id);
     await checkHoneySheet(page, ctx, honey, nested);
     await checkPoolEntry(page, ctx, honey);
     await checkLinenSheet(page, ctx, linen, nested);
-    await checkStockPage(page, ctx, honey, barcode, nested);
+    await checkStockPage(page, ctx, honey, barcode, nested, before);
+    await checkProductsList(page, ctx, honey, linen, nested);
+    await checkOrderPicker(page, ctx, honey, nested);
     const seau = honey.variants.find((v) => v.packaging_name === 'Seau 4 kg');
     const order = await api(page, 'orders/', { method: 'POST', data: { items: [{ variant: seau.id, quantity: 5 }] } });
     cleanup.orders.push(order.id);
     await checkDashboard(page, ctx, honey, nested);
-    await checkOrderPicker(page, ctx, honey, nested);
     await checkPublicPage(page, ctx, honey, nested, cleanup);
   } catch (error) {
     report.check(false, `${ctx.label} : parcours interrompu — ${error.message.split('\n').slice(0, process.env.DEBUG ? 6 : 1).join('\n')}`);

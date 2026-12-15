@@ -787,7 +787,7 @@
       "switch_on_site_hint": "Sinon, la vente est enregistrée comme remise au client.",
       "switch_both": "Déjà remise au client",
       "switch_services": "Déjà réalisé",
-      "stock_negative_warning": "Stock insuffisant : il passera en négatif"
+      "stock_negative_warning": "{estimated, select, yes {Stock commun sans doute insuffisant : il passera en négatif} other {Stock insuffisant : il passera en négatif}}"
     },
     "edit": {
       "topbar": "Modifier la commande",
@@ -815,7 +815,7 @@
       "variant_count": "{count, plural, one {# format} other {# formats}}",
       "no_variants": "Aucun format actif.",
       "out_of_stock": "Rupture",
-      "stock_label": "Stock : {qty}",
+      "stock_label": "{estimated, select, yes {{count, plural, one {Environ {qty} disponible} other {Environ {qty} disponibles}}} other {Stock : {qty}}}",
       "variant_formats": "{count} formats",
       "service_badge": "Service",
       "free_back": "Retour au catalogue",
@@ -1205,7 +1205,7 @@
       "movements_error": "Les mouvements n'ont pas pu être chargés.",
       "stock_title": "Stock",
       "stock_total_hint": "{count, plural, one {en stock} other {en stock, tous formats}}",
-      "negative_formats": "{count, plural, one {# format négatif} other {# formats négatifs}}",
+      "negative_formats": "{pool, select, yes {{count, plural, one {Stock commun à régulariser} other {# stocks à régulariser}}} other {{count, plural, one {# format négatif} other {# formats négatifs}}}}",
       "purchase_value": "Valeur d'achat",
       "threshold": "Seuil d'alerte",
       "threshold_each": "{threshold} par format",
@@ -1302,7 +1302,9 @@
       "stock_pool": "Stock commun",
       "via": "via {format}",
       "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
-      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} pièce} other {{quantity} pièces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} en stock}}"
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} pièce} other {{quantity} pièces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} en stock}}",
+      "quantity_units": "{units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}}",
+      "quantity_pieces": "{count, plural, one {{label} pièce} other {{label} pièces}}"
     },
     "page": {
       "title": "Stock",
@@ -1469,13 +1471,13 @@
         "manual_short": "À la main",
         "invoice_short": "Facture"
       },
-      "line_quantity": "Quantité reçue : {label}",
-      "line_price": "Prix d'achat unitaire : {label}",
+      "line_quantity": "{unit, select, piece {Quantité reçue : {label}} other {Quantité reçue en {unit} : {label}}}",
+      "line_price": "{unit, select, piece {Prix d'achat unitaire : {label}} other {Prix d'achat par {unit} : {label}}}",
       "stock_change": "Stock {before}, puis {after}",
       "remove_line": "Retirer la ligne : {label}",
       "card_stock": "Stock",
       "line_total": "Total",
-      "footer_count": "{invoice, select, true {{count, plural, one {# ligne} other {# lignes}}} other {{count, plural, one {# article} other {# articles}}}}, {units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}}",
+      "footer_count": "{invoice, select, true {{count, plural, one {# ligne} other {# lignes}}} other {{count, plural, one {# article} other {# articles}}}}, {quantities}",
       "footer_total": "Total achat <b>{amount}</b>",
       "col_article": "Article",
       "col_state": "État",
@@ -1492,11 +1494,12 @@
       "supplier_name": "Fournisseur",
       "invoice_number": "Numéro de facture",
       "invoice_date": "Date de la facture",
-      "success": "Entrée enregistrée : {count, plural, one {# article} other {# articles}}, {units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}}",
+      "success": "Entrée enregistrée : {count, plural, one {# article} other {# articles}}, {quantities}",
       "empty_lines": "Recherchez ou scannez les articles reçus pour les ajouter.",
       "note_manual": "Le stock et la valeur d'achat seront mis à jour.",
       "submit_empty": "Ajoutez un article pour continuer",
-      "submit": "Enregistrer l'entrée ({units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}})"
+      "submit": "Enregistrer l'entrée ({quantities})",
+      "pool_quantity_required": "{unit, select, piece {Saisissez la quantité reçue, en pièces.} other {Saisissez la quantité reçue, en {unit}.}}"
     },
     "invoice": {
       "associated": "Associée",
@@ -1533,7 +1536,7 @@
       "prompt_title": "Photographiez ou choisissez la facture du fournisseur",
       "prompt_help": "Photo (JPEG, PNG, WebP) ou PDF de {pages} pages au plus, {max} Mo au plus. Les lignes lues seront associées à vos articles ; rien n'est ajouté au stock avant votre validation.",
       "prompt_cta": "Prendre une photo ou choisir un fichier",
-      "success": "Facture enregistrée : {count, plural, one {# ligne} other {# lignes}}, {units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}}",
+      "success": "Facture enregistrée : {count, plural, one {# ligne} other {# lignes}}, {quantities}",
       "already_recorded": "Cette facture a déjà été enregistrée dans le stock.",
       "note": "La facture reste attachée à cette entrée.",
       "associate_to_continue": "Associez ou ignorez {count, plural, one {# ligne} other {# lignes}} pour continuer",
@@ -1557,7 +1560,11 @@
       "create_purchase_help": "Repris de la ligne de la facture.",
       "create_note": "Vous pourrez compléter la fiche de l'article (catégorie, formats, photo) depuis vos articles.",
       "create_success": "Article « {name} » créé et associé à la ligne.",
-      "create_failed": "L'article n'a pas pu être créé. Réessayez."
+      "create_failed": "L'article n'a pas pu être créé. Réessayez.",
+      "pool_read": "{total, select, none {Lu sur la facture : {quantity} × {price}.} other {Lu sur la facture : {quantity} × {price} = {total}.}}",
+      "pool_read_total": "Total lu sur la facture : {total}.",
+      "pool_hint": "{unit, select, piece {Saisissez la quantité reçue en pièces et le prix d'achat par pièce.} other {Saisissez la quantité reçue en {unit} et le prix d'achat par {unit}.}}",
+      "pool_gap": "Écart de {gap} avec le total lu sur la facture ({total})."
     },
     "exit": {
       "title": "Sortie de stock",
@@ -1577,11 +1584,11 @@
       "reason_help_adjustment": "Après un comptage : le stock prend la quantité comptée.",
       "reason_required": "Choisissez un motif.",
       "count_invalid": "Saisissez la quantité comptée, 0 ou plus.",
-      "insufficient": "Stock insuffisant : {available, number} disponible(s).",
+      "insufficient": "{unit, select, piece {Stock insuffisant : {available, number} disponible(s).} other {Stock insuffisant : {available, number} {unit} disponible(s).}}",
       "rejected_line": "Stock insuffisant pour cette quantité.",
       "rejected": "Le stock a changé : vérifiez les quantités signalées.",
-      "line_quantity": "Quantité sortie : {label}",
-      "line_counted": "Quantité comptée : {label}",
+      "line_quantity": "{unit, select, piece {Quantité sortie : {label}} other {Quantité sortie en {unit} : {label}}}",
+      "line_counted": "{unit, select, piece {Quantité comptée : {label}} other {Quantité comptée en {unit} : {label}}}",
       "gap_aria": "Écart {gap}",
       "col_quantity": "Quantité sortie",
       "col_counted": "Quantité comptée",
@@ -1591,15 +1598,16 @@
       "note_label": "Note",
       "empty_lines": "Recherchez ou scannez les articles qui sortent du stock.",
       "empty_lines_count": "Recherchez ou scannez les articles comptés.",
-      "footer": "{count, plural, one {# article} other {# articles}}, {units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}}",
+      "footer": "{count, plural, one {# article} other {# articles}}, {quantities}",
       "footer_count": "{count, plural, one {# article compté} other {# articles comptés}}, {changed, plural, =0 {aucun écart} one {# écart} other {# écarts}}",
       "note_exit": "Le stock sera diminué de ces quantités.",
       "note_count": "Le stock de chaque article prendra la quantité comptée.",
       "submit_empty": "Ajoutez un article pour continuer",
-      "submit": "Enregistrer la sortie ({units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}})",
+      "submit": "Enregistrer la sortie ({quantities})",
       "submit_count": "Enregistrer la correction ({count, plural, =0 {aucun écart} one {# écart} other {# écarts}})",
-      "success": "Sortie enregistrée : {count, plural, one {# article} other {# articles}}, {units, plural, one {{unitsLabel} unité} other {{unitsLabel} unités}}",
-      "adjust_success": "{count, plural, =0 {Aucun écart : le stock était juste.} one {Stock corrigé pour # article.} other {Stock corrigé pour # articles.}}"
+      "success": "Sortie enregistrée : {count, plural, one {# article} other {# articles}}, {quantities}",
+      "adjust_success": "{count, plural, =0 {Aucun écart : le stock était juste.} one {Stock corrigé pour # article.} other {Stock corrigé pour # articles.}}",
+      "pool_quantity_required": "{counting, select, true {{unit, select, piece {Saisissez la quantité comptée, en pièces.} other {Saisissez la quantité comptée, en {unit}.}}} other {{unit, select, piece {Saisissez la quantité sortie, en pièces.} other {Saisissez la quantité sortie, en {unit}.}}}}"
     },
     "export": {
       "button_label": "Exporter le stock",
