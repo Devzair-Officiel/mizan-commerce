@@ -183,6 +183,17 @@ def _get_client() -> 'OpenAI':
     )
 
 
+def _sdk_error_fields(exc: Exception) -> str:
+    """Classe, statut HTTP et code d'erreur du fournisseur (ex.
+    `unsupported_value`) : de quoi diagnostiquer un refus. Jamais le message
+    complet, le corps ni les en-têtes, qui peuvent citer la requête."""
+    return (
+        f'error={type(exc).__name__}, '
+        f'status_code={getattr(exc, "status_code", None)}, '
+        f'code={getattr(exc, "code", None)}'
+    )
+
+
 def _call_provider(request: InvoiceStructureRequest) -> InvoiceExtraction:
     """Appelle le provider et retourne l'extraction *avant* validation locale.
 
@@ -207,9 +218,9 @@ def _call_provider(request: InvoiceStructureRequest) -> InvoiceExtraction:
     try:
         # `store=False` : on ne conserve pas l'état applicatif de la réponse
         # dans le Responses API (aucun follow-up par response_id côté Mizan).
-        # `reasoning.effort=minimal` : tâche d'extraction structurée, pas de
-        # chaîne de raisonnement approfondie requise — à revalider
-        # manuellement sur factures réelles avant d'acter ce réglage.
+        # `reasoning.effort` : `OPENAI_REASONING_EFFORT` (`none` par défaut),
+        # tâche d'extraction structurée sans raisonnement approfondi — à
+        # revalider manuellement sur factures réelles avant d'acter ce réglage.
         response = client.responses.parse(
             model=model,
             input=[
@@ -218,7 +229,7 @@ def _call_provider(request: InvoiceStructureRequest) -> InvoiceExtraction:
             ],
             text_format=InvoiceExtraction,
             store=False,
-            reasoning={'effort': 'minimal'},
+            reasoning={'effort': config.OPENAI_REASONING_EFFORT},
         )
     except APITimeoutError as exc:
         logger.warning(
@@ -240,13 +251,13 @@ def _call_provider(request: InvoiceStructureRequest) -> InvoiceExtraction:
         ) from exc
     except BadRequestError as exc:
         # 4xx (payload trop long, modèle inconnu…). On garde générique.
-        logger.warning('OpenAI bad request (model=%s)', model)
+        logger.warning('OpenAI bad request (model=%s, %s)', model, _sdk_error_fields(exc))
         raise InvoiceExtractionError(
             "Requête refusée par le fournisseur LLM.",
         ) from exc
     except APIError as exc:
         # Filet pour toute autre erreur SDK (5xx, JSON invalide…).
-        logger.warning('OpenAI API error (model=%s)', model)
+        logger.warning('OpenAI API error (model=%s, %s)', model, _sdk_error_fields(exc))
         raise ProviderUnavailableError(
             "Fournisseur LLM indisponible.",
         ) from exc

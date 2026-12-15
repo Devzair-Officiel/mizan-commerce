@@ -53,6 +53,14 @@ OPENAI_INVOICE_TIMEOUT_SECONDS: float = float(
     os.environ.get('OPENAI_INVOICE_TIMEOUT_SECONDS', '45'),
 )
 
+# Effort de raisonnement envoyé au fournisseur (`reasoning.effort`) : facture
+# et, hors famille gpt-5, scan d'emballage. `none` par défaut : extraction
+# structurée courte, sans raisonnement approfondi. `minimal` n'existe que sur
+# la famille gpt-5 et les modèles plus récents le refusent (400).
+OPENAI_REASONING_EFFORT: str = (
+    os.environ.get('OPENAI_REASONING_EFFORT', '').strip().lower() or 'none'
+)
+
 
 # ─── Fournisseur IA du scan d'emballage ───────────────────────────────────
 #
