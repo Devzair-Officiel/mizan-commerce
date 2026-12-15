@@ -481,18 +481,24 @@ class ZakatProfileSerializer(serializers.ModelSerializer):
 
 # ── Sources ───────────────────────────────────────────────────────────────────
 
+# Unité et stock commun : valeurs par défaut pour une ligne qui ne les porte pas
+# (format d'avant le stock commun). Nom vide pour le stock commun (nom interne).
 class _FormatWithoutPriceSerializer(serializers.Serializer):
     variant_id = serializers.UUIDField()
     product_id = serializers.UUIDField()
     product_name = serializers.CharField()
-    packaging_name = serializers.CharField()
+    packaging_name = serializers.CharField(allow_blank=True)
+    unit = serializers.CharField(default='piece')
+    is_stock_pool = serializers.BooleanField(default=False)
 
 
 class _StockLineSerializer(serializers.Serializer):
     variant_id = serializers.UUIDField()
     product_id = serializers.UUIDField()
     product_name = serializers.CharField()
-    packaging_name = serializers.CharField()
+    packaging_name = serializers.CharField(allow_blank=True)
+    unit = serializers.CharField(default='piece')
+    is_stock_pool = serializers.BooleanField(default=False)
     quantity = serializers.DecimalField(max_digits=14, decimal_places=3)
     sale_price = serializers.DecimalField(max_digits=12, decimal_places=2)
     purchase_price = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)  # noqa: E501

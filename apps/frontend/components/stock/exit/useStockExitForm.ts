@@ -5,9 +5,11 @@ import { useFieldArray, useForm, useWatch, type UseFormReturn } from 'react-hook
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 import { z } from 'zod';
+import type { ProductUnit } from '@/lib/hooks/useProducts';
 import type { StockAdjustmentPayload, StockExitPayload, StockExitReason, StockLevel } from '@/lib/hooks/useStock';
 import { parseQuantity } from '../QuantityStepper';
 import { QUANTITY, toDecimal } from '../stockSchema';
+import { quantitiesByUnit } from '../useQuantitiesLabel';
 
 /** Motif d'une sortie ; « correction » remplace le stock par la quantité comptée. */
 export type StockExitMotive = StockExitReason | 'adjustment';
@@ -16,7 +18,7 @@ export const EXIT_MOTIVES: StockExitMotive[] = ['loss', 'breakage', 'internal_us
 type TranslateCommon = (key: 'quantity_invalid' | 'lines_empty') => string;
 type TranslateExit = {
   (key: 'count_invalid' | 'reason_required'): string;
-  (key: 'insufficient', values: { available: number }): string;
+  (key: 'insufficient', values: { available: number; unit: ProductUnit }): string;
 };
 
 function exitSchema(t: TranslateExit, tc: TranslateCommon) {
@@ -25,6 +27,10 @@ function exitSchema(t: TranslateExit, tc: TranslateCommon) {
     name: z.string(),
     packaging: z.string(),
     stock: z.string(),
+    /** Stock commun : quantité dans son unité, jamais préremplie en sortie. */
+    pool: z.boolean(),
+    /** Unité de la quantité : celle du stock commun, `piece` pour un format compté. */
+    unit: z.custom<ProductUnit>(),
     /** Quantité sortie, ou quantité comptée en correction. */
     quantity: z.string().trim(),
   });
@@ -42,7 +48,7 @@ function exitSchema(t: TranslateExit, tc: TranslateCommon) {
         ctx.addIssue({ code: 'custom', path, message: tc('quantity_invalid') });
       } else if (n > Number(l.stock)) {
         // Une sortie manuelle reste limitée au stock disponible (seule une vente peut le rendre négatif).
-        ctx.addIssue({ code: 'custom', path, message: t('insufficient', { available: Math.max(0, Number(l.stock)) }) });
+        ctx.addIssue({ code: 'custom', path, message: t('insufficient', { available: Math.max(0, Number(l.stock)), unit: l.unit }) });
       }
     });
   });
@@ -56,15 +62,10 @@ export type StockExitForm = UseFormReturn<StockExitValues, unknown, StockExitOut
 /** Écart d'une ligne en correction (compté − stock), `NaN` si la quantité est illisible. */
 export const lineGap = (stock: string, counted: string): number => parseQuantity(counted) - Number(stock);
 
-/** Pied : lignes et unités sorties, ou formats dont le stock change en correction. */
+/** Pied : lignes et quantités sorties par unité, ou formats dont le stock change en correction. */
 function exitTotals(lines: StockExitValues['lines']) {
-  let units = 0;
-  for (const line of lines) {
-    const q = parseQuantity(line.quantity);
-    if (Number.isFinite(q)) units += q;
-  }
   const changed = lines.filter((l) => { const gap = lineGap(l.stock, l.quantity); return Number.isFinite(gap) && gap !== 0; }).length;
-  return { count: lines.length, units, changed };
+  return { count: lines.length, ...quantitiesByUnit(lines), changed };
 }
 
 export function exitPayload(values: StockExitOutput, reason: StockExitReason): StockExitPayload {
@@ -79,7 +80,10 @@ export function adjustmentPayload(values: StockExitOutput): StockAdjustmentPaylo
   return { lines: values.lines.map((l) => ({ variant: l.variant, counted_quantity: toDecimal(l.quantity) })), note: values.note.trim() };
 }
 
-/** Formulaire de sortie : un format ajouté deux fois voit sa quantité augmenter (scans successifs, comptage). */
+/**
+ * Formulaire de sortie : un format ajouté deux fois voit sa quantité augmenter (scans successifs,
+ * comptage) ; un stock commun, jamais.
+ */
 export function useStockExitForm(reason: StockExitMotive | '', initial: StockLevel | null) {
   const tc = useTranslations('stock.common');
   const t = useTranslations('stock.exit');
@@ -96,15 +100,22 @@ export function useStockExitForm(reason: StockExitMotive | '', initial: StockLev
   function switchReason(next: StockExitMotive) {
     if ((next === 'adjustment') === (current === 'adjustment')) return;
     form.getValues('lines').forEach((l, index) => {
-      form.setValue(`lines.${index}.quantity`, startQuantity(l.stock, next), { shouldDirty: true });
+      form.setValue(`lines.${index}.quantity`, startQuantity(l.stock, next, l.pool), { shouldDirty: true });
     });
     if (form.formState.isSubmitted) void form.trigger('lines');
   }
 
   function addLevel(level: StockLevel) {
-    const index = form.getValues('lines').findIndex((l) => l.variant === level.id);
+    const current = form.getValues('lines');
+    const index = current.findIndex((l) => l.variant === level.id);
     if (index < 0) {
-      lines.append(lineFromLevel(level, form.getValues('reason')), { shouldFocus: false });
+      lines.append(lineFromLevel(level, form.getValues('reason')), level.is_stock_pool
+        ? { shouldFocus: true, focusName: `lines.${current.length}.quantity` } : { shouldFocus: false });
+      return;
+    }
+    // Stock commun : un scan n'ajoute jamais 1 (un seau vaut 5 kg) ; sa quantité reçoit le focus.
+    if (level.is_stock_pool) {
+      form.setFocus(`lines.${index}.quantity`);
       return;
     }
     const quantity = parseQuantity(form.getValues(`lines.${index}.quantity`));
@@ -114,13 +125,17 @@ export function useStockExitForm(reason: StockExitMotive | '', initial: StockLev
   return { form, lines, totals, addLevel, switchReason };
 }
 
-/** Sortie : une unité. Correction : la quantité comptée part du stock actuel (écart nul). */
-const startQuantity = (stock: string, reason: StockExitMotive | ''): string =>
-  (reason === 'adjustment' ? String(Math.max(0, Number(stock))) : '1');
+/**
+ * Sortie : une unité ; rien pour un stock commun, dont la quantité se saisit dans son unité.
+ * Correction : la quantité comptée part du stock actuel (écart nul).
+ */
+const startQuantity = (stock: string, reason: StockExitMotive | '', pool: boolean): string =>
+  (reason === 'adjustment' ? String(Math.max(0, Number(stock))) : pool ? '' : '1');
 
 function lineFromLevel(level: StockLevel, reason: StockExitMotive | ''): StockExitValues['lines'][number] {
   return {
     variant: level.id, name: level.product_name, packaging: level.packaging_name, stock: level.stock_quantity,
-    quantity: startQuantity(level.stock_quantity, reason),
+    pool: level.is_stock_pool, unit: level.is_stock_pool ? level.unit : 'piece',
+    quantity: startQuantity(level.stock_quantity, reason, level.is_stock_pool),
   };
 }

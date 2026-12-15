@@ -12,6 +12,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { qk } from '@/lib/query-keys';
+import type { ProductUnit } from '@/lib/hooks/useProducts';
 
 // ── Statuts ────────────────────────────────────────────────────────────────
 export type OcrStatus = 'pending' | 'processing' | 'done' | 'failed' | 'validated';
@@ -59,6 +60,12 @@ export interface OcrMatchingCandidate {
   match_kind: OcrMatchKind;
   /** Score algorithmique 0-100 — PAS une confiance IA. */
   similarity_score: number;
+  /** Unité du format ; un stock commun se saisit dans son unité (kg, L…). */
+  unit: ProductUnit;
+  is_stock_pool: boolean;
+  /** Quantité et prix lus sur la ligne, à reprendre ; toujours `null` pour un stock commun. */
+  prefill_quantity: string | null;
+  prefill_unit_price: string | null;
 }
 
 export interface OcrMatchingLine {

@@ -46,7 +46,12 @@ class PublicCatalogItemSerializer(serializers.ModelSerializer):
         )
 
     def _first_active_variant(self, product: Product):
-        return product.variants.filter(is_active=True).order_by('position', 'created_at').first()  # noqa: E501
+        # Le stock commun ne se vend pas : son prix est un prix de référence.
+        return (
+            product.variants.filter(is_active=True, is_stock_pool=False)
+            .select_related('stock_source')
+            .order_by('position', 'created_at').first()
+        )
 
     def get_price(self, obj: PublicCatalogVisibility) -> str | None:
         if not obj.show_price:

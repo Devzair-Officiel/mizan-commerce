@@ -1,6 +1,7 @@
 """PDF des avoirs et des factures créditées (URS-112, spec §12 n° 13)."""
 
 import re
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -84,7 +85,9 @@ def test_credit_note_pdf_prints_origin_reason_and_negative_amounts(ctx) -> None:
     assert response.status_code == 200
     assert response['Content-Disposition'] == f'inline; filename="{note.number}.pdf"'
     text = _text(response.content)
-    issued = invoice.issued_at.strftime('%d/%m/%Y')
+    # Date d'émission figée dans le fuseau de la boutique (celle du PDF), pas
+    # en UTC : entre minuit et 1 h à Paris, les deux diffèrent d'un jour.
+    issued = date.fromisoformat(invoice.presentation['issued_date']).strftime('%d/%m/%Y')  # noqa: E501
     for value in [
         'AVOIR',
         f'N° {note.number}',

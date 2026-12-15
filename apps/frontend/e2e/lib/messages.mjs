@@ -37,7 +37,7 @@ function options(src) {
   return out;
 }
 
-/** Sous-ensemble d'ICU utilisé par nos messages : `{var}`, select, plural (`=n`, `#`). */
+/** Sous-ensemble d'ICU utilisé par nos messages : `{var}`, `{var, number}`, select, plural (`=n`, `#`). */
 function format(src, values, locale, hash) {
   let out = '';
   for (let i = 0; i < src.length; i += 1) {
@@ -48,6 +48,7 @@ function format(src, values, locale, hash) {
     const value = values[name.trim()];
     i = end;
     if (!type) { out += String(value); continue; }
+    if (type.trim() === 'number') { out += new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : locale).format(Number(value)); continue; }
     const choices = options(rest.join(','));
     if (type.trim() === 'select') {
       out += format(choices[String(value)] ?? choices.other, values, locale, hash);

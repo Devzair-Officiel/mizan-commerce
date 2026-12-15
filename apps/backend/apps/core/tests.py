@@ -851,7 +851,8 @@ class ResetAuditShopTest(TestCase):
         self.assertEqual(
             sorted(owners.values_list('name', flat=True)),
             ['Boutique Audit', 'Boutique Audit 2', 'Boutique Audit Devis',
-             'Boutique Audit Factures', 'Boutique Audit Éditeur'],
+             'Boutique Audit Factures', 'Boutique Audit Valeurs',
+             'Boutique Audit Éditeur'],
         )
         invoices = Shop.objects.get(name='Boutique Audit Factures')
         self.assertEqual(
@@ -884,6 +885,13 @@ class ResetAuditShopTest(TestCase):
             {'e2e-quotes@example.com', 'e2e-quotes-staff@example.com'},
         )
         self.assertFalse(quotes.quotes.exists())
+        # Boutique d'audit-stock-values : aucun article (totaux de l'audit seul).
+        values = Shop.objects.get(name='Boutique Audit Valeurs')
+        self.assertEqual(
+            set(values.members.values_list('user__email', flat=True)),
+            {'e2e-values@example.com', 'e2e-values-staff@example.com'},
+        )
+        self.assertFalse(Product.objects.filter(shop=values).exists())
         shop = Shop.objects.get(name='Boutique Audit 2')
         self.assertEqual(
             set(shop.members.values_list('user__email', flat=True)),
@@ -1189,3 +1197,57 @@ class ProductionStorageSettingsTest(TestCase):
         self.assertEqual(
             settings['MIDDLEWARE'][0], 'apps.core.health.HealthCheckMiddleware',
         )
+
+
+class StockPoolDashboardSearchTest(TestCase):
+    """Stock commun : un format qui y puise n'est jamais « en rupture » sur
+    l'accueil ; la recherche ne compte que les formats vendables ; jamais le
+    nom interne en sortie."""
+
+    def setUp(self):
+        from apps.stock.tests import honey
+
+        self.client = APIClient()
+        self.user, self.shop = setup('pool-dashboard@example.com')
+        self.client.force_authenticate(user=self.user)
+        self.pool, self.pot, self.bucket = honey(self.shop, self.user)
+
+    def get(self, url: str) -> dict:
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn('~stock-commun', response.content.decode())
+        return response.data
+
+    def empty_pool(self) -> None:
+        from apps.stock.services import adjust_to_count
+
+        adjust_to_count(self.shop, self.user, self.pool, Decimal('0'))
+
+    def test_drawing_formats_never_out_of_stock(self):
+        # Pot et seau ont un stock propre à zéro : ils ne sont pas des ruptures.
+        block = self.get(reverse('dashboard-today'))['low_stock_products']
+        self.assertEqual((block['count'], block['items']), (0, []))
+        self.assertNotIn('low_stock', self.get(reverse('dashboard-badges')))
+
+    def test_empty_pool_is_one_line_with_its_unit(self):
+        self.empty_pool()
+        block = self.get(reverse('dashboard-today'))['low_stock_products']
+        self.assertEqual((block['count'], block['out_of_stock_count']), (1, 1))
+        [item] = block['items']
+        self.assertEqual(
+            (item['variant_id'], item['name'], item['variant_name'],
+             item['is_stock_pool'], item['unit']),
+            (self.pool.pk, 'Miel', '', True, 'kg'),
+        )
+        self.assertEqual(self.get(reverse('dashboard-badges'))['low_stock'], 1)
+
+    def test_search_counts_sellable_formats_only(self):
+        [item] = self.get(reverse('global-search') + '?q=miel')['products']['items']
+        # Prix de référence du stock commun (11,50) jamais pris pour un prix de vente.
+        self.assertEqual(
+            (item['variant_count'], item['min_price'], item['is_out_of_stock']),
+            (2, '50.00', False),
+        )
+        self.empty_pool()
+        [item] = self.get(reverse('global-search') + '?q=miel')['products']['items']
+        self.assertTrue(item['is_out_of_stock'])

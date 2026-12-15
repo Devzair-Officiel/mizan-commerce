@@ -411,7 +411,7 @@ class StockLevelsTest(_StockApiCase):
     def test_summary_and_facets_match_the_list(self):
         summary = self.client.get(reverse('stock-levels-summary')).data
         self.assertEqual(summary, {
-            'formats': 4, 'negative': 1, 'out_of_stock': 1, 'low_stock': 1,
+            'levels': 4, 'formats': 4, 'negative': 1, 'out_of_stock': 1, 'low_stock': 1,
             'purchase_value': '60.00',
         })
         facets = self.client.get(reverse('stock-levels-facets'), {'state': 'low'}).data
@@ -423,6 +423,27 @@ class StockLevelsTest(_StockApiCase):
             self.assertEqual(len(self.ids(**params)), count, state)
         searched = self.client.get(reverse('stock-levels-facets'), {'search': 'ceint'})
         self.assertEqual(searched.data['state']['all'], 1)
+
+
+class StockLevelValueRoundingTest(_StockApiCase):
+    """Valeur d'achat au demi-centime : arrondi commercial, liste comme résumé."""
+
+    def test_half_cent_rounds_up_in_list_and_summary(self):
+        self.variant.delete()
+        self.product.delete()
+        product = Product.objects.create(shop=self.shop, name='Safran')
+        variant = ProductVariant.objects.create(
+            shop=self.shop, product=product, packaging_name='Vrac', unit='kg',
+            base_quantity=1, selling_price='25.00', purchase_price='17.00',
+        )
+        create_movement(
+            self.shop, variant, 'in', Decimal('47.765'), created_by=self.user,
+        )
+        # 47,765 × 17,00 = 812,005 : 812,01, et non 812,00 (arrondi au pair de DRF).
+        [row] = self.client.get(reverse('stock-levels')).data['results']
+        self.assertEqual(row['purchase_value'], '812.01')
+        summary = self.client.get(reverse('stock-levels-summary')).data
+        self.assertEqual(summary['purchase_value'], '812.01')
 
 
 class StockMovementHistoryTest(_StockApiCase):
@@ -828,3 +849,243 @@ class StockPoolConcurrencyTest(TransactionTestCase):
         for variant in (self.pot, self.bucket):
             variant.refresh_from_db()
             self.assertEqual(variant.stock_quantity, 0)
+
+
+class StockPoolReadTest(_PoolCase):
+    """Lot 2a : le stock commun est une ligne de la page Stock, avec son unité ;
+    les formats qui y puisent n'en sont pas, et n'acceptent aucune saisie."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def post(self, name, data):
+        return self.client.post(reverse(name), data, format='json')
+
+    def test_levels_list_the_pool_only_with_its_unit(self):
+        honey_ids = services.stock_levels(self.shop).filter(
+            product=self.pool.product,
+        ).values_list('pk', flat=True)
+        self.assertEqual(list(honey_ids), [self.pool.pk])
+        response = self.client.get(reverse('stock-levels'), {'search': 'miel'})
+        [row] = response.data['results']
+        self.assertEqual(
+            (row['product_name'], row['packaging_name'], row['unit'], row['is_stock_pool']),  # noqa: E501
+            ('Miel', '', 'kg', True),
+        )
+        self.assertEqual(row['purchase_value'], '698.00')
+        self.assertNotIn('~stock-commun', response.content.decode())
+
+    def test_summary_counts_the_pool_once(self):
+        # Lignes : « Article » de setup() (sans prix d'achat) et le stock commun.
+        # Formats suivis : l'article, le pot et le seau ; pas le stock commun.
+        summary = self.client.get(reverse('stock-levels-summary')).data
+        self.assertEqual(
+            (summary['levels'], summary['formats'], summary['purchase_value']),
+            (2, 3, '698.00'),
+        )
+
+    def test_movements_show_no_internal_name(self):
+        create_movement(self.shop, self.pot, 'reservation', 2, created_by=self.user)
+        response = self.client.get(reverse('stock-movements'))
+        rows = response.data['results']
+        self.assertEqual({(m['variant_name'], m['is_stock_pool']) for m in rows}, {('', True)})  # noqa: E501
+        self.assertNotIn('~stock-commun', response.content.decode())
+
+    def test_movements_not_found_by_the_internal_name(self):
+        create_movement(self.shop, self.pot, 'reservation', 2, created_by=self.user)
+
+        def found(search):
+            return self.client.get(reverse('stock-movements'), {'search': search}).data['count']  # noqa: E501
+
+        self.assertEqual(found('miel'), 2)  # stock initial et réservation du pot
+        self.assertEqual((found('stock-commun'), found('~')), (0, 0))
+        self.assertEqual(found('pot 250'), 1)
+
+    def test_stock_refusals_share_one_error_class(self):
+        from .errors import StockRuleError
+
+        for error in (UnitConversionError, services.InsufficientStockError):
+            with self.subTest(error=error.__name__):
+                self.assertTrue(issubclass(error, StockRuleError))
+        self.assertTrue(issubclass(StockRuleError, ValueError))
+        with self.assertRaises(StockRuleError):
+            create_movement(self.shop, self.pool, 'in', Decimal('0'))
+
+    def test_entry_exit_and_count_refuse_a_drawing_format_with_a_400(self):
+        message = services.DRAWING_VARIANT_MESSAGE
+        cases = (
+            ('stock-entries', {'lines': [{'variant': str(self.pot.pk), 'quantity': '1'}]}),  # noqa: E501
+            ('stock-exits', {'reason': 'loss', 'lines': [
+                {'variant': str(self.bucket.pk), 'quantity': '1'}]}),
+            ('stock-adjustments', {'lines': [
+                {'variant': str(self.pot.pk), 'counted_quantity': '3'}]}),
+        )
+        for name, data in cases:
+            with self.subTest(view=name):
+                response = self.post(name, data)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data['errors']['lines'][0]['variant'], [message])  # noqa: E501
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+        self.assertEqual(StockMovement.objects.filter(variant=self.pool).count(), 1)
+
+    def test_entry_exit_and_count_accepted_on_the_pool(self):
+        line = {'variant': str(self.pool.pk)}
+        response = self.post('stock-entries', {'lines': [{**line, 'quantity': '2.5'}]})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        response = self.post('stock-exits', {
+            'reason': 'loss', 'lines': [{**line, 'quantity': '0.750'}],
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.stock(self.pool), Decimal('89.000'))
+        response = self.post('stock-adjustments', {
+            'lines': [{**line, 'counted_quantity': '88.4'}],
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.stock(self.pool), Decimal('88.400'))
+
+    def drawing(self, name: str, unit: str, content: str) -> ProductVariant:
+        # Rattachement posé directement, comme un contenu modifié après coup.
+        variant = ProductVariant.objects.create(
+            shop=self.shop, product=self.pool.product, packaging_name=name,
+            unit=unit, base_quantity=Decimal(content), selling_price='1.00',
+        )
+        ProductVariant.objects.filter(pk=variant.pk).update(stock_source=self.pool)
+        variant.refresh_from_db()
+        return variant
+
+    def test_inexact_quantity_names_the_format(self):
+        # 0,5 × 0,125 kg = 0,0625 kg : seul l'arrondi est propre à la vente.
+        sachet = self.drawing('Sachet 125 g', 'g', '125')
+        with self.assertRaisesMessage(
+            UnitConversionError,
+            '0.5 × Sachet 125 g ne se retranche pas exactement du stock commun en kg',
+        ):
+            create_movement(self.shop, sachet, 'reservation', Decimal('0.5'))
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+
+    def test_inexact_content_keeps_its_own_message(self):
+        # Contenu non convertible : hors du try, refus de la conversion même.
+        dose = self.drawing('Dose 0,5 g', 'g', '0.5')
+        with self.assertRaisesMessage(
+            UnitConversionError, "0.5 g ne s'exprime pas en kg avec 3 décimales",
+        ):
+            create_movement(self.shop, dose, 'reservation', 2)
+        self.assertEqual(self.stock(self.pool), Decimal('87.250'))
+
+
+class StockPoolLevelSearchTest(_PoolCase):
+    """Lot 4a : la ligne du stock commun liste ses formats actifs qui y puisent
+    (« environ N ») et se trouve par leur code-barres, référence ou nom (« via
+    Seau 4 kg ») ; le nom interne n'est plus cherchable."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(
+            barcode='3760000000042', sku='SEAU-4',
+        )
+
+    def levels(self, **params):
+        response = self.client.get(reverse('stock-levels'), params)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.data['results']
+
+    def pool_row(self, **params):
+        rows = [r for r in self.levels(**params) if r['is_stock_pool']]
+        self.assertEqual(len(rows), 1, params)
+        return rows[0]
+
+    def test_pool_row_lists_its_active_drawing_formats(self):
+        ProductVariant.objects.filter(pk=self.pot.pk).update(position=1)
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(position=0)
+        row = self.pool_row(search='miel')
+        # 87,250 kg : 21 seaux de 4 kg, 349 pots de 250 g.
+        self.assertEqual(row['drawing_formats'], [
+            {'packaging_name': 'Seau 4 kg', 'available_quantity': '21.000'},
+            {'packaging_name': 'Pot 250 g', 'available_quantity': '349.000'},
+        ])
+        ProductVariant.objects.filter(pk=self.pot.pk).update(is_active=False)
+        row = self.pool_row(search='miel')
+        self.assertEqual([d['packaging_name'] for d in row['drawing_formats']], ['Seau 4 kg'])  # noqa: E501
+
+    def test_own_stock_row_has_no_drawing_formats(self):
+        [row] = [r for r in self.levels() if not r['is_stock_pool']]
+        self.assertEqual((row['drawing_formats'], row['via']), ([], None))
+
+    def test_query_count_does_not_grow_with_pools(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.products import services as products
+
+        def count() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                self.levels()
+            return len(queries)
+
+        before = count()
+        for index in range(3):
+            product = Product.objects.create(shop=self.shop, name=f'Huile {index}')
+            pool = products.create_stock_pool(
+                product, 'L', Decimal('9.00'), user=self.user, initial_stock=Decimal('10'),  # noqa: E501
+            )
+            for name in ('Bidon 1 L', 'Bidon 5 L'):
+                drawing = ProductVariant.objects.create(
+                    shop=self.shop, product=product, packaging_name=name, unit='L',
+                    base_quantity=Decimal(name.split()[1]), selling_price='5.00',
+                )
+                products.set_stock_source(drawing, pool)
+        self.assertEqual(len(self.levels()), 5)
+        self.assertEqual(count(), before)
+
+    def test_found_by_a_drawing_format_barcode_sku_or_name(self):
+        # « miel seau » : « miel » vient de l'article, « seau » d'un format qui puise.
+        for search in ('3760000000042', 'seau-4', 'seau', 'miel seau'):
+            with self.subTest(search=search):
+                row = self.pool_row(search=search)
+                self.assertEqual((row['id'], row['via']), (str(self.pool.pk), 'Seau 4 kg'))  # noqa: E501
+        self.assertEqual(self.pool_row(search='pot 250')['via'], 'Pot 250 g')
+
+    def test_no_via_when_the_article_matches(self):
+        self.assertIsNone(self.pool_row(search='miel')['via'])
+        self.assertIsNone(self.pool_row()['via'])
+
+    def test_internal_name_is_not_searchable(self):
+        for search in ('stock-commun', '~', 'commun'):
+            with self.subTest(search=search):
+                self.assertEqual(self.levels(search=search), [])
+
+    def test_inactive_drawing_format_is_not_searchable(self):
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(is_active=False)
+        self.assertEqual(self.levels(search='3760000000042'), [])
+        self.assertEqual(self.pool_row(search='pot')['via'], 'Pot 250 g')
+
+    def test_variant_param_on_a_drawing_format_returns_the_pool_row(self):
+        rows = self.levels(variant=str(self.bucket.pk))
+        self.assertEqual([(r['id'], r['via']) for r in rows], [(str(self.pool.pk), 'Seau 4 kg')])  # noqa: E501
+        rows = self.levels(variant=str(self.pool.pk))
+        self.assertEqual([(r['id'], r['via']) for r in rows], [(str(self.pool.pk), None)])  # noqa: E501
+
+    def test_facets_count_what_the_list_shows(self):
+        for search in ('3760000000042', 'stock-commun'):
+            with self.subTest(search=search):
+                facets = self.client.get(reverse('stock-levels-facets'), {'search': search}).data  # noqa: E501
+                self.assertEqual(facets['state']['all'], len(self.levels(search=search)))  # noqa: E501
+
+    def test_foreign_drawing_formats_never_surface(self):
+        other, foreign_shop, _, _ = setup('voisin-miel@example.com')
+        _, _, foreign_bucket = honey(foreign_shop, other)
+        ProductVariant.objects.filter(pk=foreign_bucket.pk).update(
+            barcode='3760000000099', sku='SEAU-4',
+        )
+        self.assertEqual(self.levels(search='3760000000099'), [])
+        self.assertEqual(self.levels(variant=str(foreign_bucket.pk)), [])
+        # Même référence dans les deux boutiques : seule notre ligne, nos formats.
+        row = self.pool_row(search='SEAU-4')
+        self.assertEqual(row['id'], str(self.pool.pk))
+        self.assertEqual(len(self.levels(search='SEAU-4')), 1)
+        names = [d['packaging_name'] for d in row['drawing_formats']]
+        self.assertEqual(sorted(names), ['Pot 250 g', 'Seau 4 kg'])

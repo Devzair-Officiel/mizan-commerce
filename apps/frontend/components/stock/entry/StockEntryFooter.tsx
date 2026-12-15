@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
-import { useStockFormat } from '../useStockFormat';
+import { useQuantitiesLabel } from '../useQuantitiesLabel';
 import type { StockEntryTotals } from './useStockEntryForm';
 
 interface StockEntryFooterProps {
@@ -12,15 +12,15 @@ interface StockEntryFooterProps {
   invoice: boolean;
 }
 
-/** Pied du tableau : « 3 articles, 26 unités » à gauche, « Total achat 477,00 € » à droite. */
+/** Pied du tableau : « 3 articles, 26 unités » (« 12 pièces · 25 kg ») à gauche, « Total achat 477,00 € » à droite. */
 export function StockEntryFooter({ totals, currencyCode, invoice }: StockEntryFooterProps) {
   const t = useTranslations('stock.entry');
-  const f = useStockFormat();
+  const quantities = useQuantitiesLabel();
   const formatMoney = useFormatMoney();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3.5 text-sm lg:px-4.5">
       <span className="text-muted-foreground">
-        {t('footer_count', { invoice: String(invoice), count: totals.count, units: totals.units, unitsLabel: f.quantity(totals.units) })}
+        {t('footer_count', { invoice: String(invoice), count: totals.count, quantities: quantities(totals) })}
       </span>
       <span className="text-muted-foreground">
         {t.rich('footer_total', {

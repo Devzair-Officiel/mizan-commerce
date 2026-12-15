@@ -10,7 +10,7 @@ import { useStockAdjustment, useStockExit, type StockLevel } from '@/lib/hooks/u
 import { notify } from '@/lib/notify';
 import { StockVariantSearch } from '../search/StockVariantSearch';
 import { rejectedLines } from '../stockApiErrors';
-import { useStockFormat } from '../useStockFormat';
+import { useQuantitiesLabel } from '../useQuantitiesLabel';
 import { ExitNoteSection } from './ExitNoteSection';
 import { ExitReasonSection } from './ExitReasonSection';
 import { StockExitLines } from './StockExitLines';
@@ -28,7 +28,7 @@ interface StockExitFormProps {
 export function StockExitForm({ reason, initial, onLeave, onSaved }: StockExitFormProps) {
   const t = useTranslations('stock.exit');
   const tc = useTranslations('stock.common');
-  const f = useStockFormat();
+  const quantitiesLabel = useQuantitiesLabel();
   const exit = useStockExit();
   const adjust = useStockAdjustment();
   const { form, lines, totals, addLevel, switchReason } = useStockExitForm(reason, initial);
@@ -37,7 +37,7 @@ export function StockExitForm({ reason, initial, onLeave, onSaved }: StockExitFo
   const pending = exit.isPending || adjust.isPending;
   const dirty = form.formState.isDirty;
   const cancel = useFormLeave(dirty && !pending, onLeave);
-  const units = { units: totals.units, unitsLabel: f.quantity(totals.units) };
+  const quantities = { quantities: quantitiesLabel(totals) };
 
   function done(values: StockExitOutput, message: string) {
     form.reset(values);
@@ -54,7 +54,7 @@ export function StockExitForm({ reason, initial, onLeave, onSaved }: StockExitFo
       return;
     }
     exit.mutate(exitPayload(values, values.reason), {
-      onSuccess: () => done(values, t('success', { count: totals.count, ...units })),
+      onSuccess: () => done(values, t('success', { count: totals.count, ...quantities })),
       onError: (error) => {
         // Le stock a changé depuis l'ouverture de la page : les lignes refusées sont signalées.
         const rejected = rejectedLines(error, 'quantity');
@@ -77,9 +77,9 @@ export function StockExitForm({ reason, initial, onLeave, onSaved }: StockExitFo
         </div>
         {totals.count > 0 && (
           <div>
-            <StockExitLines form={form} lines={lines} />
+            <StockExitLines form={form} lines={lines} autoFocusIndex={initial?.is_stock_pool ? 0 : undefined} />
             <p className="border-t border-border px-4 py-3.5 text-sm text-muted-foreground lg:px-4.5">
-              {counting ? t('footer_count', { count: totals.count, changed: totals.changed }) : t('footer', { count: totals.count, ...units })}
+              {counting ? t('footer_count', { count: totals.count, changed: totals.changed }) : t('footer', { count: totals.count, ...quantities })}
             </p>
           </div>
         )}
@@ -87,7 +87,7 @@ export function StockExitForm({ reason, initial, onLeave, onSaved }: StockExitFo
       </FormCard>
       <FormActions dirty={dirty} submitting={pending} note={t(counting ? 'note_count' : 'note_exit')} onCancel={cancel}
         submitDisabled={totals.count === 0}
-        submitLabel={totals.count === 0 ? t('submit_empty') : counting ? t('submit_count', { count: totals.changed }) : t('submit', units)} />
+        submitLabel={totals.count === 0 ? t('submit_empty') : counting ? t('submit_count', { count: totals.changed }) : t('submit', quantities)} />
     </form>
   );
 }

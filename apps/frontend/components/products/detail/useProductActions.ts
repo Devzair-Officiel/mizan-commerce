@@ -5,23 +5,27 @@ import { useTranslations } from 'next-intl';
 import { ArrowDownToLine, ClipboardCheck, PowerOff, RotateCcw, Trash2 } from 'lucide-react';
 import type { DetailAction, DetailMenuActions } from '@/components/detail/types';
 import type { ProductDetail } from '@/lib/hooks/useProducts';
-import { activeFormats } from './productFormats';
+import { ownStockFormats } from './productFormats';
 import type { ProductDetailActions } from './useProductDetailState';
 
 export type ProductActionKey = 'stock_in' | 'reactivate' | 'correct_stock' | 'deactivate' | 'delete';
 type ProductAction = DetailAction<ProductActionKey>;
 
 /**
- * Action principale : « Entrée de stock » pour un article actif (entrée rapide s'il n'a qu'un format,
+ * Action principale : « Entrée de stock » pour un article actif (entrée rapide s'il n'a qu'un stock,
  * entrée complète sinon), « Réactiver » pour un article inactif, rien pour un service actif.
+ * Un stock, c'est le stock commun ou un format qui a son propre stock, jamais un format qui puise.
  * Menu « ⋯ » : « Corriger le stock », « Désactiver », puis « Supprimer » si l'article n'a jamais servi.
  */
 export function useProductActions(product: ProductDetail, actions: ProductDetailActions) {
   const t = useTranslations('articles.sheet');
   const router = useRouter();
   const isArticle = product.type === 'product';
-  const formats = activeFormats(product);
-  const [single] = formats.length === 1 ? formats : [];
+  const targets = [
+    ...(product.stock_pool ? [{ id: product.stock_pool.id, openEntry: actions.openPoolEntry }] : []),
+    ...ownStockFormats(product).map((v) => ({ id: v.id, openEntry: () => actions.openEntry(v) })),
+  ];
+  const [single] = targets.length === 1 ? targets : [];
 
   let primary: ProductAction | null = null;
   if (!product.is_active) {
@@ -29,12 +33,12 @@ export function useProductActions(product: ProductDetail, actions: ProductDetail
   } else if (isArticle) {
     primary = {
       key: 'stock_in', icon: ArrowDownToLine, label: t('stock_in'),
-      onSelect: () => (single ? actions.openEntry(single) : router.push('/stock/entree')),
+      onSelect: () => (single ? single.openEntry() : router.push('/stock/entree')),
     };
   }
 
   const items: ProductAction[] = [];
-  if (product.is_active && isArticle && formats.length > 0) {
+  if (product.is_active && isArticle && targets.length > 0) {
     items.push({
       key: 'correct_stock', icon: ClipboardCheck, label: t('correct_stock'),
       onSelect: () => router.push(single ? `/stock/sortie?variant=${single.id}&motif=correction` : '/stock/sortie?motif=correction'),

@@ -326,6 +326,8 @@ def _catalog_suggestions(shop: Shop, query: str) -> list[dict[str, str]]:
             product__is_active=True,
             product__name__icontains=query,
         )
+        # Le stock commun ne se vend pas : seuls ses formats se proposent.
+        .exclude(is_stock_pool=True)
         .select_related('product')
         .order_by('product__name', 'position')[:CATALOG_SUGGESTIONS]
     )

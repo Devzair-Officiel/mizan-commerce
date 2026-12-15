@@ -787,7 +787,7 @@
       "switch_on_site_hint": "Otherwise, the sale is recorded as delivered to the customer.",
       "switch_both": "Already delivered",
       "switch_services": "Already completed",
-      "stock_negative_warning": "Not enough stock: it will go negative"
+      "stock_negative_warning": "{estimated, select, yes {Shared stock probably too low: it will go negative} other {Not enough stock: it will go negative}}"
     },
     "edit": {
       "topbar": "Edit order",
@@ -815,7 +815,7 @@
       "variant_count": "{count, plural, one {# format} other {# formats}}",
       "no_variants": "No active format.",
       "out_of_stock": "Out of stock",
-      "stock_label": "Stock: {qty}",
+      "stock_label": "{estimated, select, yes {About {qty} available} other {Stock: {qty}}}",
       "variant_formats": "{count} formats",
       "service_badge": "Service",
       "free_back": "Back to catalog",
@@ -1097,7 +1097,26 @@
       "submit_create_formats": "{count, plural, one {Create the item and its format} other {Create the item and its # formats}}",
       "format_name_required": "Enter the format name.",
       "format_name_taken": "Another format of this item already has this name.",
-      "sku_taken": "This reference is already in use."
+      "sku_taken": "This reference is already in use.",
+      "content": "Content",
+      "content_required": "Enter a content greater than 0.",
+      "formats_help_common": "One row per pack, with its content and price. Stock is shared by all formats.",
+      "stock_mode_legend": "How do you count the stock of these formats?",
+      "stock_mode_own": "Each format has its own stock",
+      "stock_mode_own_help": "You count the formats one by one.",
+      "stock_mode_pool": "One shared stock, split into formats",
+      "stock_mode_pool_help": "{unit, select, piece {You count the total in pieces; each sale takes the format’s content from it.} other {You count the total in {unit}; each sale takes the format’s content from it.}}",
+      "stock_mode_ask": "Do these formats share the same stock?",
+      "common_section": "Shared stock",
+      "common_help": "{unit, select, piece {The item’s stock, in pieces: each format sold takes its content from it.} other {The item’s stock, in {unit}: each format sold takes its content from it.}}",
+      "common_stock_total": "Total stock",
+      "common_selling_price": "{unit, select, piece {Reference selling price per piece} other {Reference selling price per {unit}}}",
+      "common_selling_help": "Used to estimate the value of your stock and your zakat.",
+      "common_purchase_price": "{unit, select, piece {Purchase price per piece} other {Purchase price per {unit}}}",
+      "pool_price_required": "Enter a reference selling price greater than 0.",
+      "common_hints_title": "For guidance, for each format",
+      "common_hint_price": "{price} / {unit}",
+      "common_hint_estimate": "{count, plural, =0 {none with this stock} other {about {quantity} with this stock}}"
     },
     "scan": {
       "title": "Save time with a photo",
@@ -1186,7 +1205,7 @@
       "movements_error": "Movements could not be loaded.",
       "stock_title": "Stock",
       "stock_total_hint": "{count, plural, one {in stock} other {in stock, all formats}}",
-      "negative_formats": "{count, plural, one {# negative format} other {# negative formats}}",
+      "negative_formats": "{pool, select, yes {{count, plural, one {Common stock to correct} other {# stocks to correct}}} other {{count, plural, one {# negative format} other {# negative formats}}}}",
       "purchase_value": "Purchase value",
       "threshold": "Alert threshold",
       "threshold_each": "{threshold} per format",
@@ -1254,7 +1273,11 @@
       },
       "photos": "Photos",
       "photos_manage": "Manage photos",
-      "photos_add": "Add photos"
+      "photos_add": "Add photos",
+      "stock_pool_hint": "in shared stock",
+      "stock_own_formats": "{count, plural, one {plus {quantity} on the separately counted format} other {plus {quantity} on the separately counted formats}}",
+      "drawing_available": "{count, plural, =0 {none available} other {about {quantity} available}}",
+      "price_per_unit": "{unit, select, piece {{price} / piece} other {{price} / {unit}}}"
     }
   },
   "stock": {
@@ -1275,7 +1298,13 @@
       "save_error": "Saving failed. Please try again.",
       "none": "Not set",
       "lines_empty": "Add at least one item.",
-      "line_unassociated": "Match this line to an item."
+      "line_unassociated": "Match this line to an item.",
+      "stock_pool": "Shared stock",
+      "via": "via {format}",
+      "quantity_unit": "{unit, select, piece {{quantity}} other {{quantity} {unit}}}",
+      "stock_quantity": "{kind, select, piece {{count, plural, one {{quantity} piece} other {{quantity} pieces}}} bulk {{quantity} {unit}} packaging {{quantity} {format}} other {{quantity} in stock}}",
+      "quantity_units": "{units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "quantity_pieces": "{count, plural, one {{label} piece} other {{label} pieces}}"
     },
     "page": {
       "title": "Stock",
@@ -1337,7 +1366,8 @@
       "column_state": "State",
       "column_value": "Purchase value",
       "column_last_movement": "Last movement",
-      "column_actions": "Actions"
+      "column_actions": "Actions",
+      "drawing_format": "{count, plural, =0 {{format}: none} other {{format}: about {quantity}}}"
     },
     "movements": {
       "search_label": "Search a movement",
@@ -1441,13 +1471,13 @@
         "manual_short": "Manual",
         "invoice_short": "Invoice"
       },
-      "line_quantity": "Quantity received: {label}",
-      "line_price": "Unit purchase price: {label}",
+      "line_quantity": "{unit, select, piece {Quantity received: {label}} other {Quantity received in {unit}: {label}}}",
+      "line_price": "{unit, select, piece {Unit purchase price: {label}} other {Purchase price per {unit}: {label}}}",
       "stock_change": "Stock {before}, then {after}",
       "remove_line": "Remove line: {label}",
       "card_stock": "Stock",
       "line_total": "Total",
-      "footer_count": "{invoice, select, true {{count, plural, one {# line} other {# lines}}} other {{count, plural, one {# item} other {# items}}}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "footer_count": "{invoice, select, true {{count, plural, one {# line} other {# lines}}} other {{count, plural, one {# item} other {# items}}}}, {quantities}",
       "footer_total": "Purchase total <b>{amount}</b>",
       "col_article": "Item",
       "col_state": "Status",
@@ -1464,11 +1494,12 @@
       "supplier_name": "Supplier",
       "invoice_number": "Invoice number",
       "invoice_date": "Invoice date",
-      "success": "Entry recorded: {count, plural, one {# item} other {# items}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "success": "Entry recorded: {count, plural, one {# item} other {# items}}, {quantities}",
       "empty_lines": "Search for or scan the items received to add them.",
       "note_manual": "Stock and purchase value will be updated.",
       "submit_empty": "Add an item to continue",
-      "submit": "Record the entry ({units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}})"
+      "submit": "Record the entry ({quantities})",
+      "pool_quantity_required": "{unit, select, piece {Enter the quantity received, in pieces.} other {Enter the quantity received, in {unit}.}}"
     },
     "invoice": {
       "associated": "Matched",
@@ -1505,7 +1536,7 @@
       "prompt_title": "Take a photo of the supplier's invoice or choose a file",
       "prompt_help": "Photo (JPEG, PNG, WebP) or PDF of up to {pages} pages, {max} MB max. Lines read will be matched to your items; nothing is added to stock until you confirm.",
       "prompt_cta": "Take a photo or choose a file",
-      "success": "Invoice recorded: {count, plural, one {# line} other {# lines}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "success": "Invoice recorded: {count, plural, one {# line} other {# lines}}, {quantities}",
       "already_recorded": "This invoice has already been recorded in stock.",
       "note": "The invoice stays attached to this entry.",
       "associate_to_continue": "Match or ignore {count, plural, one {# line} other {# lines}} to continue",
@@ -1529,7 +1560,11 @@
       "create_purchase_help": "Taken from the invoice line.",
       "create_note": "You can complete the item (category, formats, photo) later from your items.",
       "create_success": "Item “{name}” created and matched to the line.",
-      "create_failed": "The item could not be created. Try again."
+      "create_failed": "The item could not be created. Try again.",
+      "pool_read": "{total, select, none {Read on the invoice: {quantity} × {price}.} other {Read on the invoice: {quantity} × {price} = {total}.}}",
+      "pool_read_total": "Total read on the invoice: {total}.",
+      "pool_hint": "{unit, select, piece {Enter the quantity received in pieces and the purchase price per piece.} other {Enter the quantity received in {unit} and the purchase price per {unit}.}}",
+      "pool_gap": "Difference of {gap} from the total read on the invoice ({total})."
     },
     "exit": {
       "title": "Stock exit",
@@ -1549,11 +1584,11 @@
       "reason_help_adjustment": "After a count: stock takes the counted quantity.",
       "reason_required": "Choose a reason.",
       "count_invalid": "Enter the counted quantity, 0 or more.",
-      "insufficient": "Not enough stock: {available, number} available.",
+      "insufficient": "{unit, select, piece {Not enough stock: {available, number} available.} other {Not enough stock: {available, number} {unit} available.}}",
       "rejected_line": "Not enough stock for this quantity.",
       "rejected": "Stock has changed: check the flagged quantities.",
-      "line_quantity": "Quantity out: {label}",
-      "line_counted": "Counted quantity: {label}",
+      "line_quantity": "{unit, select, piece {Quantity out: {label}} other {Quantity out in {unit}: {label}}}",
+      "line_counted": "{unit, select, piece {Counted quantity: {label}} other {Counted quantity in {unit}: {label}}}",
       "gap_aria": "Difference {gap}",
       "col_quantity": "Quantity out",
       "col_counted": "Counted quantity",
@@ -1563,15 +1598,16 @@
       "note_label": "Note",
       "empty_lines": "Search for or scan the items leaving the stock.",
       "empty_lines_count": "Search for or scan the items counted.",
-      "footer": "{count, plural, one {# item} other {# items}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
+      "footer": "{count, plural, one {# item} other {# items}}, {quantities}",
       "footer_count": "{count, plural, one {# item counted} other {# items counted}}, {changed, plural, =0 {no difference} one {# difference} other {# differences}}",
       "note_exit": "Stock will be reduced by these quantities.",
       "note_count": "Each item’s stock will take the counted quantity.",
       "submit_empty": "Add an item to continue",
-      "submit": "Record the exit ({units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}})",
+      "submit": "Record the exit ({quantities})",
       "submit_count": "Record the correction ({count, plural, =0 {no difference} one {# difference} other {# differences}})",
-      "success": "Exit recorded: {count, plural, one {# item} other {# items}}, {units, plural, one {{unitsLabel} unit} other {{unitsLabel} units}}",
-      "adjust_success": "{count, plural, =0 {No difference: the stock was right.} one {Stock corrected for # item.} other {Stock corrected for # items.}}"
+      "success": "Exit recorded: {count, plural, one {# item} other {# items}}, {quantities}",
+      "adjust_success": "{count, plural, =0 {No difference: the stock was right.} one {Stock corrected for # item.} other {Stock corrected for # items.}}",
+      "pool_quantity_required": "{counting, select, true {{unit, select, piece {Enter the counted quantity, in pieces.} other {Enter the counted quantity, in {unit}.}}} other {{unit, select, piece {Enter the quantity out, in pieces.} other {Enter the quantity out, in {unit}.}}}}"
     },
     "export": {
       "button_label": "Export stock",
@@ -3814,5 +3850,28 @@
     "retry": "Try again",
     "siret_invalid": "The SIRET must contain 14 digits.",
     "iban_invalid": "Check the IBAN: its format or checksum is invalid."
+  },
+  "server_messages": {
+    "last_active_format": "This is the item’s last format on sale: deactivate the item instead.",
+    "format_in_use": "This format has already been used: take it off sale instead.",
+    "format_foreign": "This format does not belong to this item.",
+    "existing_to_pool": "An existing format keeps its own stock: add a new format that draws from the shared stock.",
+    "detach_from_pool": "This format draws from the shared stock: it cannot be detached from it.",
+    "pool_missing": "Create the item’s shared stock first.",
+    "pool_without_format": "Add at least one format that draws from the shared stock.",
+    "content_missing": "Enter the format’s content.",
+    "content_positive": "The format’s content must be greater than 0.",
+    "drawing_initial_stock": "A format that draws from the shared stock has no stock of its own: enter the stock on the shared stock.",
+    "drawing_purchase_price": "The purchase price is entered on the shared stock, per unit.",
+    "drawing_threshold": "The alert threshold is set on the shared stock.",
+    "pool_stays_active": "Formats on sale draw from this shared stock: it stays active.",
+    "pool_in_use": "Formats draw from this shared stock: it cannot be deleted.",
+    "pool_initial_stock": "The shared stock changes through a stock entry or a stock count.",
+    "pool_not_deleted": "The shared stock cannot be deleted.",
+    "pool_unit_fixed": "The shared stock’s unit cannot change once created.",
+    "pool_unit_required": "Choose the shared stock’s unit.",
+    "pool_price": "The reference selling price per unit must be greater than 0.",
+    "pool_exists": "This item already has a shared stock.",
+    "pool_needs_formats": "The shared stock requires the formats table."
   }
 }

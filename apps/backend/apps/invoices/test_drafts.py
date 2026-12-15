@@ -335,3 +335,15 @@ def test_line_suggestions_list_catalog_then_previous_lines(ctx) -> None:
     api = APIClient()
     api.force_authenticate(intruder)
     assert api.get(reverse('invoice-line-suggestions'), {'q': 'nui'}).data == []
+
+
+@pytest.mark.django_db
+def test_line_suggestions_offer_the_formats_never_the_stock_pool(ctx) -> None:
+    from apps.stock.tests import honey
+
+    honey(ctx.shop, ctx.user)
+    response = ctx.api.get(reverse('invoice-line-suggestions'), {'q': 'miel'})
+    assert [row['description'] for row in response.data] == [
+        'Miel (Pot 250 g)', 'Miel (Seau 4 kg)',
+    ]
+    assert '~stock-commun' not in response.content.decode()

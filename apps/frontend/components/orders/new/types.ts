@@ -14,4 +14,6 @@ export type LineItem = {
   unit_price: string;
   /** Stock du format quand il a été ajouté (nouvelle ligne d'article) : avertit d'un passage en négatif. */
   stock?: string;
+  /** Format qui puise dans un stock commun : stock estimé, avertissement indicatif (D1). */
+  stockEstimated?: boolean;
 };

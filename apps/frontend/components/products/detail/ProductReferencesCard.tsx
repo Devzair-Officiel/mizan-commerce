@@ -2,13 +2,18 @@
 
 import { useTranslations } from 'next-intl';
 import { DetailRow } from '@/components/detail/DetailRow';
+import { isolateNumber } from '@/components/orders/OrderNumber';
 import { UNIT_NAMES } from '@/components/products/form/productFormSchema';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { useFormatMoney, useFormatNumber } from '@/lib/hooks/useFormat';
 import type { ProductDetail } from '@/lib/hooks/useProducts';
 import { activeFormats, sharedValue } from './productFormats';
 
-/** Carte « Références » : référence, code-barres, unité, prix d'achat et marge, communs aux formats. */
+/**
+ * Carte « Références » : référence, code-barres, unité, prix d'achat et marge, communs aux formats.
+ * Avec un stock commun, le prix d'achat est celui du stock commun, par unité (« 12,00 € / kg »),
+ * et la marge se calcule sur son prix de vente de référence par unité.
+ */
 export function ProductReferencesCard({ product, currency }: { product: ProductDetail; currency: string }) {
   const t = useTranslations('articles.sheet');
   const tc = useTranslations('stock.common');
@@ -21,13 +26,16 @@ export function ProductReferencesCard({ product, currency }: { product: ProductD
     !value ? (formats.length > 0 ? t('per_format') : tc('none')) : value.value ? render(value.value) : tc('none')
   );
   const unit = shared((v) => v.unit);
-  const selling = shared((v) => v.selling_price);
-  const purchase = shared((v) => v.purchase_price);
-  const purchaseLabel = (price: string) => {
+  const pool = product.stock_pool;
+  const selling = pool ? { value: pool.selling_price } : shared((v) => v.selling_price);
+  const purchase = pool ? { value: pool.purchase_price } : shared((v) => v.purchase_price);
+  const purchaseLabel = (value: string) => {
+    // Prix et unité lus de gauche à droite : en arabe, sans isolement, « 6,50 € / kg » devient « kg / € 6,50 ».
+    const price = pool ? isolateNumber(t('price_per_unit', { price: formatMoney(value, currency), unit: pool.unit })) : formatMoney(value, currency);
     const sale = Number(selling?.value);
-    if (!sale) return formatMoney(price, currency);
-    const margin = formatNumber(((sale - Number(price)) / sale) * 100, { maximumFractionDigits: 0 });
-    return t('purchase_margin', { price: formatMoney(price, currency), margin });
+    if (!sale) return price;
+    const margin = formatNumber(((sale - Number(value)) / sale) * 100, { maximumFractionDigits: 0 });
+    return t('purchase_margin', { price, margin });
   };
 
   return (

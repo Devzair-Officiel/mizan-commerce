@@ -123,3 +123,34 @@ class ContactUniquenessTest(TestCase):
         response = client_b.post(self.url, payload, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(ContactButton.objects.get(pk=response.data['id']).page, page_b)
+
+
+class StockPoolCatalogItemTest(TestCase):
+    """Vitrine : prix et rupture du premier format vendable, jamais du stock
+    commun (son prix est un prix de référence) ; la rupture suit le stock commun."""
+
+    def setUp(self):
+        from apps.stock.tests import honey
+
+        _, self.shop, self.page = _owner_with_page('pool-page@example.com', 'miel')
+        user = self.shop.members.get().user
+        self.pool, self.pot, _ = honey(self.shop, user)
+        self.item = PublicCatalogVisibility.objects.create(
+            page=self.page, product=self.pool.product,
+        )
+
+    def data(self) -> dict:
+        from .public_serializers import PublicCatalogItemSerializer
+
+        return PublicCatalogItemSerializer(self.item).data
+
+    def test_price_and_stock_of_the_first_sellable_format(self):
+        self.assertEqual(self.pool.position, 0)
+        data = self.data()
+        self.assertEqual((data['price'], data['is_out_of_stock']), ('50.00', False))
+
+    def test_out_of_stock_follows_the_pool(self):
+        from apps.stock.services import adjust_to_count
+
+        adjust_to_count(self.shop, self.shop.members.get().user, self.pool, 0)
+        self.assertTrue(self.data()['is_out_of_stock'])

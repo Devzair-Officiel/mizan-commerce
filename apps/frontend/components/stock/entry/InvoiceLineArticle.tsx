@@ -8,6 +8,7 @@ import type { OcrMatchingCandidate } from '@/lib/hooks/useOcr';
 import { cn } from '@/lib/utils';
 import { StockVariantCell } from '../StockVariantCell';
 import { InvoiceLinePickerSheet, type PickedVariant } from './InvoiceLinePickerSheet';
+import { associateLine } from './invoiceDefaults';
 import { InvoiceQuickCreateSheet } from './InvoiceQuickCreateSheet';
 import type { StockEntryForm } from './useStockEntryForm';
 
@@ -25,22 +26,16 @@ interface InvoiceLineArticleProps {
 export function InvoiceLineArticle({ form, index, candidates, currencyCode }: InvoiceLineArticleProps) {
   const t = useTranslations('stock.invoice');
   const [sheet, setSheet] = useState<'pick' | 'create' | null>(null);
-  const [variant, name, packaging, readLabel] = useWatch({
+  const [variant, name, packaging, readLabel, pool] = useWatch({
     control: form.control,
-    name: [`lines.${index}.variant`, `lines.${index}.name`, `lines.${index}.packaging`, `lines.${index}.readLabel`],
+    name: [`lines.${index}.variant`, `lines.${index}.name`, `lines.${index}.packaging`, `lines.${index}.readLabel`, `lines.${index}.pool`],
   });
-  const opts = { shouldDirty: true } as const;
-
-  function associate(picked: PickedVariant) {
-    form.setValue(`lines.${index}.name`, picked.name, opts);
-    form.setValue(`lines.${index}.packaging`, picked.packaging, opts);
-    form.setValue(`lines.${index}.variant`, picked.variant, { ...opts, shouldValidate: form.formState.isSubmitted });
-  }
+  const associate = (picked: PickedVariant) => associateLine(form, index, picked);
 
   const unassociated = variant ? undefined : {
     onCreate: () => setSheet('create'),
     onIgnore: () => {
-      form.setValue(`lines.${index}.ignored`, true, opts);
+      form.setValue(`lines.${index}.ignored`, true, { shouldDirty: true });
       // Après le démontage de la fenêtre, viser la ligne visible (carte ou tableau).
       requestAnimationFrame(() => {
         const buttons = document.querySelectorAll<HTMLButtonElement>(`[data-invoice-restore="${index}"]`);
@@ -55,7 +50,7 @@ export function InvoiceLineArticle({ form, index, candidates, currencyCode }: In
         aria-label={variant ? t('change_article', { label: readLabel }) : t('choose_article_for', { label: readLabel })}
         className={cn('flex w-full min-w-0 items-center gap-2 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           variant ? 'rounded-lg' : 'h-9.5 rounded-xl border border-amber-500/60 bg-background px-3 text-sm font-medium text-foreground')}>
-        {variant ? <StockVariantCell productName={name} packagingName={packaging} /> : <span className="flex-1 truncate">{t('choose_article')}</span>}
+        {variant ? <StockVariantCell productName={name} packagingName={packaging} stockPool={pool} /> : <span className="flex-1 truncate">{t('choose_article')}</span>}
         <ChevronDown size={16} aria-hidden className="shrink-0 text-muted-foreground" />
       </button>
       {sheet === 'pick' && (

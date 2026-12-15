@@ -6,6 +6,7 @@ import { productPickQueryOptions } from '@/lib/hooks/useProducts';
 import { isDefaultVariant } from '@/lib/products';
 import { DesktopAddButton } from '@/components/orders/new/DesktopAddButton';
 import type { LineItem } from '@/components/orders/new/types';
+import { useVariantStockLabel } from '@/components/orders/picker/useVariantStockLabel';
 import { variantPick, type VariantPick } from '@/components/orders/picker/variantPick';
 import { SkeletonRows } from '@/components/ui/SkeletonRows';
 
@@ -15,6 +16,7 @@ export function DesktopInlineVariants({ productId, items, onPick, money }: {
   onPick: (pick: VariantPick) => void; money: (v: number | string) => string;
 }) {
   const t = useTranslations('orders.picker');
+  const stockLabel = useVariantStockLabel();
   const { data: product, isError } = useQuery(productPickQueryOptions(productId));
 
   if (isError) return <p className="px-5 py-3 text-xs text-destructive">{t('add_error')}</p>;
@@ -32,7 +34,7 @@ export function DesktopInlineVariants({ productId, items, onPick, money }: {
               {!isDefault && <span className="text-sm text-foreground">{v.packaging_name}</span>}
               <span className={`${isDefault ? '' : 'ms-2 '}text-[0.8125rem] tabular-nums ${out ? 'text-destructive' : 'text-muted-foreground'}`}>
                 {money(v.selling_price)}
-                {product.type === 'product' && <> · {out ? t('out_of_stock') : t('stock_label', { qty: v.stock_quantity })}</>}
+                {product.type === 'product' && <> · {out ? t('out_of_stock') : stockLabel(v)}</>}
               </span>
             </div>
             <DesktopAddButton name={`${product.name} – ${v.packaging_name}`} qty={qtyInCart} onClick={() => onPick(pick)} />

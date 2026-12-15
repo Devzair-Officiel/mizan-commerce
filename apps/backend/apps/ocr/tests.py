@@ -3947,3 +3947,169 @@ class InvoiceUnrecognisedLineTest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(self._memory(), [])
         self.assertFalse(StockMovement.objects.exists())
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Stock commun (lot 2b) : candidat à part entière, sans préremplissage ; les
+# formats qui y puisent ne reçoivent jamais une facture.
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+def _candidate(variant: ProductVariant, **extra: object) -> dict:
+    return {
+        'variant_id': str(variant.pk), 'product_id': str(variant.product_id),
+        'product_name': variant.product.name,
+        'packaging_name': variant.display_packaging_name,
+        'match_kind': 'name_exact', 'similarity_score': 100, **extra,
+    }
+
+
+class StockPoolOcrTest(TestCase):
+    URL_NAME = 'ocr-result-validate'
+    _url = ValidateInvoiceReviewViewTest._url
+    _make_done_ocr = ValidateInvoiceReviewViewTest._make_done_ocr
+    _line = ValidateInvoiceReviewViewTest._line
+    _post = ValidateInvoiceReviewViewTest._post
+
+    def setUp(self) -> None:
+        from apps.stock.tests import honey
+
+        self.client = APIClient()
+        self.owner, self.shop = make_user_shop('ocr-pool@example.com')
+        self.document = make_document(self.shop, self.owner)
+        self.pool, self.pot, self.bucket = honey(self.shop, self.owner)
+        jam = _make_product(self.shop, 'Confiture')
+        self.jam = _make_variant(self.shop, jam, 'Pot')
+
+    def _match(self, *descriptions: str) -> list:
+        from .matching import match_invoice_lines_to_variants
+
+        extraction = _invoice_extraction([_invoice_line(d) for d in descriptions])
+        result = match_invoice_lines_to_variants(shop_id=self.shop.id, extraction=extraction)  # noqa: E501
+        return result.lines
+
+    def test_pool_is_a_candidate_drawing_formats_never(self) -> None:
+        pool_line, bucket_line = self._match('Miel', 'Miel Seau 4 kg')
+        (candidate,) = pool_line.candidates
+        self.assertEqual(
+            (candidate.variant_id, candidate.packaging_name, candidate.unit, candidate.is_stock_pool),  # noqa: E501
+            (str(self.pool.pk), '', 'kg', True),
+        )
+        drawing = {str(self.pot.pk), str(self.bucket.pk)}
+        for line in (pool_line, bucket_line):
+            ids = {c.variant_id for c in line.candidates}
+            self.assertFalse(ids & drawing)
+
+    def _match_ref(self, description: str, reference: str | None = None) -> object:
+        from .matching import match_invoice_lines_to_variants
+
+        extraction = _invoice_extraction([
+            _invoice_line(description, supplier_reference=reference),
+        ])
+        result = match_invoice_lines_to_variants(shop_id=self.shop.id, extraction=extraction)  # noqa: E501
+        return result.lines[0]
+
+    def test_drawing_format_references_and_name_point_to_the_pool(self) -> None:
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(
+            barcode='3760000000042', sku='SEAU-4',
+        )
+        drawing = {str(self.pot.pk), str(self.bucket.pk)}
+        cases = (
+            ('Seau miel', '3760000000042', 'barcode_exact'),
+            ('Seau miel', 'SEAU-4', 'sku_exact'),
+            ('Miel Seau 4 kg', None, None),
+        )
+        for description, reference, kind in cases:
+            with self.subTest(reference=reference or description):
+                line = self._match_ref(description, reference)
+                association = line.association
+                self.assertIsNotNone(association)
+                self.assertEqual(
+                    (association.variant_id, association.is_stock_pool, association.unit),  # noqa: E501
+                    (str(self.pool.pk), True, 'kg'),
+                )
+                if kind:
+                    self.assertEqual(line.candidates[0].match_kind, kind)
+                ids = [c.variant_id for c in line.candidates]
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertFalse(set(ids) & drawing)
+
+    def test_pool_found_twice_is_not_ambiguous(self) -> None:
+        # Même code-barres sur le stock commun et sur deux formats qui y puisent.
+        ProductVariant.objects.filter(
+            pk__in=[self.pool.pk, self.pot.pk, self.bucket.pk],
+        ).update(barcode='3760000000042')
+        line = self._match_ref('Fourniture', '3760000000042')
+        self.assertEqual(line.association.variant_id, str(self.pool.pk))
+        self.assertEqual([c.variant_id for c in line.candidates], [str(self.pool.pk)])
+
+    def test_inactive_drawing_format_is_not_matched(self) -> None:
+        ProductVariant.objects.filter(pk=self.bucket.pk).update(
+            barcode='3760000000042', is_active=False,
+        )
+        line = self._match_ref('Fourniture', '3760000000042')
+        self.assertIsNone(line.association)
+        self.assertEqual(line.candidates, [])
+
+    def test_foreign_drawing_format_is_never_matched(self) -> None:
+        from apps.stock.tests import honey
+
+        other, foreign_shop = make_user_shop('ocr-pool-voisin@example.com')
+        _, _, foreign_bucket = honey(foreign_shop, other)
+        ProductVariant.objects.filter(pk=foreign_bucket.pk).update(barcode='3760000000099')  # noqa: E501
+        line = self._match_ref('Fourniture', '3760000000099')
+        self.assertIsNone(line.association)
+        self.assertEqual(line.candidates, [])
+
+    def test_pool_candidate_is_never_prefilled(self) -> None:
+        ocr = self._make_done_ocr(lines_count=1)
+        ocr.structured_data['invoice']['lines'][0].update(quantity='2', unit_price='230.00')  # noqa: E501
+        pool = _candidate(self.pool, unit='kg', is_stock_pool=True)
+        ocr.structured_data['matching']['lines'] = [{
+            'invoice_line_index': 0,
+            # Candidat d'avant le stock commun : sans `unit` ni `is_stock_pool`.
+            'candidates': [pool, _candidate(self.jam)],
+            'association': pool,
+        }]
+        ocr.save(update_fields=['structured_data'])
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.get(f'/api/ocr/results/{ocr.pk}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        line = response.data['matching']['lines'][0]
+        invoice_line = response.data['invoice']['lines'][0]
+
+        def unit_and_prefill(candidate: dict) -> tuple:
+            return tuple(candidate[key] for key in (
+                'unit', 'is_stock_pool', 'prefill_quantity', 'prefill_unit_price',
+            ))
+
+        for candidate in (line['candidates'][0], line['association']):
+            self.assertEqual(unit_and_prefill(candidate), ('kg', True, None, None))
+        self.assertEqual(
+            unit_and_prefill(line['candidates'][1]),
+            ('piece', False, invoice_line['quantity'], invoice_line['unit_price']),
+        )
+        self.assertNotIn('~stock-commun', response.content.decode())
+
+    def test_review_on_a_drawing_format_is_a_400(self) -> None:
+        from apps.stock.services import DRAWING_VARIANT_MESSAGE
+
+        ocr = self._make_done_ocr(lines_count=1)
+        for variant in (self.pot, self.bucket):
+            with self.subTest(variant=variant.packaging_name):
+                payload = {'lines': [self._line(index=0, variant_id=variant.pk)]}
+                response = self._post(ocr.pk, payload)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data['detail'], DRAWING_VARIANT_MESSAGE)
+        ocr.refresh_from_db()
+        self.assertNotIn('review', ocr.structured_data)
+
+    def test_review_on_the_pool_is_accepted(self) -> None:
+        ocr = self._make_done_ocr(lines_count=1)
+        payload = {'lines': [self._line(
+            index=0, variant_id=self.pool.pk, quantity='8.000', unit_price='8.00',
+            line_total='64.00',
+        )]}
+        response = self._post(ocr.pk, payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertNotIn('~stock-commun', response.content.decode())

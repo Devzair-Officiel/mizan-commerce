@@ -16,7 +16,10 @@ interface FormatsFooterProps {
   className?: string;
 }
 
-/** Sous le tableau : « + Ajouter un format » et le nombre de formats avec le total du stock initial. */
+/**
+ * Sous le tableau : « + Ajouter un format » et le nombre de formats avec le total du stock initial
+ * (en stock commun, le stock se lit dans sa carte : le nombre de formats seulement).
+ */
 export function FormatsFooter({ formats, unit, mode, className = '' }: FormatsFooterProps) {
   const t = useTranslations('articles.form');
   const formatNumber = useFormatNumber();
@@ -30,7 +33,7 @@ export function FormatsFooter({ formats, unit, mode, className = '' }: FormatsFo
         {t('format_add')}
       </button>
       <p className="text-[0.8125rem] text-muted-foreground" aria-live="polite">
-        {mode === 'create' || total > 0
+        {!formats.common && (mode === 'create' || total > 0)
           ? t('formats_count_stock', { count, quantity: total, stock: formatNumber(total, { maximumFractionDigits: 3 }), unit })
           : t('formats_count', { count })}
       </p>

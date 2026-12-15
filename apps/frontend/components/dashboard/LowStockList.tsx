@@ -3,15 +3,18 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle } from 'lucide-react';
-import { formatStock } from '@/lib/hooks/useProducts';
 import { SectionCard } from '@/components/ui/SectionCard';
+import { useStockFormat } from '@/components/stock/useStockFormat';
 import { isDefaultVariant } from '@/lib/products';
+import { stockQuantityValues } from '@/lib/stockQuantity';
 import type { ProductSummary } from '@/lib/hooks/useDashboard';
 
 interface Props { count: number; items: ProductSummary[]; outOfStockCount: number; }
 
 export function LowStockList({ count, items, outOfStockCount: _out }: Props) {
   const t = useTranslations('dashboard.low_stock');
+  const tc = useTranslations('stock.common');
+  const f = useStockFormat();
 
   if (count === 0) {
     return (
@@ -30,14 +33,16 @@ export function LowStockList({ count, items, outOfStockCount: _out }: Props) {
       <div className="divide-y divide-border">
         {items.map((p) => {
           const qty = parseFloat(p.stock_quantity);
-          const stockText = formatStock(p.stock_quantity, p.unit, { baseQuantity: p.base_quantity, packagingName: p.variant_name });
-          const showVariant = !isDefaultVariant(p.variant_name);
+          const stockText = tc('stock_quantity', stockQuantityValues(
+            p.stock_quantity, p.unit, (n) => f.quantity(n), { baseQuantity: p.base_quantity, packagingName: p.variant_name },
+          ));
+          const variantName = p.is_stock_pool ? tc('stock_pool') : isDefaultVariant(p.variant_name) ? null : p.variant_name;
           return (
             <div key={p.variant_id} className="flex items-center gap-3 px-5 py-3.5">
               <Link href={`/products/${p.id}`} className="flex-1 min-w-0 hover:opacity-80 transition-opacity">
                 <p className="text-sm font-semibold text-foreground truncate">{p.name}</p>
-                {showVariant && (
-                  <p className="text-[0.8125rem] text-muted-foreground truncate">{p.variant_name}</p>
+                {variantName && (
+                  <p dir="auto" className="text-[0.8125rem] text-muted-foreground truncate">{variantName}</p>
                 )}
               </Link>
               <div className="flex items-center gap-2 shrink-0">

@@ -21,7 +21,8 @@ def _qs_orders_to_prepare(shop: Shop):
 
 
 def _qs_low_stock(shop: Shop):
-    return ProductVariant.objects.filter(
+    # Le stock commun a sa ligne ; un format qui y puise n'est jamais en rupture.
+    return ProductVariant.objects.own_stock().filter(
         shop=shop,
         is_active=True,
         product__is_active=True,
@@ -288,6 +289,7 @@ def _build_low_stock(shop: Shop) -> dict:
         qs.values(
             'id',
             'packaging_name',
+            'is_stock_pool',
             'unit',
             'base_quantity',
             'stock_quantity',
@@ -301,7 +303,9 @@ def _build_low_stock(shop: Shop) -> dict:
             'id': row['product_id'],
             'variant_id': row['id'],
             'name': row['product__name'],
-            'variant_name': row['packaging_name'],
+            # Nom interne du stock commun jamais affiché : l'interface le nomme.
+            'variant_name': '' if row['is_stock_pool'] else row['packaging_name'],
+            'is_stock_pool': row['is_stock_pool'],
             'unit': row['unit'],
             'base_quantity': row['base_quantity'],
             'stock_quantity': row['stock_quantity'],
@@ -421,12 +425,13 @@ def _search_products(shop: Shop, q: str) -> dict:
             | Q(variants__barcode__icontains=q)
         )
         .distinct()
-        .prefetch_related('variants')
+        .prefetch_related('variants__stock_source')
     )
     total = qs.count()
     items = []
     for p in qs[:_SEARCH_LIMIT]:
-        variants = [v for v in p.variants.all() if v.is_active]
+        # Formats vendables : le stock commun ne se vend pas.
+        variants = [v for v in p.variants.all() if v.is_active and not v.is_stock_pool]  # noqa: E501
         min_price = min((v.selling_price for v in variants), default=None)
         ref = next((v.sku or v.barcode for v in variants if v.sku or v.barcode), '')
         items.append(

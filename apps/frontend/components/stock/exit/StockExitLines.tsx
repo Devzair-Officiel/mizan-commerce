@@ -10,16 +10,18 @@ import type { StockExitForm, StockExitValues } from './useStockExitForm';
 interface StockExitLinesProps {
   form: StockExitForm;
   lines: UseFieldArrayReturn<StockExitValues, 'lines'>;
+  /** Ligne dont la quantité reçoit le focus à l'ouverture (stock commun prérempli). */
+  autoFocusIndex?: number;
 }
 
 /** Lignes de la sortie : tableau sur desktop, cartes sur mobile (une seule vue montée). */
-export function StockExitLines({ form, lines }: StockExitLinesProps) {
+export function StockExitLines({ form, lines, autoFocusIndex }: StockExitLinesProps) {
   const t = useTranslations('stock.exit');
   const te = useTranslations('stock.entry');
   const isDesktop = useIsDesktop();
   const counting = useWatch({ control: form.control, name: 'reason' }) === 'adjustment';
   if (isDesktop === undefined || lines.fields.length === 0) return null;
-  const props = (index: number) => ({ form, index, onRemove: () => lines.remove(index) });
+  const props = (index: number) => ({ form, index, onRemove: () => lines.remove(index), autoFocusQuantity: index === autoFocusIndex });
 
   if (!isDesktop) {
     return (

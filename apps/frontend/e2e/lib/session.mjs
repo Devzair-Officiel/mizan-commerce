@@ -23,6 +23,8 @@ export const INVOICES_EMAIL = 'e2e-invoices@example.com';
 export const INVOICE_EDITOR_EMAIL = 'e2e-invoice-editor@example.com';
 /** Boutique réservée à audit-quotes : aucun devis au départ, la liste vide et son compte y sont vérifiés. */
 export const QUOTES_EMAIL = 'e2e-quotes@example.com';
+/** Boutique réservée à audit-stock-values : aucun article, les valeurs du stock y sont celles de l'audit seul. */
+export const VALUES_EMAIL = 'e2e-values@example.com';
 export const PASSWORD = process.env.AUDIT_PASSWORD ?? 'Mizan1234!';
 
 const ALL_VIEWPORTS = [

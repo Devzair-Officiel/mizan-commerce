@@ -7,6 +7,7 @@ import { productPickQueryOptions, type ProductVariant } from '@/lib/hooks/usePro
 import { useShop } from '@/lib/hooks/useShop';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
 import { isDefaultVariant } from '@/lib/products';
+import { useVariantStockLabel } from './useVariantStockLabel';
 import { variantPick, type VariantPick } from './variantPick';
 import { SkeletonRows } from '@/components/ui/SkeletonRows';
 
@@ -30,6 +31,7 @@ function BackButton({ onBack, label }: { onBack: () => void; label: string }) {
 
 export function VariantView({ productId, onBack, onPick }: VariantViewProps) {
   const t = useTranslations('orders.picker');
+  const stockLabel = useVariantStockLabel();
   const { data: product, isLoading, isError } = useQuery(productPickQueryOptions(productId));
   const { data: shop } = useShop();
   const formatMoney = useFormatMoney();
@@ -72,7 +74,7 @@ export function VariantView({ productId, onBack, onPick }: VariantViewProps) {
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {money(v.selling_price)}
                   {product.type === 'product' && (
-                    <>{' · '}<span className={out ? 'text-destructive' : v.is_low_stock ? 'text-amber-700 dark:text-amber-400' : ''}>{out ? t('out_of_stock') : t('stock_label', { qty: v.stock_quantity })}</span></>
+                    <>{' · '}<span className={out ? 'text-destructive' : v.is_low_stock ? 'text-amber-700 dark:text-amber-400' : ''}>{out ? t('out_of_stock') : stockLabel(v)}</span></>
                   )}
                 </span>
               </div>

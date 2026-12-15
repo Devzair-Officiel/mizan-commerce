@@ -1220,17 +1220,32 @@ class StockPoolProtectionTest(_StockPoolCase):
         self.assertNotIsInstance(raised.exception, RestrictedError)
         self.assertIn('stock_source', str(raised.exception))
 
-    def test_sync_cannot_remove_or_deactivate_the_pool(self):
+    def test_sync_keeps_the_pool_absent_from_the_form(self):
+        """Le stock commun n'est pas une ligne du formulaire : son absence ne le
+        supprime pas ; un format inutilisé absent, lui, est supprimé."""
+        unused = self.format('Pot 500 g', 'g', '500')
         bucket = {'id': self.bucket.pk, 'packaging_name': 'Seau 4 kg'}
-        with self.assertRaisesMessage(self.ValidationError, 'puisent dans ce stock commun'):  # noqa: E501
-            self.services.sync_variants(self.product, self.user, [bucket])
-        pool = {'id': self.pool.pk, 'packaging_name': self.pool.packaging_name}
-        with self.assertRaisesMessage(self.ValidationError, 'il reste actif'):
-            self.services.sync_variants(
-                self.product, self.user, [{**pool, 'is_active': False}, bucket],
-            )
+        self.services.sync_variants(self.product, self.user, [bucket])
         self.pool.refresh_from_db()
         self.assertTrue(self.pool.is_active)
+        self.assertEqual(self.pool.stock_quantity, Decimal('87.250'))
+        self.bucket.refresh_from_db()
+        self.assertEqual(self.bucket.stock_source_id, self.pool.pk)
+        self.assertFalse(self.Variant.objects.filter(pk=unused.pk).exists())
+
+    def test_sync_cannot_modify_or_deactivate_the_pool(self):
+        """Une ligne qui porte l'id du stock commun est refusée ; la
+        désactivation par le formulaire du format : test_patch_pool_deactivation_refused."""  # noqa: E501
+        bucket = {'id': self.bucket.pk, 'packaging_name': 'Seau 4 kg'}
+        pool = {'id': self.pool.pk, 'packaging_name': 'Vrac', 'is_active': False}
+        with self.assertRaisesMessage(self.ValidationError, "n'appartient pas à cet article"):  # noqa: E501
+            self.services.sync_variants(self.product, self.user, [pool, bucket])
+        self.pool.refresh_from_db()
+        from .constants import STOCK_POOL_NAME
+
+        self.assertEqual(
+            (self.pool.is_active, self.pool.packaging_name), (True, STOCK_POOL_NAME),
+        )
 
     def test_unused_article_deleted_with_its_pool_and_formats(self):
         self.services.delete_unused_product(self.product)
@@ -1279,3 +1294,42 @@ class StockPoolProtectionTest(_StockPoolCase):
         self.assertEqual(self.bucket.unit, 'kg')
         response = self.patch(self.bucket, {'selling_price': '45.00'})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class StockPoolReadingsTest(_StockPoolCase):
+    """Lot 2a : listes et fiche de l'article. Le stock commun porte le stock,
+    pas le prix ; un format qui y puise n'ajoute rien au stock."""
+
+    def setUp(self):
+        super().setUp()
+        self.services.set_stock_source(self.bucket, self.pool)
+        self.Variant.objects.filter(pk=self.pool.pk).update(purchase_price='8.00')
+
+    def stats(self):
+        return self.services.products_with_stats(self.shop).get(pk=self.product.pk)
+
+    def test_list_price_and_stock(self):
+        # Même un stock resté sur un format qui puise (donnée ancienne) est ignoré.
+        self.Variant.objects.filter(pk=self.bucket.pk).update(stock_quantity=-2)
+        stats = self.stats()
+        self.assertEqual(
+            (stats.min_price, stats.total_stock, stats.has_stock, stats.has_negative),
+            (Decimal('50.00'), Decimal('87.250'), True, False),
+        )
+        self.Variant.objects.filter(pk=self.pool.pk).update(low_stock_threshold=100)
+        self.assertTrue(self.stats().has_low)
+
+    def test_article_totals_count_the_pool_once(self):
+        self.Variant.objects.filter(pk=self.bucket.pk).update(stock_quantity=5)
+        product = Product.objects.prefetch_related('variants').get(pk=self.product.pk)
+        self.assertEqual(
+            self.services.product_stock_totals(product),
+            {'quantity': Decimal('87.250'), 'purchase_value': Decimal('698.00')},
+        )
+
+    def test_pool_is_not_a_sellable_format(self):
+        self.assertFalse(self.services.is_last_active_variant(self.pool))
+        self.assertTrue(self.services.is_last_active_variant(self.bucket))
+        pot = self.format('Pot 250 g', 'g', '250')
+        self.assertFalse(self.services.is_last_active_variant(self.bucket))
+        self.assertFalse(self.services.is_last_active_variant(pot))

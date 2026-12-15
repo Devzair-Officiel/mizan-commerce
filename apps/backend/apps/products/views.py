@@ -25,6 +25,10 @@ from .serializers import (  # noqa: E402
     ServiceFromInvoiceLineSerializer,
 )
 
+# Fiche et liste : photos, formats et le stock commun de chaque format qui y
+# puise (son état en dépend), sans requête par format.
+_PRODUCT_PREFETCH = ('images', 'variants__stock_source')
+
 
 class ProductListCreateView(generics.ListCreateAPIView):
     permission_classes = (IsAuthenticated, HasProductsModule)
@@ -46,7 +50,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         qs = products_with_stats(get_shop(self.request.user))
         return services.filter_products(qs, self.request.query_params).prefetch_related(
-            'images', 'variants',
+            *_PRODUCT_PREFETCH,
         )
 
     def perform_create(self, serializer):
@@ -55,10 +59,14 @@ class ProductListCreateView(generics.ListCreateAPIView):
         rows = data.pop('variants', [])
         variant = data.pop('variant', None)
         initial_stock = data.pop('initial_stock', None)
+        stock_pool = data.pop('stock_pool', None)
         if variant is not None:
             rows = [{**variant, 'initial_stock': initial_stock}]
         user = self.request.user
-        serializer.instance = services.create_product(shop, user, data, rows)
+        product = services.create_product(shop, user, data, rows, stock_pool)
+        serializer.instance = (
+            Product.objects.prefetch_related(*_PRODUCT_PREFETCH).get(pk=product.pk)
+        )
 
 
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -72,7 +80,7 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         shop = get_shop(self.request.user)
-        return Product.objects.filter(shop=shop).prefetch_related('images', 'variants')
+        return Product.objects.filter(shop=shop).prefetch_related(*_PRODUCT_PREFETCH)
 
     def update(self, request, *args, **kwargs):
         kwargs['partial'] = kwargs.get('partial', False)
@@ -86,10 +94,14 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Response(serializer.data)
 
     def perform_update(self, serializer: ProductSerializer) -> None:
-        """Informations et, avec `variants`, tableau des formats : tout ou rien."""
+        """Informations et, avec `stock_pool` ou `variants`, stock commun et
+        tableau des formats : tout ou rien."""
         data = dict(serializer.validated_data)
         rows = data.pop('variants', None)
-        product = services.update_product(serializer.instance, self.request.user, data, rows)  # noqa: E501
+        stock_pool = data.pop('stock_pool', services.UNCHANGED)
+        product = services.update_product(
+            serializer.instance, self.request.user, data, rows, stock_pool,
+        )
         # Relue : les formats préchargés avant la synchronisation sont périmés.
         serializer.instance = self.get_queryset().get(pk=product.pk)
 
@@ -192,8 +204,9 @@ class ProductVariantListCreateView(generics.ListCreateAPIView):
         return generics.get_object_or_404(Product.objects.filter(shop=shop), pk=self.kwargs['pk'])  # noqa: E501
 
     def get_queryset(self):
+        # Formats vendables : le stock commun se lit sur la fiche (`stock_pool`).
         product = self._get_product()
-        return product.variants.all()
+        return product.variants.filter(is_stock_pool=False).select_related('stock_source')  # noqa: E501
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
@@ -221,7 +234,9 @@ class ProductVariantDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         shop = get_shop(self.request.user)
-        return ProductVariant.objects.filter(shop=shop, product__pk=self.kwargs['pk'])
+        return ProductVariant.objects.filter(
+            shop=shop, product__pk=self.kwargs['pk'],
+        ).select_related('product', 'stock_source')
 
     def update(self, request, *args, **kwargs):
         # stock_quantity est un cache dérivé des mouvements, non modifiable directement

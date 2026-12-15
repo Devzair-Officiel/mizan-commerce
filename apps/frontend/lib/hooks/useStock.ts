@@ -27,7 +27,10 @@ export type StockMovementGroup = 'in' | 'out' | 'reservation' | 'release' | 'adj
 export interface StockMovement {
   id: string;
   variant: string;
+  /** Vide pour un stock commun (`is_stock_pool`) : jamais le nom interne. */
   variant_name: string;
+  /** Mouvement du stock commun : quantité dans son unité (kg, L, pièces). */
+  is_stock_pool: boolean;
   product_id: string;
   product_name: string;
   unit: ProductUnit;
@@ -91,12 +94,26 @@ export function useStockMovementsInfinite(filters: Omit<StockMovementsFilters, '
 
 // ── Niveaux ─────────────────────────────────────────────────────────────────
 
-/** Un format suivi : article actif, stock dérivé des mouvements. */
+/** Format qui puise dans un stock commun, sous la ligne de ce stock commun. */
+export interface DrawingFormat {
+  packaging_name: string;
+  /** Formats entiers que permet le stock commun (« environ 21 »), négatif si le stock l'est. */
+  available_quantity: string;
+}
+
+/** Un format suivi (ou un stock commun) : article actif, stock dérivé des mouvements. */
 export interface StockLevel {
   id: string;
   product_id: string;
   product_name: string;
+  /** Vide pour un stock commun : jamais le nom interne. */
   packaging_name: string;
+  /** Stock commun d'un article : quantité, seuil et prix d'achat dans son unité. */
+  is_stock_pool: boolean;
+  /** Formats actifs qui puisent dans ce stock commun ; vide pour un format. */
+  drawing_formats: DrawingFormat[];
+  /** Format qui puise par lequel la recherche a trouvé ce stock commun (« via Seau 4 kg »), sinon `null`. */
+  via: string | null;
   unit: ProductUnit;
   sku: string;
   barcode: string;
@@ -147,6 +164,9 @@ export function useStockLevelsFacets(filters: Omit<StockLevelsFilters, 'page' | 
 }
 
 export interface StockLevelsSummary {
+  /** Lignes de la page Stock (le stock commun en est une). */
+  levels: number;
+  /** Formats suivis : stock propre ou puisé dans un stock commun ; le stock commun n'en est pas un. */
   formats: number;
   negative: number;
   out_of_stock: number;

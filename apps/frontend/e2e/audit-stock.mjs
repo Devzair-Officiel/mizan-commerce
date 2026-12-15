@@ -4,7 +4,10 @@
  *   en négatif (avertissement dans la nouvelle commande, filtre et indicateur « Négatif »), l'entrée
  *   rapide le régularise ; entrée de 3 articles à la main ; facture en PDF avec une ligne associée à la
  *   main, un article créé depuis sa ligne et des frais de port ignorés, puis facture suivante du même
- *   fournisseur (photo) associée et ignorée toute seule, ligne rétablie ; sortie pour casse refusée au-delà du
+ *   fournisseur (photo) associée et ignorée toute seule, ligne rétablie ; facture dont la ligne « 2 seaux »
+ *   est associée à un stock commun : quantité et prix vides, en kg, erreur claire à l'envoi, puis retour à
+ *   un article compté (quantité et prix lus repris) ; « + Entrée » d'un format qui puise (`?variant=`) :
+ *   stock commun prérempli, quantité vide et focalisée ; sortie pour casse refusée au-delà du
  *   stock ; correction d'inventaire ; suppression d'un article jamais utilisé, refus pour un article vendu ;
  * - écrans du stock en français et en arabe, clair et sombre : console propre, aucun élément imbriqué ;
  * - boutique de services : ni page ni entrée Stock.
@@ -57,7 +60,7 @@ async function addBySearch(page, query) {
   await search.fill(query);
   await page.getByRole('option').first().waitFor();
   await search.press('Enter');
-  await page.getByRole('textbox', { name: fmt('fr', 'stock.entry.line_quantity', { label: query }), exact: true }).filter({ visible: true }).waitFor();
+  await page.getByRole('textbox', { name: fmt('fr', 'stock.entry.line_quantity', { label: query, unit: 'piece' }), exact: true }).filter({ visible: true }).waitFor();
 }
 
 /** Bouton principal du formulaire (le bouton flottant sur mobile, sous la carte sur desktop). */
@@ -74,9 +77,10 @@ async function checkSaleWarning(page, ctx, article) {
   if (ctx.viewport.mobile) await button(page, fmt('fr', 'orders.picker.view_cart', { count: 1 })).click();
   // Stock de 1 : la deuxième unité le dépasse.
   await button(page, t('orders.new.increase_aria')).first().click();
-  const warning = visible(page.getByText(t('orders.new.stock_negative_warning'), { exact: true })).first();
+  const warningText = fmt('fr', 'orders.new.stock_negative_warning', { estimated: 'no' });
+  const warning = visible(page.getByText(warningText, { exact: true })).first();
   const shown = await warning.waitFor({ timeout: 5000 }).then(() => true, () => false);
-  report.check(shown, `${ctx.label} : nouvelle commande — 2 unités pour un stock de 1, ajout accepté, « ${t('orders.new.stock_negative_warning')} »`);
+  report.check(shown, `${ctx.label} : nouvelle commande — 2 unités pour un stock de 1, ajout accepté, « ${warningText} »`);
 }
 
 /** Une vente (commande enregistrée) fait passer le format en négatif ; filtre et indicateur « Négatif ». */
@@ -125,11 +129,11 @@ async function checkManualEntry(page, ctx, articles) {
   const before = await Promise.all(articles.map((a) => stockOf(page, a.variants[0].id)));
   for (const a of articles) await addBySearch(page, a.name);
   for (const [i, a] of articles.entries()) {
-    await page.getByRole('textbox', { name: fmt('fr', 'stock.entry.line_quantity', { label: a.name }), exact: true }).filter({ visible: true }).fill(String(i + 2));
+    await page.getByRole('textbox', { name: fmt('fr', 'stock.entry.line_quantity', { label: a.name, unit: 'piece' }), exact: true }).filter({ visible: true }).fill(String(i + 2));
   }
   const units = 2 + 3 + 4;
-  await submitButton(page, fmt('fr', 'stock.entry.submit', { units, unitsLabel: String(units) })).click();
-  const toast = await toastShown(page, fmt('fr', 'stock.entry.success', { count: 3, units, unitsLabel: String(units) }));
+  await submitButton(page, fmt('fr', 'stock.entry.submit', { quantities: pieces(units) })).click();
+  const toast = await toastShown(page, fmt('fr', 'stock.entry.success', { count: 3, quantities: pieces(units) }));
   const after = await Promise.all(articles.map((a) => stockOf(page, a.variants[0].id)));
   report.check(toast && after.every((s, i) => s === before[i] + i + 2),
     `${ctx.label} : entrée de 3 articles à la main (+2, +3, +4), notification, stocks mis à jour`);
@@ -157,6 +161,8 @@ const chooseFor = (page, word) => visible(page.getByRole('button', {
 const pickerAction = (sheet, key) => sheet.getByRole('button', { name: new RegExp(`^${reEscape(msg('fr', `stock.invoice.${key}`))}`) });
 
 const amountOf = (value) => Number(value.replace(',', '.'));
+/** Total de pied d'une entrée en pièces seulement : « 13 unités ». */
+const pieces = (units) => fmt('fr', 'stock.common.quantity_units', { units, unitsLabel: String(units) });
 
 /** Ligne associée à un article existant par la recherche de la fenêtre. */
 async function pickExisting(page, word, article) {
@@ -225,8 +231,8 @@ async function checkInvoice(page, browser, ctx, { known, other, stamp, created }
   report.check(await page.locator('[data-invoice-restore]:focus').count() === 1,
     `${ctx.label} : ignorer une ligne place le focus sur « Rétablir »`);
   const before = await stockOf(page, other.variants[0].id);
-  await submitButton(page, fmt('fr', 'stock.entry.submit', { units: 13, unitsLabel: '13' })).click();
-  const toast = await toastShown(page, fmt('fr', 'stock.invoice.success', { count: 3, units: 13, unitsLabel: '13' }));
+  await submitButton(page, fmt('fr', 'stock.entry.submit', { quantities: pieces(13) })).click();
+  const toast = await toastShown(page, fmt('fr', 'stock.invoice.success', { count: 3, quantities: pieces(13) }));
   report.check(ignored && toast && await stockOf(page, other.variants[0].id) === before + 6 && await stockOf(page, article.variant) === 3,
     `${ctx.label} : frais de port « Ignorée », facture enregistrée sans eux (+6 sur l'article choisi, +3 sur l'article créé)`);
 
@@ -236,7 +242,7 @@ async function checkInvoice(page, browser, ctx, { known, other, stamp, created }
 /** Facture suivante du même fournisseur : associations et ligne ignorée retrouvées ; « Rétablir » puis ignorer à nouveau. */
 async function checkNextInvoice(page, browser, ctx, { supplier, number, lines, article }) {
   await readInvoice(page, browser, { supplier, number: `FA-${number}-2`, date: '04/10/2026', lines });
-  const ready = submitButton(page, fmt('fr', 'stock.entry.submit', { units: 9, unitsLabel: '9' }));
+  const ready = submitButton(page, fmt('fr', 'stock.entry.submit', { quantities: pieces(9) }));
   report.check(await badgeCount(page, 'to_associate') === 0 && await badgeCount(page, 'ignored') === 1 && await ready.isEnabled(),
     `${ctx.label} : facture suivante du même fournisseur — articles associés et frais de port ignorés tout seuls`);
 
@@ -248,8 +254,74 @@ async function checkNextInvoice(page, browser, ctx, { supplier, number, lines, a
   report.check(restored && await badgeCount(page, 'ignored') === 1 && await ready.isEnabled(),
     `${ctx.label} : « Rétablir » remet la ligne « À associer » (bouton bloqué), l'ignorer à nouveau débloque l'enregistrement`);
   await ready.click();
-  const toast = await toastShown(page, fmt('fr', 'stock.invoice.success', { count: 2, units: 9, unitsLabel: '9' }));
+  const toast = await toastShown(page, fmt('fr', 'stock.invoice.success', { count: 2, quantities: pieces(9) }));
   report.check(toast && await stockOf(page, article.variant) === 6, `${ctx.label} : facture suivante enregistrée (+3 sur l'article créé)`);
+}
+
+/** Article en stock commun (kg) et son format qui puise « Seau 5 kg ». */
+async function createPool(page, stamp) {
+  return api(page, 'products/', {
+    method: 'POST',
+    data: {
+      name: `Audit stock Miel ${stamp}`, type: 'product', description: '',
+      variants: [{ packaging_name: 'Seau 5 kg', unit: 'kg', base_quantity: '5', uses_common_stock: true, selling_price: '60', is_active: true }],
+      stock_pool: { unit: 'kg', initial_stock: '10', selling_price: '12', purchase_price: '8' },
+    },
+  });
+}
+
+/**
+ * Facture « 2 seaux à 40 € » associée au stock commun : quantité et prix vides (jamais 2 ni 40), unité kg,
+ * « Saisissez la quantité reçue, en kg. » à l'envoi ; associée ensuite à un article compté, la quantité
+ * et le prix lus reviennent.
+ */
+async function checkPoolInvoice(page, browser, ctx, { pool, other, stamp }) {
+  const label = `SEAU AUDIT ${stamp}`;
+  await readInvoice(page, browser, { supplier: `Fournisseur Miel ${stamp}`, number: `FA-${stamp.replace(' ', '-')}-M`, date: '05/10/2026', lines: [{ label, quantity: 2, price: '40.00' }] }, { pdf: true });
+  await pickExisting(page, 'SEAU', pool);
+  const poolLabel = fmt('fr', 'stock.common.variant_label', { product: pool.name, format: msg('fr', 'stock.common.stock_pool') });
+  const field = (key, name, unit) => visible(page.getByRole('textbox', { name: fmt('fr', `stock.entry.${key}`, { label: name, unit }), exact: true })).first();
+  const state = {
+    quantity: await field('line_quantity', poolLabel, 'kg').inputValue() === '',
+    price: await field('line_price', poolLabel, 'kg').inputValue() === '',
+    hint: await visible(page.getByText(fmt('fr', 'stock.invoice.pool_hint', { unit: 'kg' }))).count() > 0,
+  };
+  const before = await stockOf(page, pool.variants[0].id);
+  await visible(page.getByRole('button', { name: /^Enregistrer l'entrée/ })).last().click();
+  state.error = await visible(page.getByText(fmt('fr', 'stock.entry.pool_quantity_required', { unit: 'kg' }))).first()
+    .waitFor({ timeout: 5000 }).then(() => true, () => false);
+  state.notSaved = await stockOf(page, pool.variants[0].id) === before;
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : ligne « 2 × 40,00 € » associée au stock commun — quantité et prix vides, en kg, « ${fmt('fr', 'stock.entry.pool_quantity_required', { unit: 'kg' })} » à l'envoi ${JSON.stringify(state)}`);
+
+  await visible(page.getByRole('button', { name: new RegExp(`^${reEscape(fmt('fr', 'stock.invoice.change_article', { label: '' }).split('«')[0])}`) })).first().click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('combobox').fill(other.name);
+  await sheet.getByRole('option').first().waitFor();
+  await sheet.getByRole('combobox').press('Enter');
+  await sheet.waitFor({ state: 'hidden' });
+  const back = {
+    quantity: await field('line_quantity', other.name, 'piece').inputValue(),
+    price: await field('line_price', other.name, 'piece').inputValue(),
+  };
+  const stock = await stockOf(page, other.variants[0].id);
+  await submitButton(page, fmt('fr', 'stock.entry.submit', { quantities: pieces(2) })).click();
+  const toast = await toastShown(page, fmt('fr', 'stock.invoice.success', { count: 1, quantities: pieces(2) }));
+  report.check(amountOf(back.quantity) === 2 && amountOf(back.price) === 40 && toast && await stockOf(page, other.variants[0].id) === stock + 2,
+    `${ctx.label} : retour à un article compté — quantité et prix lus repris (${back.quantity} × ${back.price}), facture enregistrée (+2)`);
+}
+
+/** « + Entrée » d'un format qui puise (`?variant=`) : la ligne est le stock commun, quantité vide et focalisée. */
+async function checkDrawingVariantEntry(page, ctx, pool) {
+  await open(page, `/stock/entree?variant=${pool.variants[0].id}`);
+  const poolLabel = fmt('fr', 'stock.common.variant_label', { product: pool.name, format: msg('fr', 'stock.common.stock_pool') });
+  const name = fmt('fr', 'stock.entry.line_quantity', { label: poolLabel, unit: 'kg' });
+  const quantity = visible(page.getByRole('textbox', { name, exact: true })).first();
+  await quantity.waitFor();
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+  const value = await quantity.inputValue();
+  report.check(focused === name && value === '',
+    `${ctx.label} : « + Entrée » de Seau 5 kg (?variant=) — stock commun prérempli, quantité vide et focalisée ${JSON.stringify({ focused, value })}`);
 }
 
 /** Sortie pour casse au-delà du stock : refusée côté client et côté serveur. */
@@ -257,9 +329,9 @@ async function checkExitRefused(page, ctx, article) {
   const variant = article.variants[0].id;
   const stock = await stockOf(page, variant);
   await open(page, `/stock/sortie?variant=${variant}&motif=casse`);
-  await page.getByRole('textbox', { name: fmt('fr', 'stock.exit.line_quantity', { label: article.name }), exact: true }).filter({ visible: true }).fill(String(stock + 1));
+  await page.getByRole('textbox', { name: fmt('fr', 'stock.exit.line_quantity', { label: article.name, unit: 'piece' }), exact: true }).filter({ visible: true }).fill(String(stock + 1));
   await submitButton(page, new RegExp(msg('fr', 'stock.exit.submit').split('(')[0].trim())).click();
-  const error = visible(page.getByText(msg('fr', 'stock.exit.insufficient').split(':')[0])).first();
+  const error = visible(page.getByText(fmt('fr', 'stock.exit.insufficient', { available: 0, unit: 'piece' }).split(':')[0])).first();
   const shown = await error.waitFor({ timeout: 3000 }).then(() => true, () => false);
   const server = await page.request.fetch(`${BASE}/api/proxy/stock/exits/`, {
     method: 'POST', data: { lines: [{ variant, quantity: String(stock + 1) }], reason: 'breakage' },
@@ -272,7 +344,7 @@ async function checkExitRefused(page, ctx, article) {
 async function checkAdjustment(page, ctx, article) {
   const variant = article.variants[0].id;
   await open(page, `/stock/sortie?variant=${variant}&motif=correction`);
-  const counted = page.getByRole('textbox', { name: fmt('fr', 'stock.exit.line_counted', { label: article.name }), exact: true }).filter({ visible: true });
+  const counted = page.getByRole('textbox', { name: fmt('fr', 'stock.exit.line_counted', { label: article.name, unit: 'piece' }), exact: true }).filter({ visible: true });
   const stock = await stockOf(page, variant);
   await counted.fill('2');
   const signed = `${2 - stock > 0 ? '+' : ''}${2 - stock}`.replace('-', '\u2212');
@@ -315,13 +387,17 @@ async function journey(browser, page, ctx) {
     await checkQuickEntry(page, ctx, a);
     await checkManualEntry(page, ctx, [a, b, c]);
     await checkInvoice(page, browser, ctx, { known: c, other: b, stamp, created });
+    const pool = await createPool(page, stamp);
+    created.push(pool.id);
+    await checkPoolInvoice(page, browser, ctx, { pool, other: b, stamp });
+    await checkDrawingVariantEntry(page, ctx, pool);
     await checkExitRefused(page, ctx, c);
     await checkAdjustment(page, ctx, b);
     await checkMovements(page, ctx, a, order);
     await checkDelete(page, ctx, a, stamp);
   } catch (error) {
     // Parcours interrompu : l'échec est compté, le nettoyage et les autres vérifications continuent.
-    report.check(false, `${ctx.label} : parcours interrompu — ${error.message.split('\n')[0]}`);
+    report.check(false, `${ctx.label} : parcours interrompu — ${error.message.split('\n').slice(0, process.env.DEBUG ? 8 : 1).join('\n')}`);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/stock-${ctx.viewport.name}.png`, fullPage: true });
   } finally {
     if (order) await api(page, `orders/${order.id}/status/`, { method: 'POST', data: { status: 'cancelled' } }).catch(() => {});

@@ -4,11 +4,11 @@ import { useTranslations } from 'next-intl';
 import { DetailActionsMenu } from '@/components/detail/DetailActionsMenu';
 import type { DetailMenuActions } from '@/components/detail/types';
 import { StockEntryButton } from '@/components/stock/StockEntryButton';
-import { StockLevelQuantity } from '@/components/stock/levels/StockLevelQuantity';
 import { useIsDesktop } from '@/lib/hooks/useMediaQuery';
 import type { ProductVariant } from '@/lib/hooks/useProducts';
 import { cn } from '@/lib/utils';
 import { ProductFormatState } from './ProductFormatState';
+import { ProductFormatStock } from './ProductFormatStock';
 import type { FormatLabels } from './useFormatLabels';
 import type { ProductDetailActions } from './useProductDetailState';
 
@@ -38,11 +38,11 @@ export function ProductFormatsList({ formats, labels, actions, canEnter, menuFor
               </span>
             </span>
             <span className="flex flex-col items-end gap-1 text-end">
-              <StockLevelQuantity quantity={v.stock_quantity} state={v.is_active ? v.stock_state : 'in'} />
+              <ProductFormatStock variant={v} />
               {(!v.is_active || v.stock_state !== 'in') && <ProductFormatState variant={v} />}
             </span>
           </button>
-          {canEnter && v.is_active && <StockEntryButton label={labels.full(v)} onClick={() => actions.openEntry(v)} />}
+          {canEnter && v.is_active && !v.stock_source && <StockEntryButton label={labels.full(v)} onClick={() => actions.openEntry(v)} />}
           <DetailActionsMenu actions={menuFor(v)} variant={isDesktop ? 'menu' : 'sheet'} label={t('format.actions_label', { name: labels.full(v) })} />
         </li>
       ))}
