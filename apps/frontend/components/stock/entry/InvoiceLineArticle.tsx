@@ -30,7 +30,12 @@ export function InvoiceLineArticle({ form, index, candidates, currencyCode }: In
     control: form.control,
     name: [`lines.${index}.variant`, `lines.${index}.name`, `lines.${index}.packaging`, `lines.${index}.readLabel`, `lines.${index}.pool`],
   });
-  const associate = (picked: PickedVariant) => associateLine(form, index, picked);
+  const associate = (picked: PickedVariant) => {
+    associateLine(form, index, picked);
+    // Stock commun : sa quantité est à saisir (comme la recherche et `?variant=`), après le
+    // démontage de la fenêtre, qui rend le focus à son déclencheur.
+    if (picked.pool) requestAnimationFrame(() => form.setFocus(`lines.${index}.quantity`));
+  };
 
   const unassociated = variant ? undefined : {
     onCreate: () => setSheet('create'),

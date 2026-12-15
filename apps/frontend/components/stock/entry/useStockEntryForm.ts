@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { ProductUnit } from '@/lib/hooks/useProducts';
 import type { StockEntryPayload, StockLevel } from '@/lib/hooks/useStock';
 import { parseQuantity } from '../QuantityStepper';
-import { quantitiesByUnit } from '../useQuantitiesLabel';
+import { lineTotalCents, quantitiesByUnit } from '../stockSums';
 import { amountField, quantityField, toDecimal } from '../stockSchema';
 
 type Translate = (key: 'quantity_invalid' | 'amount_invalid' | 'lines_empty' | 'line_unassociated') => string;
@@ -62,26 +62,19 @@ export const lineFromLevel = (level: StockLevel): StockEntryLineValues => ({
   readLabel: '', readQuantity: '', readPrice: '', readTotal: '', ignored: false,
 });
 
-/** Total d'une ligne en centimes arrondis (affichage), `null` sans prix ou quantité lisible. */
-export function lineTotal(quantity: string, price: string): number | null {
-  const q = parseQuantity(quantity);
-  const p = parseQuantity(price);
-  return Number.isFinite(q) && Number.isFinite(p) ? Math.round(q * p * 100) / 100 : null;
-}
-
 /**
  * Pied du tableau : lignes entrées, quantités reçues par unité (jamais de somme de kg et de
  * pièces ; les pièces d'abord), total d'achat et lignes à associer (hors lignes ignorées).
  */
 function entryTotals(all: StockEntryLineValues[]) {
   const lines = all.filter((l) => !l.ignored);
-  let amount = 0;
-  for (const line of lines) amount += lineTotal(line.quantity, line.price) ?? 0;
+  let cents = 0;
+  for (const line of lines) cents += lineTotalCents(line.quantity, line.price) ?? 0;
   return {
     count: lines.length,
     // Une ligne à associer n'a pas encore d'unité : comptée en pièces, comme avant l'association.
-    ...quantitiesByUnit(lines.map((l) => ({ quantity: l.quantity, unit: l.variant ? l.unit : 'piece' }))),
-    amount: Math.round(amount * 100) / 100, unassociated: lines.filter((l) => l.variant === '').length,
+    ...quantitiesByUnit(lines.map((l) => ({ quantity: l.quantity, unit: l.variant ? l.unit : 'piece', pool: l.variant !== '' && l.pool }))),
+    amount: cents / 100, unassociated: lines.filter((l) => l.variant === '').length,
   };
 }
 export type StockEntryTotals = ReturnType<typeof entryTotals>;
