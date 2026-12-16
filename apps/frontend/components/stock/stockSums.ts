@@ -21,6 +21,19 @@ export function lineTotal(quantity: string, price: string): bigint | null {
   return q === null || p === null ? null : (q * p + BigInt(500)) / BigInt(1000);
 }
 
+/**
+ * Prix par unité d'un format, en centimes : prix ÷ contenu, arrondi une fois au demi-centime supérieur
+ * comme `_round` de l'API (seau de 4 kg à 90,00 € → 2250n), sans flottant ; `null` sans prix lisible
+ * ou sans contenu positif.
+ */
+export function unitPrice(price: string, content: string): bigint | null {
+  const p = scaledInteger(price, 2);
+  const c = scaledInteger(content, 3);
+  if (p === null || c === null || c === ZERO) return null;
+  // Centimes par unité = p × 1000 / c ; + c / 2 avant la division entière : demi supérieur.
+  return (p * BigInt(2000) + c) / (c * BigInt(2));
+}
+
 /** Total d'une ligne en centimes (`lineTotal`), en nombre pour l'affichage d'une saisie. */
 export function lineTotalCents(quantity: string, price: string): number | null {
   const total = lineTotal(quantity, price);

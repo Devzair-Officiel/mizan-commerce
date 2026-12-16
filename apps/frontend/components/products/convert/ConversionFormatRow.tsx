@@ -1,10 +1,12 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import { useTranslations } from 'next-intl';
 import { FormField } from '@/components/form/FormField';
 import { FormSelect } from '@/components/form/FormSelect';
 import { FIELD_CONTROL } from '@/components/form/fieldStyles';
+import { UsePriceButton } from '@/components/products/form/UsePriceButton';
 import { useStockFormat } from '@/components/stock/useStockFormat';
 import type { ConversionLine } from '@/lib/hooks/useCommonStockConversion';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
@@ -26,7 +28,8 @@ interface ConversionFormatRowProps {
 /**
  * Un format : case à cocher (un format retiré de la vente se coche aussi), contenu à saisir pour un
  * format à la pièce, imposé pour un format au poids ou au volume ; puis, d'après l'aperçu, son stock,
- * la quantité transférée et son prix de vente par unité, à titre indicatif.
+ * la quantité transférée et son prix de vente par unité (arrondi par le serveur), à titre indicatif,
+ * que « Utiliser » recopie dans le prix de vente estimé.
  */
 export function ConversionFormatRow({ form, index, variant, unit, line, error, currency }: ConversionFormatRowProps) {
   const t = useTranslations('articles.convert');
@@ -36,6 +39,7 @@ export function ConversionFormatRow({ form, index, variant, unit, line, error, c
   const checked = useWatch({ control: form.control, name: `formats.${index}.checked` });
   const convertible = isConvertible(variant, unit);
   const contentError = form.formState.errors.formats?.[index]?.content?.message ?? error;
+  const use = (value: string) => form.setValue('selling_price', value, { shouldDirty: true, shouldValidate: true });
 
   return <li className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-4 py-3">
     <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium has-disabled:cursor-not-allowed">
@@ -64,14 +68,18 @@ export function ConversionFormatRow({ form, index, variant, unit, line, error, c
     {checked && line && <dl className="grid grid-cols-3 gap-2 text-xs">
       <Fact label={t('stock')} value={withUnit(line.stock_quantity, variant.unit)} />
       <Fact label={t('transferred')} value={withUnit(line.quantity, unit)} />
-      <Fact label={t('unit_price', { unit })} value={money(line.unit_selling_price, currency)} />
+      <Fact label={t('unit_price', { unit })} value={money(line.unit_selling_price, currency)}>
+        <UsePriceButton price={tf('common_hint_price', { price: money(line.unit_selling_price, currency), unit: tf('unit_short', { unit }) })}
+          format={variant.packaging_name} onUse={() => use(line.unit_selling_price)} className="-ms-2" />
+      </Fact>
     </dl>}
   </li>;
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-0.5">
     <dt className="text-muted-foreground">{label}</dt>
     <dd className="font-medium tabular-nums">{value}</dd>
+    {children && <dd>{children}</dd>}
   </div>;
 }

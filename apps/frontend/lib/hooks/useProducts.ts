@@ -101,7 +101,7 @@ export interface ProductVariant {
 export interface StockPool {
   id: string;
   unit: ProductUnit;
-  /** Prix de vente de référence par unité (zakat, valeur du stock). */
+  /** Prix de vente estimé par unité (zakat, valeur du stock) ; ne change pas le prix des formats. */
   selling_price: string;
   /** Dernier prix d'achat par unité. */
   purchase_price: string | null;

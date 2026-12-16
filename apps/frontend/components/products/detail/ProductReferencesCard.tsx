@@ -12,7 +12,8 @@ import { activeFormats, sharedValue } from './productFormats';
 /**
  * Carte « Références » : référence, code-barres, unité, prix d'achat et marge, communs aux formats.
  * Avec un stock commun, le prix d'achat est celui du stock commun, par unité (« 12,00 € / kg »),
- * et la marge se calcule sur son prix de vente de référence par unité.
+ * sans marge : son prix de vente par unité est une estimation pour la zakât, pas un prix de vente
+ * (la marge de chaque format, sur son vrai prix, s'affiche dans le formulaire).
  */
 export function ProductReferencesCard({ product, currency }: { product: ProductDetail; currency: string }) {
   const t = useTranslations('articles.sheet');
@@ -27,13 +28,13 @@ export function ProductReferencesCard({ product, currency }: { product: ProductD
   );
   const unit = shared((v) => v.unit);
   const pool = product.stock_pool;
-  const selling = pool ? { value: pool.selling_price } : shared((v) => v.selling_price);
+  const selling = shared((v) => v.selling_price);
   const purchase = pool ? { value: pool.purchase_price } : shared((v) => v.purchase_price);
   const purchaseLabel = (value: string) => {
     // Prix et unité lus de gauche à droite : en arabe, sans isolement, « 6,50 € / kg » devient « kg / € 6,50 ».
     const price = pool ? isolateNumber(t('price_per_unit', { price: formatMoney(value, currency), unit: pool.unit })) : formatMoney(value, currency);
     const sale = Number(selling?.value);
-    if (!sale) return price;
+    if (!sale || pool) return price;
     const margin = formatNumber(((sale - Number(value)) / sale) * 100, { maximumFractionDigits: 0 });
     return t('purchase_margin', { price, margin });
   };

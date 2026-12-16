@@ -329,7 +329,9 @@ def _catalog_suggestions(shop: Shop, query: str) -> list[dict[str, str]]:
         # Le stock commun ne se vend pas : seuls ses formats se proposent.
         .exclude(is_stock_pool=True)
         .select_related('product')
-        .order_by('product__name', 'position')[:CATALOG_SUGGESTIONS]
+        # Ordre des formats d'un article (position, puis création) ; l'id
+        # départage deux créations simultanées.
+        .order_by('product__name', 'position', 'created_at', 'id')[:CATALOG_SUGGESTIONS]
     )
     return [
         {

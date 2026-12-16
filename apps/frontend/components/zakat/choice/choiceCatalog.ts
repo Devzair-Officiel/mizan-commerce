@@ -4,7 +4,8 @@ import type { ChoiceName, ChoiceOption } from '@/lib/hooks/useZakat';
 export type ChipKey =
   | 'four_schools' | 'aaoifi' | 'hanafi' | 'maliki' | 'shafii' | 'hanbali'
   | 'contemporary' | 'shafii_new' | 'ibn_baz' | 'usual_conversion' | 'rate_hijri' | 'rate_solar'
-  | 'shafii_old' | 'ali' | 'al_hasan' | 'umar_abd_al_aziz' | 'permanent_committee';
+  | 'shafii_old' | 'ali' | 'al_hasan' | 'umar_abd_al_aziz' | 'permanent_committee'
+  | 'ibn_uthaymin' | 'al_munajjid' | 'dar_ifta_egypt' | 'ifta_jordan';
 
 export const CHOICE_CHIPS: { [C in ChoiceName]: Record<ChoiceOption<C>, readonly ChipKey[]> } = {
   calendar: { hijri: ['rate_hijri'], gregorian: ['rate_solar', 'aaoifi'] },

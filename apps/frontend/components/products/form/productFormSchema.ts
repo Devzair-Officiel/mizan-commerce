@@ -8,9 +8,6 @@ export const UNITS = ['piece', 'g', 'kg', 'mL', 'L', 'm'] as const;
 /** Clé du libellé d'une unité dans `articles.units`. */
 export const UNIT_NAMES = { piece: 'piece', g: 'gram', kg: 'kilogram', mL: 'milliliter', L: 'liter', m: 'meter' } as const satisfies Record<ProductUnit, string>;
 
-/** Unités de poids, de volume et de longueur : la question du stock commun s'affiche d'elle-même. */
-export const MEASURED_UNITS: readonly ProductUnit[] = ['g', 'kg', 'mL', 'L', 'm'];
-
 /** Champs d'un format, dans l'ordre d'affichage : la première erreur dans cet ordre reçoit le focus. */
 export const ROW_FIELDS = ['name', 'content', 'selling_price', 'purchase_price', 'initial_stock', 'low_stock_threshold', 'sku', 'barcode'] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
@@ -32,7 +29,7 @@ const positive = (value: string) => Number(value.replace(',', '.')) > 0;
  * `article` : champs de stock et de référence ; `multi` : tableau des formats, noms obligatoires et
  * uniques dans l'article. Sans `multi`, l'unique ligne est le format unique (nom technique caché).
  * `pool` (stock commun) : chaque format a un contenu, son stock, son prix d'achat et son seuil
- * passent au stock commun, dont le prix de vente de référence par unité est obligatoire.
+ * passent au stock commun, dont le prix de vente estimé par unité (zakât) est obligatoire.
  */
 export function productSchema(t: Translate, { article, multi, pool }: { article: boolean; multi: boolean; pool: boolean }) {
   const text = (max: number) => z.string().trim().max(max, t('too_long', { max }));

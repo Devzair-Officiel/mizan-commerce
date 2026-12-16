@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useScrollLock } from '@base-ui/utils/useScrollLock';
-import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
+import { isTopmostTrap, useFocusTrap } from '@/lib/hooks/useFocusTrap';
 import { useIsDesktop } from '@/lib/hooks/useMediaQuery';
 import { DesktopDrawer } from './DesktopDrawer';
 
@@ -191,10 +191,11 @@ export function BottomSheet({ open, onClose, title, description, fullHeight, foo
 
   useEffect(() => {
     if (!open) return;
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    // Feuille ouverte depuis une autre : Échap ne ferme que celle du dessus.
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape' && isTopmostTrap(sheetRef.current)) onClose(); };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+  }, [open, onClose, sheetRef]);
 
   useEffect(() => {
     if (open) {

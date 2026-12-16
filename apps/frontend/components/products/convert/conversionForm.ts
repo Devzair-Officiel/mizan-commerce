@@ -26,7 +26,7 @@ type Translate = (key: 'content_invalid' | 'choose_format' | 'selling_required' 
 
 /**
  * Saisie de l'étape 1. Contenu obligatoire pour un format coché vendu à la pièce, jamais prérempli ;
- * prix d'achat `null` tant qu'il suit le prix proposé par l'aperçu ; prix de vente de référence
+ * prix d'achat `null` tant qu'il suit le prix proposé par l'aperçu ; prix de vente estimé
  * jamais prérempli. La case d'écart se contrôle à l'étape 2, qui seule connaît l'écart.
  */
 export function conversionSchema(t: Translate, product: ProductDetail) {

@@ -347,3 +347,25 @@ def test_line_suggestions_offer_the_formats_never_the_stock_pool(ctx) -> None:
         'Miel (Pot 250 g)', 'Miel (Seau 4 kg)',
     ]
     assert '~stock-commun' not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_line_suggestions_break_position_ties_by_creation(ctx) -> None:
+    """Même position : le format créé le premier d'abord, à chaque appel.
+
+    Le seau est écrit avant le pot, puis le pot est daté d'avant le seau : sans
+    départage, PostgreSQL rend les ex aequo dans l'ordre des lignes sur disque.
+    """
+    product = Product.objects.create(shop=ctx.shop, name='Olives')
+    for name in ('Seau 5 kg', 'Pot 500 g'):
+        ProductVariant.objects.create(
+            shop=ctx.shop, product=product, packaging_name=name, selling_price='9.00',
+        )
+    ProductVariant.objects.filter(product=product, packaging_name='Pot 500 g').update(
+        created_at=timezone.now() - timedelta(days=1),
+    )
+    for _ in range(5):
+        response = ctx.api.get(reverse('invoice-line-suggestions'), {'q': 'olives'})
+        assert [row['description'] for row in response.data] == [
+            'Olives (Pot 500 g)', 'Olives (Seau 5 kg)',
+        ]

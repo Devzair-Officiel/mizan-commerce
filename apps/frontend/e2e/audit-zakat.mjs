@@ -266,7 +266,8 @@ async function checkHistoryPdf(page, locale, label) {
 
 /**
  * Fiches Fondement au clavier depuis l'accueil : tiroir ou feuille contre son bord, focus piégé ; fiche Stock
- * (focus sur le retour, hadith discuté avec son badge, « Votre choix ») ; retour sur la fiche quittée ; Échap.
+ * (focus sur le retour, hadith discuté avec son badge, « Votre choix ») ; sa fiche fille « Comment estimer ce
+ * prix ? » (retour vers la fiche Stock, focus sur le lien quitté au retour) ; retour sur la fiche quittée ; Échap.
  */
 async function checkBasisKeyboard(page, viewport, locale, label) {
   await page.goto(`${BASE}/zakat`);
@@ -287,11 +288,36 @@ async function checkBasisKeyboard(page, viewport, locale, label) {
   const marked = shown && await rowsWith(topic, yours) === 1 && await rowsWith(topic, yours, msg(locale, 'zakat.choice.stock_valuation.purchase.title')) === 1;
   report.check(shown && badge && marked && await fitsWidth(topic),
     `${label} : fiche Stock — focus sur le retour, hadith discuté avec son badge, « ${yours} » sur le prix d'achat, sans débordement`);
+  await checkEstimateChild(page, locale, label, topic);
+  await topic.locator('[data-basis-back]').focus();
   await page.keyboard.press('Enter');
   const back = await appears(index) && await focusReached(index.locator('[data-topic="stock"]'));
   await page.keyboard.press('Escape');
   report.check(back && await closed(index) && await focusReached(trigger),
     `${label} : retour à la liste (focus sur la fiche quittée), Échap ferme et rend le focus au lien`);
+}
+
+/** Fiche Stock → « Comment estimer ce prix ? » au clavier (deux avis, sans « Votre choix ») → retour à la fiche Stock. */
+async function checkEstimateChild(page, locale, label, stock) {
+  const title = msg(locale, 'zakat.basis.topic.stock_price.title');
+  await stock.locator('[data-topic="stock_price"]').focus();
+  await page.keyboard.press('Enter');
+  const child = basisDialog(page, locale, 'topic.stock_price.title');
+  const shown = await appears(child) && await focusReached(child.locator('[data-basis-back]'));
+  const back = fmt(locale, 'zakat.basis.back_to', { name: msg(locale, 'zakat.basis.topic.stock.name') });
+  const state = {
+    shown,
+    back: shown && await child.getByRole('button', { name: back, exact: true }).count() === 1,
+    // Texte exact : en arabe, la source jordanienne cite « سعر الجملة في السوق » dans sa phrase.
+    opinions: shown && await child.getByText(msg(locale, 'zakat.basis.opinion.stock_price.as_sold.title'), { exact: true }).count() === 1
+      && await child.getByText(msg(locale, 'zakat.basis.opinion.stock_price.wholesale.title'), { exact: true }).count() === 1,
+    noChoice: shown && await rowsWith(child, msg(locale, 'zakat.basis.your_choice')) === 0,
+    fits: shown && await fitsWidth(child),
+  };
+  await page.keyboard.press('Enter');
+  state.returned = await appears(stock) && await focusReached(stock.locator('[data-topic="stock_price"]'));
+  report.check(Object.values(state).every(Boolean),
+    `${label} : fiche Stock → « ${title} » (retour « ${back} », deux avis sans « ${msg(locale, 'zakat.basis.your_choice')} »), retour à la fiche Stock, focus sur le lien quitté ${JSON.stringify(state)}`);
 }
 
 const toastWith = (page, text) => page.locator('[data-sonner-toast]').filter({ hasText: text });

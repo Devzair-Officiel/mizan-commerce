@@ -1,13 +1,14 @@
 /**
  * Audit d'un article en stock commun dans le formulaire article, à 1440px et 360px, en clair et en
  * sombre, en français et en arabe (tableau sur desktop, cartes empilées sur mobile) :
- * - question du stock commun : en pièces, aucune question mais le lien « Ces formats partagent le
- *   même stock ? » qui l'ouvre (par format pré-choisi, formulaire inchangé : pas de colonne Contenu) ;
- *   en kg, la question reste affichée ; « Un stock commun » ajoute Contenu (focus) et la carte
- *   « Stock commun », les lignes perdent stock, prix d'achat et seuil ;
+ * - choix du stock : dès deux formats, en pièces comme en kg (« par format » coché, formulaire inchangé :
+ *   pas de colonne Contenu) ; « Un stock commun » ajoute Contenu (focus) et la carte « Stock commun »,
+ *   les lignes perdent stock, prix d'achat et seuil ;
  * - création de 3 seaux de 4, 7 et 23 kg à 50, 80 et 230 €, 100 kg en stock, achat 6,50 €/kg : marge
  *   de 35 à 48 %, prix par kg de chaque format (12,50 / 11,43 / 10,00) et estimation (25, 14, 4) ;
- *   prix de vente de référence obligatoire ; stock commun et formats relus dans l'API et sur la fiche ;
+ *   « Prix de vente estimé par kg, pour la zakât » et son aide ; seau 4 kg à 90 € : « Utiliser » recopie
+ *   22.50 (cible de 44 px) ; « Comment l'estimer ? » ouvre la fiche au clavier, Échap rend le focus ;
+ *   prix de vente estimé obligatoire ; stock commun et formats relus dans l'API et sur la fiche ;
  * - modification : stock actuel (100 kg) en lecture seule avec le lien d'entrée de stock, plus de
  *   question, contenus en lecture seule ; un 4e format ajouté puise dans le stock commun ;
  * - article en stock commun à un seul format qui puise (créé par l'API) : en modification, pas de
@@ -18,6 +19,7 @@
 import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
 import { api, deactivate } from './lib/products.mjs';
+import { checkEstimateSheet } from './lib/basis.mjs';
 import { textbox, visibleButton } from './lib/form.mjs';
 import { nestedInteractive } from './lib/watch.mjs';
 
@@ -39,23 +41,21 @@ const shot = (page, ctx, step) => page.screenshot({ path: `results/common-stock-
 const isChecked = (radio) => radio.isChecked().catch(() => false);
 const shown = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).count().then((n) => n > 0);
 
-/** Pièces : pas de question, le lien l'ouvre (par format pré-choisi, pas de Contenu) ; en kg elle reste. */
+/** Deux formats en pièces : le choix est affiché (par format pré-choisi, pas de Contenu) ; en kg il reste. */
 async function askQuestion(page, t, ctx) {
   const f = (key, values) => fmt(ctx.locale, `articles.form.${key}`, values);
   const own = page.getByRole('radio', { name: f('stock_mode_own') });
   const pool = page.getByRole('radio', { name: f('stock_mode_pool') });
   await visibleButton(page, f('formats_multiple')).click();
-  const ask = visibleButton(page, f('stock_mode_ask'));
-  const before = { link: await ask.count() === 1, noQuestion: await pool.count() === 0 };
-  await ask.click();
-  const opened = { ownChecked: await isChecked(own), poolShown: await pool.count() === 1, noContent: await fields(page, f, 'content').count() === 0,
+  await pool.waitFor({ timeout: 4000 }).catch(() => {});
+  const pieces = { poolShown: await pool.count() === 1, ownChecked: await isChecked(own), noContent: await fields(page, f, 'content').count() === 0,
     ownColumns: await fields(page, f, 'initial_stock').count() === 2 };
   await page.getByRole('combobox', { name: t('articles.form.unit') }).click();
   await page.getByRole('option', { name: t('articles.units.kilogram'), exact: true }).click();
-  const kg = { kept: await pool.count() === 1, linkGone: await ask.count() === 0 };
-  const state = { ...before, ...opened, ...kg };
+  const kg = { kept: await pool.count() === 1, ownStill: await isChecked(own) };
+  const state = { ...pieces, ...kg };
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : pièces → « ${f('stock_mode_ask')} » ouvre la question (par format pré-choisi, sans Contenu), en kg elle reste ${JSON.stringify(state)}`);
+    `${ctx.label} : 2 formats en pièces → choix du stock affiché, « ${f('stock_mode_own')} » coché, sans Contenu ; en kg il reste ${JSON.stringify(state)}`);
   return pool;
 }
 
@@ -77,7 +77,37 @@ async function chooseCommon(page, t, ctx, pool) {
     `${ctx.label} : « ${f('stock_mode_pool')} » → colonne « ${f('content')} » (focus), carte « ${f('common_section')} », lignes sans stock ni prix d'achat ${JSON.stringify(state)}`);
 }
 
-/** Trois seaux, stock commun ; sans prix de référence la création est refusée, puis acceptée. */
+/**
+ * Prix de vente estimé : nouveau libellé et son aide ; seau 4 kg à 90 € → 22,50 € / kg, « Utiliser »
+ * (44 px) recopie 22.50 ; « Comment l'estimer ? » ouvre la fiche. Seau et champ remis comme avant.
+ */
+async function checkUsePrice(page, ctx, f, hints) {
+  const selling = fields(page, f, 'common_selling_price', { unit: 'kg' });
+  await fields(page, f, 'selling_price').first().fill('90');
+  const line = hints.filter({ hasText: BUCKETS[0].name }).last();
+  const use = line.getByRole('button');
+  await use.click();
+  const box = await use.boundingBox();
+  const name = await use.getAttribute('aria-label') ?? '';
+  const state = {
+    label: await selling.count() === 1,
+    help: await shown(page, f('common_selling_help')),
+    line: /22[.,]50/.test(await line.innerText()),
+    name: name.startsWith(f('use_price')) && /22[.,]50/.test(name) && name.includes(BUCKETS[0].name),
+    target: (box?.height ?? 0) >= 43.5,
+    value: await selling.inputValue() === '22.50',
+  };
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : « ${f('common_selling_price', { unit: 'kg' })} » et son aide ; seau 4 kg à 90 € → « ${f('use_price')} » (44 px) recopie 22.50 ${JSON.stringify(state)}`);
+  const link = page.getByRole('button', { name: f('estimate_how'), exact: true }).filter({ visible: true });
+  const sheet = await checkEstimateSheet(page, ctx.locale, link);
+  report.check(Object.values(sheet).every(Boolean),
+    `${ctx.label} : « ${f('estimate_how')} » ouvre la fiche au clavier (retour vers la fiche Stock, deux avis sans « Votre choix », mention d'estimation), Échap la ferme et rend le focus ${JSON.stringify(sheet)}`);
+  await fields(page, f, 'selling_price').first().fill(BUCKETS[0].price);
+  await selling.fill('');
+}
+
+/** Trois seaux, stock commun ; sans prix de vente estimé la création est refusée, puis acceptée. */
 async function fillCommon(page, t, ctx, nested) {
   const f = (key, values) => fmt(ctx.locale, `articles.form.${key}`, values);
   await visibleButton(page, f('format_add')).click();
@@ -101,11 +131,12 @@ async function fillCommon(page, t, ctx, nested) {
   };
   report.check(Object.values(state).every(Boolean),
     `${ctx.label} : 3 seaux 4/7/23 kg, 100 kg, achat 6,50 €/kg → « ${f('formats_margin_range', { min: '35', max: '48' })} », prix par kg et estimation (25, 14, 4) ${JSON.stringify({ ...state, perFormat })}`);
+  await checkUsePrice(page, ctx, f, hints);
   const submit = visibleButton(page, f('submit_create_formats', { count: 3 }));
   await submit.click();
   const error = page.getByText(f('pool_price_required'), { exact: true }).filter({ visible: true });
   const refused = await error.first().waitFor({ timeout: 4000 }).then(() => true, () => false) && page.url().endsWith('/products/new');
-  report.check(refused, `${ctx.label} : sans prix de vente de référence → « ${f('pool_price_required')} », rien n'est envoyé`);
+  report.check(refused, `${ctx.label} : sans prix de vente estimé → « ${f('pool_price_required')} », rien n'est envoyé`);
   await fields(page, f, 'common_selling_price', { unit: 'kg' }).fill('10');
   await shot(page, ctx, 'creation');
   await submit.click();
@@ -134,7 +165,7 @@ async function checkSaved(page, ctx, id) {
     sheet: (await Promise.all(BUCKETS.map((b) => shown(page.locator('main'), b.name)))).every(Boolean),
   };
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : API — stock commun 100 kg (référence 10 €/kg, achat 6,50, seuil 10), 3 formats qui y puisent (4/7/23 kg, 50/80/230 €, 25/14/4 disponibles), fiche ${JSON.stringify(state)}`);
+    `${ctx.label} : API — stock commun 100 kg (vente estimée 10 €/kg, achat 6,50, seuil 10), 3 formats qui y puisent (4/7/23 kg, 50/80/230 €, 25/14/4 disponibles), fiche ${JSON.stringify(state)}`);
   await shot(page, ctx, 'fiche');
   return pool;
 }

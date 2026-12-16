@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { IntlMessageFormat } from 'intl-messageformat';
-import { centsToDecimal, lineTotal, lineTotalCents, quantitiesByUnit, scaledInteger, stockValueCents } from './stockSums.ts';
+import { centsToDecimal, lineTotal, lineTotalCents, quantitiesByUnit, scaledInteger, stockValueCents, unitPrice } from './stockSums.ts';
 
 test('décimal saisi en entier exact, virgule ou point', () => {
   assert.equal(scaledInteger('1,005', 3), BigInt(1005));
@@ -43,6 +43,34 @@ test('valeur d’un stock à un prix par unité, comme value_after de l’API', 
   assert.equal(stockValueCents('15.000', ''), BigInt(0));
   assert.equal(stockValueCents('', ''), null);
   assert.equal(stockValueCents('15', '1,234'), null);
+});
+
+test('prix par unité d’un format, au demi-centime supérieur comme _round de l’API', () => {
+  // Seau de 4 kg à 90 € : 22,50 €/kg ; seaux de la spec : 50 € / 4 kg, 80 € / 7 kg, 230 € / 23 kg.
+  assert.equal(unitPrice('90', '4'), BigInt(2250));
+  assert.equal(unitPrice('50,00', '4'), BigInt(1250));
+  assert.equal(unitPrice('80', '7'), BigInt(1143));
+  assert.equal(unitPrice('230', '23'), BigInt(1000));
+  // Demi-centime exact : 0,01 € / 2 = 0,005 → 0,01 (en flottant, 0.005 * 100 vaut 0.49999…).
+  assert.equal(unitPrice('0,01', '2'), BigInt(1));
+  assert.equal(unitPrice('1,15', '0,1'), BigInt(1150));
+  assert.equal(unitPrice('10', '3'), BigInt(333));
+  assert.equal(unitPrice('20', '3'), BigInt(667));
+  // Contenu de 250 g dans un stock en kg : 3,90 € / 0,25 = 15,60.
+  assert.equal(unitPrice('3.90', '0.250'), BigInt(1560));
+  // Au-delà des entiers sûrs d'un flottant, exact quand même : Decimal('9999999999.99') / Decimal('0.003').
+  assert.equal(unitPrice('9999999999,99', '0,003'), BigInt('333333333333000'));
+  assert.equal(centsToDecimal(unitPrice('90', '4')), '22.50');
+});
+
+test('prix par unité absent sans prix lisible ou contenu positif', () => {
+  assert.equal(unitPrice('', '4'), null);
+  assert.equal(unitPrice('90', ''), null);
+  assert.equal(unitPrice('90', '0'), null);
+  assert.equal(unitPrice('90', '0,000'), null);
+  assert.equal(unitPrice('12,345', '4'), null);
+  assert.equal(unitPrice('90', '1,0005'), null);
+  assert.equal(unitPrice('abc', '4'), null);
 });
 
 test('centimes au format décimal de l’API', () => {

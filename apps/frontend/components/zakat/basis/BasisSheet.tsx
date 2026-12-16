@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { BottomSheet } from '@/components/ui/BottomSheet';
-import type { BasisChoices, BasisView } from './basisCatalog';
+import { BASIS, type BasisChoices, type BasisView } from './basisCatalog';
 import { BasisIndex } from './BasisIndex';
 import { BasisTopicView } from './BasisTopicView';
 
@@ -21,8 +21,9 @@ export function BasisSheet({ view, choices, onView, onClose }: BasisSheetProps) 
   const index = view === 'index';
 
   function show(next: BasisView) {
-    // Retour à la liste : sur la fiche quittée ; vers une fiche : sur son retour.
-    const target = next === 'index' ? `[data-topic="${view}"]` : '[data-basis-back]';
+    // Retour (liste ou fiche parente) : sur la fiche quittée ; vers une fiche : sur son retour.
+    const up = view !== null && view !== 'index' ? BASIS[view].parent ?? 'index' : null;
+    const target = next === up ? `[data-topic="${view}"]` : '[data-basis-back]';
     onView(next);
     requestAnimationFrame(() => bodyRef.current?.querySelector<HTMLElement>(target)?.focus());
   }
@@ -37,7 +38,7 @@ export function BasisSheet({ view, choices, onView, onClose }: BasisSheetProps) 
     >
       <div ref={bodyRef}>
         {index && <BasisIndex onOpen={show} />}
-        {view !== null && !index && <BasisTopicView topic={view} choices={choices} onBack={() => show('index')} />}
+        {view !== null && !index && <BasisTopicView topic={view} choices={choices} onBack={() => show(BASIS[view].parent ?? 'index')} onOpen={show} />}
         <p className="mt-1 border-t border-border pt-4 text-[0.8125rem] leading-normal text-muted-foreground">{t('ask')}</p>
       </div>
     </BottomSheet>
