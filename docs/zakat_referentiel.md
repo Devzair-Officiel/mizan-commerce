@@ -121,6 +121,27 @@ Règles communes du suivi (D3 et D4) :
 
 Mizan calcule les deux et affiche l'écart. Formats sans prix : signalés, jamais ignorés en silence.
 
+**Estimer le prix de vente (stock commun).** *Proposition, à faire relire par un référent.* Le
+stock commun n'a pas de prix de vente propre : le commerçant saisit un « prix de vente estimé par
+unité, pour la zakât », qui ne change pas le prix de ses formats. Fiche « Comment estimer ce
+prix ? » (§ 7), ouverte depuis ce champ et depuis la fiche Stock :
+
+- Accord : la valeur se prend au jour J, plus haute ou plus basse que le prix d'achat, sans en
+  tenir compte (Commission permanente, *Fatâwâ al-Lajna al-dâ'ima* 9/319 et 9/324 ; Ibn Qudâma,
+  *al-Mughnî* 4/249 ; *al-Mawsû'a al-fiqhiyya* 13/171) ; c'est un prix de vente normal, pas celui
+  d'un vendeur contraint de vendre (*al-Mawsû'a al-fiqhiyya* 13/171). Les trois sont rapportés
+  par islamqa 65515.
+- Avis, à égalité, dans cet ordre :
+
+| Option | Qui le retient |
+| --- | --- |
+| Le prix auquel on vend : gros si l'on vend en gros, détail si l'on vend au détail ; vente mixte : estimer la part vendue en gros et celle vendue au détail | Ibn 'Uthaymîn (*Majmû' al-fatâwâ* 18/233 ; *al-Sharh al-Mumti'* 6/146) ; Muhammad Sâlih al-Munajjid (islamqa 26236), pour la vente mixte : par précaution, donner davantage est préférable selon lui |
+| Le prix de gros du marché | Dar al-Ifta d'Égypte (fatwa 6428, « Zakat due on a company » : prix de vente, c'est-à-dire de gros) ; Département du Ifta de Jordanie (fatwa 1209 : prix de gros du marché en fin d'année, plus haut ou plus bas que le prix d'achat) |
+
+Badges : la Commission permanente, les deux Dar al-Ifta, Ibn 'Uthaymîn et al-Munajjid portent
+« Norme contemporaine » ; Ibn Qudâma et *al-Mawsû'a* portent « Avis d'école ». Le § 2 n'a pas de
+badge pour la fatwa d'un savant contemporain pris seul : **à trancher par le référent**.
+
 ### D6. Année de calcul
 
 | Option | Taux |
@@ -155,7 +176,7 @@ Dans Mizan : saisie libre, aucun calcul automatique sur l'immobilier.
 | --- | --- | --- |
 | Jour J | Réglage boutique (date hégirienne ou grégorienne, D6) | Confirmer |
 | Seuil | Prix du gramme + **date de saisie** (alerte au-delà de 7 jours) | Mettre à jour le prix |
-| Stock | Σ quantité × prix (D5), formats actifs à stock > 0 ; un stock commun compte une seule fois, à son prix de référence par unité saisi par le commerçant (vente) ou au dernier prix d'achat par unité (achat) ; exception au passage au stock commun : prix d'achat de départ = moyenne pondérée des formats convertis, proposé et modifiable, remplacé par la prochaine entrée avec un prix | Corriger, ajouter hors Mizan |
+| Stock | Σ quantité × prix (D5), formats actifs à stock > 0 ; un stock commun compte une seule fois, à son prix de vente estimé par unité saisi par le commerçant (vente, voir D5) ou au dernier prix d'achat par unité (achat) ; exception au passage au stock commun : prix d'achat de départ = moyenne pondérée des formats convertis, proposé et modifiable, remplacé par la prochaine entrée avec un prix | Corriger, ajouter hors Mizan |
 | Créances | Commandes non annulées non réglées : reste dû par commande | Cocher « douteuse » |
 | Dettes | — | Lignes : fournisseurs, salaires dus, loyer, impôts/TVA, paiements échelonnés, avec la part due dans les 12 mois |
 | Trésorerie | — | Caisse, banque, autres |
@@ -188,6 +209,11 @@ Gabarit : **Règle** (une phrase) · **Sources** (références + badge) · **Avi
 
 - **Trésorerie** — Ce qui est en caisse et en banque le jour J compte. A2, A3, A7.
 - **Stock** — Ce qui est destiné à la vente compte, à sa valeur du jour J. A1, A6, D5.
+- **Comment estimer ce prix ?** (ouverte depuis la fiche Stock et depuis le champ « Prix de vente
+  estimé par {unité}, pour la zakât ») — Le prix d'une vente normale le jour J, plus haut ou plus bas
+  que le prix d'achat. Avis : le prix auquel vous vendez (gros ou détail) / le prix de gros du
+  marché. D5 « Estimer le prix de vente ». Rappel affiché : « Estimation. Les choix d'avis sont les
+  vôtres. »
 - **Biens d'usage** — Local, véhicule, matériel, mobilier ne comptent pas. A5.
 - **Créances** — Ce que vos clients vous doivent compte s'il sera payé. D3, D4.
 - **Dettes** — Selon votre choix, toutes vos dettes, une partie ou aucune se déduisent. D2.
@@ -203,6 +229,8 @@ Gabarit : **Règle** (une phrase) · **Sources** (références + badge) · **Avi
 - [ ] Faire relire la terminologie arabe
 - [ ] Faire valider les repères « Autres biens » (D7, D8)
 - [ ] Relire les textes des fiches Fondement et du justificatif (fr / en / ar)
+- [ ] Relire la fiche « Comment estimer ce prix ? » (D5) : attribution des avis et badges des fatwas contemporaines
+- [ ] Trancher les sources de la fiche D5 : Comité permanent sans numéro de fatwa, badge § 2 pour un avis de savant contemporain seul
 
 ## 9. Sources consultées (octobre 2026)
 
@@ -214,3 +242,15 @@ Gabarit : **Règle** (une phrase) · **Sources** (références + badge) · **Avi
 - AAOIFI, Shari'ah Standard n° 35 « Zakah » (via synthèses publiées : méthode des actifs nets,
   valeur de réalisation, 2,5775 % en année solaire)
 - Islamic Relief France : page Nissâb
+
+Ajouts de décembre 2026 (fiche « Comment estimer ce prix ? », D5), pages relues le 2026-12-16 :
+
+- islamqa.info/en/answers/65515 : Commission permanente (*Fatâwâ al-Lajna al-dâ'ima* 9/319,
+  9/324, sans numéro de fatwa imprimé) ; Ibn Qudâma, *al-Mughnî* 4/249 ; *al-Mawsû'a
+  al-fiqhiyya* 13/171 (prix d'une vente sans contrainte) ; Ibn 'Uthaymîn, *Majmû' al-fatâwâ*
+  18/233 (gros ou détail)
+- islamqa.info/en/answers/26236 (source : Muhammad Sâlih al-Munajjid) : vente mixte, précaution ;
+  y est cité *al-Sharh al-Mumti'* 6/146, sans nom d'auteur sur la page (l'ouvrage est d'Ibn 'Uthaymîn)
+- dar-alifta.org/en/fatwa/details/6428 : Dar al-Ifta d'Égypte, « Zakat due on a company »
+  (22 août 2013)
+- aliftaa.jo/fatwa/1209 : Département du Ifta de Jordanie, « كيف تزكَّى عروض التجارة؟ »
