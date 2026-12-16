@@ -73,7 +73,7 @@ export function ProductForm({ mode, type, mixed, currencyCode, product, onSubmit
             <ProductPriceSection {...fields} currency={currency} currencyCode={currencyCode} onMultiple={formats.toMulti} order="max-lg:order-2" />
           )}
           {multi && formats.common && (
-            <CommonStockSection {...fields} currency={currency} currencyCode={currencyCode} order="max-lg:order-3"
+            <CommonStockSection {...fields} setValue={form.setValue} currency={currency} currencyCode={currencyCode} order="max-lg:order-3"
               current={pool ? { quantity: pool.stock_quantity, stockInHref: `/stock/entree?variant=${pool.id}` } : undefined} />
           )}
           {article && !multi && (

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form';
-import { emptyRow, MEASURED_UNITS, type ProductFormValues, type StockMode } from './productFormSchema';
+import { emptyRow, type ProductFormValues, type StockMode } from './productFormSchema';
 
 /** Ligne dont la fenêtre « Référence et code-barres » est ouverte, et le champ qui reçoit le focus. */
 export interface ReferenceTarget {
@@ -14,19 +14,17 @@ export interface ReferenceTarget {
 /**
  * Formats du formulaire article : format unique (une ligne, cartes Prix et Stock) ou tableau
  * (« Plusieurs formats »). Ajout, suppression, retrait de la vente et raccourcis de saisie.
- * À la création, dès deux formats, la question du stock commun : d'elle-même pour une unité de
- * mesure (kg, L…), sur demande pour la pièce. En modification, le mode ne change pas ici.
+ * À la création, dès deux formats, la question du stock commun, quelle que soit l'unité ; elle reste
+ * tant que le stock commun est choisi, même revenu à une ligne. En modification, le mode ne change pas ici.
  */
 export function useProductFormats(form: UseFormReturn<ProductFormValues>, editing: boolean) {
   const { control, getValues, setValue, setFocus, clearErrors, formState } = form;
   const array = useFieldArray({ control, name: 'formats', keyName: 'key' });
-  const [rows, multi, stockMode, unit] = useWatch({ control, name: ['formats', 'multi', 'stock_mode', 'unit'] });
+  const [rows, multi, stockMode] = useWatch({ control, name: ['formats', 'multi', 'stock_mode'] });
   const [references, setReferences] = useState<ReferenceTarget | null>(null);
-  const [asked, setAsked] = useState(false);
   const activeCount = rows.filter((r) => r.is_active).length;
   const common = multi && stockMode === 'pool';
-  const choosable = !editing && multi && (rows.length > 1 || common);
-  const showChoice = choosable && (MEASURED_UNITS.includes(unit) || asked || common);
+  const showChoice = !editing && multi && (rows.length > 1 || common);
 
   /** Le format unique devient la première ligne, à nommer, suivie d'une ligne vide. */
   function toMulti() {
@@ -66,9 +64,6 @@ export function useProductFormats(form: UseFormReturn<ProductFormValues>, editin
     /** Stock commun : les lignes gardent contenu et prix, le stock se saisit dans la carte Stock commun. */
     common,
     showChoice,
-    /** Pièce : « Ces formats partagent le même stock ? » ouvre la question. */
-    offerChoice: choosable && !showChoice,
-    askChoice: () => setAsked(true),
     setStockMode,
     references,
     setReferences,

@@ -5,7 +5,7 @@
  * 4 kg qui puise, Taille S compté à part, 3 en stock).
  * - fiche du miel : « 6 kg » en stock commun, « environ 1 disponible » / « environ 6 disponibles »
  *   sur les formats, aucun « + Entrée » sur un format qui puise, seuil « 10 kg », prix d'achat
- *   « 6,50 € / kg, marge 46 % », mouvement « Stock commun, … » ; l'action principale ouvre l'entrée
+ *   « 6,50 € / kg » sans marge (le prix par kg du stock commun est estimé pour la zakât), mouvement « Stock commun, … » ; l'action principale ouvre l'entrée
  *   rapide du stock commun (+2 kg → 8 kg) ;
  * - fiche du lin : « et 3 sur le format compté à part », un seul « + Entrée » (Taille S), l'action
  *   principale mène à l'entrée complète (deux stocks) ;
@@ -81,17 +81,20 @@ async function checkHoneySheet(page, ctx, honey, nested) {
   await goto(page, `/products/${honey.id}`, nested);
   const text = await mainText(page);
   const entryPrefix = fmt(locale, 'stock.levels.entry_for', { name: '\u0000' }).split('\u0000')[0];
-  const purchase = after(s('price_per_unit', { price: '\u0000', unit: 'kg' })) + after(s('purchase_margin', { price: '\u0000', margin: '46' }));
+  const purchase = after(s('price_per_unit', { price: '\u0000', unit: 'kg' }));
+  // « , marge » : jamais sur un stock commun, dont le prix de vente par kg est une estimation pour la zakât.
+  const marginPrefix = after(s('purchase_margin', { price: '\u0000', margin: '\u0001' })).split('\u0001')[0];
   const state = {
     headline: text.includes(c('quantity_unit', { unit: 'kg', quantity: '6' })) && text.includes(s('stock_pool_hint')),
     available: text.includes(s('drawing_available', { count: 1, quantity: '1' })) && text.includes(s('drawing_available', { count: 6, quantity: '6' })),
     noFormatEntry: await visible(page.getByRole('button', { name: entryPrefix })).count() === 0,
     threshold: text.includes(c('quantity_unit', { unit: 'kg', quantity: '10' })),
     purchase: text.includes(purchase),
+    noMargin: !text.includes(marginPrefix),
     movement: text.includes(`${c('stock_pool')}, `) && !text.includes('~'),
   };
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : fiche — « 6 kg ${s('stock_pool_hint')} », « ${s('drawing_available', { count: 6, quantity: '6' })} », aucun « + Entrée » sur un format qui puise, seuil 10 kg, « …${purchase} », mouvement « ${c('stock_pool')}, … » ${JSON.stringify(state)}`);
+    `${ctx.label} : fiche — « 6 kg ${s('stock_pool_hint')} », « ${s('drawing_available', { count: 6, quantity: '6' })} », aucun « + Entrée » sur un format qui puise, seuil 10 kg, « …${purchase} » sans « ${marginPrefix.trim()} », mouvement « ${c('stock_pool')}, … » ${JSON.stringify(state)}`);
   await shot(page, ctx, 'fiche');
 }
 

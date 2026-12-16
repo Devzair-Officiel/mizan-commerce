@@ -1106,17 +1106,19 @@
       "stock_mode_own_help": "You count the formats one by one.",
       "stock_mode_pool": "One shared stock, split into formats",
       "stock_mode_pool_help": "{unit, select, piece {You count the total in pieces; each sale takes the format’s content from it.} other {You count the total in {unit}; each sale takes the format’s content from it.}}",
-      "stock_mode_ask": "Do these formats share the same stock?",
       "common_section": "Shared stock",
       "common_help": "{unit, select, piece {The item’s stock, in pieces: each format sold takes its content from it.} other {The item’s stock, in {unit}: each format sold takes its content from it.}}",
       "common_stock_total": "Total stock",
-      "common_selling_price": "{unit, select, piece {Reference selling price per piece} other {Reference selling price per {unit}}}",
-      "common_selling_help": "Used to estimate the value of your stock and your zakat.",
+      "common_selling_price": "{unit, select, piece {Estimated selling price per piece, for zakat} other {Estimated selling price per {unit}, for zakat}}",
+      "common_selling_help": "This figure does not change the selling price of your formats. It is only used to estimate the value of your stock and your zakat.",
+      "estimate_how": "How to estimate it?",
       "common_purchase_price": "{unit, select, piece {Purchase price per piece} other {Purchase price per {unit}}}",
-      "pool_price_required": "Enter a reference selling price greater than 0.",
+      "pool_price_required": "Enter an estimated selling price greater than 0.",
       "common_hints_title": "For guidance, for each format",
       "common_hint_price": "{price} / {unit}",
-      "common_hint_estimate": "{count, plural, =0 {none with this stock} other {about {quantity} with this stock}}"
+      "common_hint_estimate": "{count, plural, =0 {none with this stock} other {about {quantity} with this stock}}",
+      "use_price": "Use",
+      "use_price_label": "Use {price}, price of {format}"
     },
     "scan": {
       "title": "Save time with a photo",
@@ -1305,8 +1307,7 @@
       "sale_before": "Current sale value",
       "purchase_help": "Optional. To track your margin and calculate zakat.",
       "purchase_help_proposed": "Suggested: average of your purchase prices, weighted by stock. You can change it.",
-      "selling_help": "Required: used to estimate the value of your stock and your zakat. Each format’s price, above, is for reference.",
-      "selling_required": "Enter the reference selling price, greater than 0.",
+      "selling_required": "Enter the estimated selling price, greater than 0.",
       "amount_invalid": "Invalid amount.",
       "unpriced": "{count, plural, one {No purchase price: {formats}. Its stock will be valued at the suggested price.} other {No purchase price: {formats}. Their stock will be valued at the suggested price.}}",
       "open_orders_title": "{count, plural, one {# order reserves these formats} other {# orders reserve these formats}}",
@@ -2266,7 +2267,11 @@
       "ali": "Reported from Ali",
       "al_hasan": "Al-Hasan al-Basri",
       "umar_abd_al_aziz": "Umar ibn Abd al-Aziz",
-      "permanent_committee": "Permanent Committee"
+      "permanent_committee": "Permanent Committee",
+      "ibn_uthaymin": "Ibn Uthaymin",
+      "al_munajjid": "Al-Munajjid",
+      "dar_ifta_egypt": "Dar al-Ifta of Egypt",
+      "ifta_jordan": "Iftaa' Department of Jordan"
     },
     "choice": {
       "note": "Can be changed at any time.",
@@ -2787,6 +2792,7 @@
       "index_subtitle": "Nine sheets: the rule, its sources, the opinions.",
       "subtitle": "Rule, sources and opinions.",
       "back": "All sheets",
+      "back_to": "Back to {name}",
       "rule": "The rule",
       "sources": "The sources",
       "opinions": "The opinions",
@@ -2815,6 +2821,12 @@
           "name": "Stock",
           "title": "The value of your stock",
           "rule": "What is meant for sale counts, at its value on your day."
+        },
+        "stock_price": {
+          "name": "Estimated price",
+          "title": "How to estimate this price?",
+          "rule": "The price of a normal sale on your day, higher or lower than your purchase price.",
+          "detail": "This figure does not change the selling price of your formats. Estimate. The opinions you choose are yours."
         },
         "usage": {
           "name": "Things you use",
@@ -2935,6 +2947,34 @@
         "aaoifi_rate": {
           "text": "Over a solar year, 11 days longer, the AAOIFI standard uses a rate of 2.5775%.",
           "ref": "AAOIFI standard no. 35"
+        },
+        "committee_value": {
+          "text": "The Permanent Committee values goods at their value on the day, whether higher or lower than their purchase price.",
+          "ref": "Fatawa al-Lajnah al-Daimah, 9/319 and 9/324"
+        },
+        "mughni_value": {
+          "text": "Ibn Qudamah takes the value on the day, regardless of the purchase price.",
+          "ref": "Ibn Qudamah, al-Mughni, 4/249"
+        },
+        "mawsua_normal_price": {
+          "text": "The fiqh encyclopedia takes the price of a normal sale, not that of a seller forced to sell.",
+          "ref": "al-Mawsu'ah al-Fiqhiyyah, 13/171"
+        },
+        "ibn_uthaymin_price": {
+          "text": "Ibn Uthaymin takes the wholesale price for one who sells wholesale, the retail price for one who sells retail.",
+          "ref": "Majmu' al-Fatawa, 18/233; al-Sharh al-Mumti', 6/146"
+        },
+        "munajjid_mixed": {
+          "text": "Muhammad Salih al-Munajjid, for mixed sales, values the part sold wholesale and the part sold retail; in his view, giving more as a precaution is preferable.",
+          "ref": "islamqa, answer 26236"
+        },
+        "dar_ifta_egypt": {
+          "text": "Dar al-Ifta of Egypt takes the selling price, that is, the wholesale price.",
+          "ref": "Dar al-Ifta of Egypt, fatwa 6428"
+        },
+        "ifta_jordan": {
+          "text": "The General Iftaa' Department of Jordan takes the market wholesale price at the end of the year, higher or lower than the purchase price.",
+          "ref": "Iftaa' Department of Jordan, fatwa 1209"
         }
       },
       "choice_note": {
@@ -2991,6 +3031,16 @@
           "resale": {
             "title": "Bought to resell",
             "note": "Counted at its value on your day, like goods."
+          }
+        },
+        "stock_price": {
+          "title": "The price used",
+          "as_sold": {
+            "title": "The price at which you sell",
+            "note": "Wholesale if you sell wholesale, retail if you sell retail; mixed sales: value each part."
+          },
+          "wholesale": {
+            "title": "The market wholesale price"
           }
         }
       },
@@ -3921,7 +3971,7 @@
     "pool_not_deleted": "The shared stock cannot be deleted.",
     "pool_unit_fixed": "The shared stock’s unit cannot change once created.",
     "pool_unit_required": "Choose the shared stock’s unit.",
-    "pool_price": "The reference selling price per unit must be greater than 0.",
+    "pool_price": "The estimated selling price per unit must be greater than 0.",
     "pool_exists": "This item already has a shared stock.",
     "pool_needs_formats": "The shared stock requires the formats table.",
     "conversion_service": "A service has no shared stock.",

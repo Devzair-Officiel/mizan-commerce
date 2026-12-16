@@ -9,6 +9,12 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+/** Pièges actifs, du plus ancien au plus récent : une feuille ouverte depuis une autre passe dessus. */
+const stack: HTMLElement[] = [];
+
+/** Le conteneur est le piège du dessus : lui seul répond au clavier (Tab, Échap). */
+export const isTopmostTrap = (node: HTMLElement | null): boolean => node !== null && stack.at(-1) === node;
+
 export function useFocusTrap<T extends HTMLElement>(active: boolean) {
   const ref = useRef<T | null>(null);
 
@@ -20,6 +26,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
     const container: HTMLElement = node;
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    stack.push(container);
 
     const focusables = (): HTMLElement[] =>
       Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
@@ -35,7 +42,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
     }
 
     function handleKey(e: KeyboardEvent) {
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || !isTopmostTrap(container)) return;
       const list = focusables();
       if (list.length === 0) {
         e.preventDefault();
@@ -63,6 +70,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
 
     return () => {
       document.removeEventListener('keydown', handleKey);
+      stack.splice(stack.indexOf(container), 1);
       previouslyFocused?.focus?.();
     };
   }, [active]);

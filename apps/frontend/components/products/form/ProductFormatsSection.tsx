@@ -67,9 +67,6 @@ export function ProductFormatsSection({ form, formats, product, unit, currency, 
           <FormatsFooter formats={formats} unit={unit} mode={product ? 'edit' : 'create'} />
         </>
       )}
-      {formats.offerChoice && (
-        <button type="button" onClick={formats.askChoice} className={`${HEADER_LINK} self-start`}>{t('stock_mode_ask')}</button>
-      )}
       <FormatsMargin rows={formats.rows} commonPurchase={formats.common ? commonPurchase : undefined} />
       <FormatsShortcuts formats={formats} />
       <FormatReferenceSheet target={formats.references} label={formats.references ? labelOf(formats.references.index) : ''}

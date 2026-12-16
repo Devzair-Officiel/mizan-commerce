@@ -3,8 +3,10 @@
  * sombre). Articles créés par l'API, formats vendus à la pièce Seau 4 kg, Seau 7 kg (et Seau 23 kg),
  * achat 8,00 €/kg (32, 56 et 184 €), vente 50, 80 et 230 € :
  *  - nominal, miel (5, 1 et 1 seaux : 50 kg) : « ⋯ » › « Passer au stock commun », contenus 4, 7 et
- *    23 kg ; l'aperçu donne 50 kg, achat 400,00 €, vente 560,00 € ; prix de vente de référence 11,20
- *    €/kg (vide au départ) : aucun écart, donc aucune case ; après confirmation, 400,00 € (achat) au
+ *    23 kg ; l'aperçu donne 50 kg, achat 400,00 €, vente 560,00 € ; prix de vente estimé 11,20 €/kg
+ *    (vide au départ ; « Prix de vente estimé par kg, pour la zakât » et son aide ; « Utiliser » sur
+ *    le seau de 7 kg recopie 11.43, arrondi du serveur ; « Comment l'estimer ? » ouvre la fiche par-dessus
+ *    la feuille, Échap ne ferme qu'elle et rend le focus) : aucun écart, donc aucune case ; après confirmation, 400,00 € (achat) au
  *    centime sur la page Stock (colonne Valeur, 1440px), la fiche et la zakat, 560,00 € (vente) sur la
  *    zakat ; l'action n'est plus proposée ;
  *  - écart (2 et 1 seaux : 15 kg, vente 180,00 €) : à 13,00 €/kg la vente passe à 195,00 € ; la case
@@ -18,6 +20,7 @@
  */
 import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
+import { checkEstimateSheet } from './lib/basis.mjs';
 import { api, deactivate } from './lib/products.mjs';
 
 const report = createReport();
@@ -84,13 +87,43 @@ async function openSheet(page, ctx, product) {
   return sheet;
 }
 
-/** Étape 1 : contenu de chaque seau, prix de vente de référence ; attend l'aperçu (total affiché). */
+/** Étape 1 : contenu de chaque seau, prix de vente estimé ; attend l'aperçu (total affiché). */
 async function fillFormats(sheet, ctx, formats, selling) {
   for (const packaging of formats) {
     await sheet.getByLabel(fmt(ctx.locale, 'articles.convert.content', { format: packaging })).fill(BUCKETS[packaging][0]);
   }
   await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_selling_price', { unit: 'kg' })).fill(selling);
   await sheet.getByText(msg(ctx.locale, 'articles.convert.total')).waitFor();
+}
+
+/**
+ * Prix de vente estimé : libellé et aide ; « Utiliser » (44 px) sur la ligne du seau de 7 kg recopie
+ * le prix par kg arrondi par le serveur (80 / 7 = 11.43) ; « Comment l'estimer ? » ouvre la fiche
+ * par-dessus la feuille, qui reste ouverte après Échap. Le prix saisi (`selling`) est remis ensuite.
+ */
+async function checkUsePrice(page, sheet, ctx, selling) {
+  const f = (key, values) => fmt(ctx.locale, `articles.form.${key}`, values);
+  const field = sheet.getByLabel(f('common_selling_price', { unit: 'kg' }));
+  const row = sheet.getByRole('listitem').filter({ hasText: 'Seau 7 kg' });
+  const use = row.getByRole('button').filter({ hasText: f('use_price') });
+  await use.click();
+  // La ligne seule : en pleine page, la feuille se recale sur la fin de son contenu.
+  await row.screenshot({ path: `results/common-stock-convert-utiliser-${ctx.viewport.name}-${ctx.locale}-${ctx.theme}.png` });
+  const box = await use.boundingBox();
+  const name = await use.getAttribute('aria-label') ?? '';
+  const state = {
+    help: await sheet.getByText(f('common_selling_help'), { exact: true }).count() === 1,
+    name: name.startsWith(f('use_price')) && /11[.,]43/.test(name) && name.includes('Seau 7 kg'),
+    target: (box?.height ?? 0) >= 43.5,
+    value: await field.inputValue() === '11.43',
+  };
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : « ${f('common_selling_price', { unit: 'kg' })} » et son aide ; « ${f('use_price')} » (44 px) sur le seau de 7 kg recopie 11.43 ${JSON.stringify(state)}`);
+  const link = sheet.getByRole('button', { name: f('estimate_how'), exact: true });
+  const basis = await checkEstimateSheet(page, ctx.locale, link, sheet);
+  report.check(Object.values(basis).every(Boolean),
+    `${ctx.label} : « ${f('estimate_how')} » ouvre la fiche par-dessus la feuille (retour vers la fiche Stock, deux avis sans « Votre choix », mention d'estimation), Échap ne ferme qu'elle et rend le focus ${JSON.stringify(basis)}`);
+  await field.fill(selling);
 }
 
 const button = (sheet, ctx, key) => sheet.getByRole('button', { name: msg(ctx.locale, `articles.convert.${key}`), exact: true });
@@ -109,6 +142,7 @@ async function nominal(page, ctx, money, created, stamp) {
   const proposed = await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_purchase_price', { unit: 'kg' })).inputValue();
   report.check(sellingEmpty && preview.includes(kg(ctx, '50')) && preview.includes(purchase) && preview.includes(sale) && proposed === '8.00',
     `${ctx.label} : nominal, aperçu — 50 kg, achat ${purchase}, vente ${sale}, prix d'achat proposé 8.00, prix de vente vide au départ ${JSON.stringify({ sellingEmpty, proposed })}`);
+  await checkUsePrice(page, sheet, ctx, '11.20');
   await until(() => button(sheet, ctx, 'continue').isEnabled());
   await button(sheet, ctx, 'continue').click();
   await button(sheet, ctx, 'confirm').waitFor();
