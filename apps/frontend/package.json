@@ -16,7 +16,8 @@
     "test:margin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/products/form/margin.test.mjs",
     "test:estimate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/products/form/stockEstimate.test.mjs",
     "test:stock-quantity": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/stockQuantity.test.mjs",
-    "test:stock-sums": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/stock/stockSums.test.mjs"
+    "test:stock-sums": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/stock/stockSums.test.mjs",
+    "test:label-format": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/stock/entry/invoiceLabelFormat.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

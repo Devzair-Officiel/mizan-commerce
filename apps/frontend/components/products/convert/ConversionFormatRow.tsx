@@ -69,7 +69,7 @@ export function ConversionFormatRow({ form, index, variant, unit, line, error, c
       <Fact label={t('stock')} value={withUnit(line.stock_quantity, variant.unit)} />
       <Fact label={t('transferred')} value={withUnit(line.quantity, unit)} />
       <Fact label={t('unit_price', { unit })} value={money(line.unit_selling_price, currency)}>
-        <UsePriceButton price={tf('common_hint_price', { price: money(line.unit_selling_price, currency), unit: tf('unit_short', { unit }) })}
+        <UsePriceButton price={tf('common_hint_price', { price: money(line.unit_selling_price, currency), unit })}
           format={variant.packaging_name} onUse={() => use(line.unit_selling_price)} className="-ms-2" />
       </Fact>
     </dl>}

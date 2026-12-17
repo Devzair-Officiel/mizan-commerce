@@ -25,6 +25,13 @@ type Translate = (key: string, values?: { max: number }) => string;
 /** Nombre saisi (« 4,5 ») strictement positif. */
 const positive = (value: string) => Number(value.replace(',', '.')) > 0;
 
+/** Nombre obligatoire, au format `pattern`, strictement positif (`message` s'il manque ou vaut 0). */
+const requiredNumber = (t: Translate, pattern: RegExp, message: string) => z.string().trim().min(1, t(message))
+  .regex(pattern, t(pattern === AMOUNT ? 'amount_invalid' : 'quantity_invalid')).refine(positive, t(message));
+
+/** Contenu d'un format, dans l'unité de vente : obligatoire, 3 décimales au plus, supérieur à 0. */
+export const contentField = (t: Translate) => requiredNumber(t, QUANTITY, 'content_required');
+
 /**
  * `article` : champs de stock et de référence ; `multi` : tableau des formats, noms obligatoires et
  * uniques dans l'article. Sans `multi`, l'unique ligne est le format unique (nom technique caché).
@@ -35,13 +42,11 @@ export function productSchema(t: Translate, { article, multi, pool }: { article:
   const text = (max: number) => z.string().trim().max(max, t('too_long', { max }));
   const optional = (pattern: RegExp, message: string, when = article) =>
     when ? z.string().trim().refine((v) => v === '' || pattern.test(v), t(message)) : z.string();
-  const required = (pattern: RegExp, message: string, when: boolean) => when
-    ? z.string().trim().min(1, t(message)).regex(pattern, t(pattern === AMOUNT ? 'amount_invalid' : 'quantity_invalid')).refine(positive, t(message))
-    : z.string();
+  const required = (pattern: RegExp, message: string, when: boolean) => when ? requiredNumber(t, pattern, message) : z.string();
   const row = z.object({
     id: z.string().nullable(),
     name: multi ? text(120).min(1, t('format_name_required')) : z.string(),
-    content: required(QUANTITY, 'content_required', pool),
+    content: pool ? contentField(t) : z.string(),
     selling_price: z.string().trim().min(1, t('price_required')).regex(AMOUNT, t('amount_invalid')),
     purchase_price: optional(AMOUNT, 'amount_invalid', article && !pool),
     initial_stock: optional(QUANTITY, 'quantity_invalid', article && !pool),

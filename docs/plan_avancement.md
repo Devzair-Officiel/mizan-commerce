@@ -589,6 +589,7 @@ Spécification : `docs/specs/spec_stock_commun.md`.
   - [~] Frontend : feuille « Passer au stock commun » en deux étapes depuis la fiche article (`components/products/convert/`), valeurs avant / après en centimes (`stockSums.ts`), messages serveur traduits ; audit `common-stock-convert` (nominal avec valeurs identiques sur Stock, fiche et zakat, écart, commande ouverte, stock changé)
   - [~] Documentation : `schema_base_donnees.md` (stock commun, conversion, actions d'audit), URS-118 et URS-119, `CLAUDE.md` (format qui puise, ordre des verrous, tests unitaires)
 - [~] Lot 6 — Clarté du stock commun : choix visible dès deux formats, « Prix de vente estimé … pour la zakât », « Utiliser », fiche « Comment estimer ce prix ? » (référentiel D5, à relire par un référent)
+- [~] Lot 7 — Création rapide depuis une facture avec unité et contenu lus dans le libellé ; textes du choix du stock et du stock commun (exemple par unité, « Pour chaque format », « … par kg / la pièce »)
 
 ### Tests
 

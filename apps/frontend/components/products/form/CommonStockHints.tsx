@@ -12,6 +12,7 @@ interface CommonStockHintsProps {
   rows: FormatRow[];
   /** Stock total saisi (création) ou stock actuel (modification), dans l'unité de l'article. */
   stock: number | null;
+  /** Unité de l'article (« kg », « piece ») : « 22,50 € par kg », « 2,00 € la pièce ». */
   unit: string;
   currencyCode: string;
   /** « Utiliser » : recopie ce prix par unité (« 22.50 ») dans le prix de vente estimé. */
@@ -20,7 +21,7 @@ interface CommonStockHintsProps {
 
 /**
  * À titre indicatif, sous le prix de vente estimé : prix par unité de chaque format (« Seau 4 kg :
- * 12,50 € / kg »), arrondi au centime comme le serveur, avec « Utiliser », et nombre estimé avec le
+ * 12,50 € par kg »), arrondi au centime comme le serveur, avec « Utiliser », et nombre estimé avec le
  * stock (« environ 25 »). Aucun calcul enregistré n'en dépend, sauf le prix recopié par « Utiliser ».
  */
 export function CommonStockHints({ rows, stock, unit, currencyCode, onUse }: CommonStockHintsProps) {
