@@ -49,7 +49,7 @@ docker compose exec -T frontend npm run text:check  # Obligatoire avant tout com
 docker compose exec -T frontend npm run deps:check  # Obligatoire avant tout commit frontend : @base-ui/utils installé une seule fois, à la version qu'attend @base-ui/react — deux copies font deux verrous de défilement qui s'ignorent, et la page reste bloquée (6e3b998)
 docker compose exec -T frontend npm run lint     # ESLint
 docker compose restart frontend && docker compose exec -T frontend npm run build    # Build de prod, toujours après redémarrage du frontend (le serveur de dev grossit jusqu'à faire tuer le build faute de mémoire)
-# Tests unitaires (node --test, pas de Vitest ni de npm run test) : test:session, test:margin, test:estimate, test:stock-quantity, test:stock-sums
+# Tests unitaires (node --test, pas de Vitest ni de npm run test) : test:session, test:margin, test:estimate, test:stock-quantity, test:stock-sums, test:label-format
 docker compose exec -T frontend npm run test:stock-sums
 
 # Stack complète
