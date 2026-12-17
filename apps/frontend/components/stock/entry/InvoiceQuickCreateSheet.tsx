@@ -1,18 +1,17 @@
 'use client';
 
 import { useId } from 'react';
-import { useWatch, type Control } from 'react-hook-form';
 import { useTranslations } from 'next-intl';
 import { FieldSuffix } from '@/components/form/FieldSuffix';
 import { FormField } from '@/components/form/FormField';
 import { FIELD_CONTROL, FIELD_ROW } from '@/components/form/fieldStyles';
-import { amount, margin, marginBox } from '@/components/products/form/margin';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/button';
-import { useFormatMoney, useFormatNumber } from '@/lib/hooks/useFormat';
 import type { PickedVariant } from './InvoiceLinePickerSheet';
+import { QuickCreateFormatFields } from './QuickCreateFormatFields';
+import { QuickCreateMargin } from './QuickCreateMargin';
 import { currencySymbol } from './stockEntryLineTypes';
-import { useInvoiceQuickCreate, type InvoiceQuickCreateValues } from './useInvoiceQuickCreate';
+import { useInvoiceQuickCreate, useQuickCreateFormat } from './useInvoiceQuickCreate';
 
 interface InvoiceQuickCreateSheetProps {
   readLabel: string;
@@ -23,26 +22,10 @@ interface InvoiceQuickCreateSheetProps {
   onClose: () => void;
 }
 
-/** Marge par pièce, mise à jour pendant la saisie des prix. */
-function QuickCreateMargin({ control, currencyCode }: { control: Control<InvoiceQuickCreateValues>; currencyCode: string }) {
-  const t = useTranslations('articles.form');
-  const formatMoney = useFormatMoney();
-  const formatNumber = useFormatNumber();
-  const [selling, purchase] = useWatch({ control, name: ['selling_price', 'purchase_price'] });
-  const result = margin(amount(selling), amount(purchase));
-  if (!result) return null;
-  const style = marginBox(result.amount < 0);
-  return (
-    <p role="status" className={style.box}>
-      <span className={style.rate}>{t('margin_rate', { margin: formatNumber(result.rate, { maximumFractionDigits: 0 }) })}</span>
-      <span className="text-foreground">{t('margin_amount', { amount: formatMoney(result.amount, currencyCode), unit: 'piece' })}</span>
-    </p>
-  );
-}
-
 /**
  * « Créer cet article » : création rapide préremplie depuis la ligne lue (fenêtre du bas sur mobile).
- * L'article et son format sont créés ensemble ; la ligne lui est ensuite associée.
+ * L'article et son format sont créés ensemble ; la ligne lui est ensuite associée. Les prix sont ceux
+ * du format (« € / 5 kg ») : unité et contenu choisis.
  */
 export function InvoiceQuickCreateSheet({ readLabel, purchasePrice, currencyCode, onCreated, onClose }: InvoiceQuickCreateSheetProps) {
   const t = useTranslations('articles.form');
@@ -51,7 +34,9 @@ export function InvoiceQuickCreateSheet({ readLabel, purchasePrice, currencyCode
   const formId = useId();
   const { form, submit, pending } = useInvoiceQuickCreate(readLabel, purchasePrice, onCreated);
   const { errors } = form.formState;
-  const suffix = t('price_suffix', { currency: currencySymbol(currencyCode), unit: t('unit_short', { unit: 'piece' }) });
+  const format = useQuickCreateFormat(form.control);
+  const currency = currencySymbol(currencyCode);
+  const suffix = t('price_suffix', { currency, unit: ti('create_format_unit', { ...format }) });
   const priceClass = `${FIELD_CONTROL} pe-24 tabular-nums`;
 
   return (
@@ -67,6 +52,7 @@ export function InvoiceQuickCreateSheet({ readLabel, purchasePrice, currencyCode
         <FormField label={t('name')} required error={errors.name?.message}>
           {(c) => <input {...c} {...form.register('name')} autoComplete="off" dir="auto" className={FIELD_CONTROL} />}
         </FormField>
+        <QuickCreateFormatFields form={form} unit={format.unit} currency={currency} />
         <div className={FIELD_ROW}>
           <FormField label={t('selling_price')} required error={errors.selling_price?.message}>
             {(c) => <FieldSuffix suffix={suffix}><input {...c} {...form.register('selling_price')} inputMode="decimal" autoComplete="off" autoFocus className={priceClass} /></FieldSuffix>}
@@ -75,7 +61,7 @@ export function InvoiceQuickCreateSheet({ readLabel, purchasePrice, currencyCode
             {(c) => <FieldSuffix suffix={suffix}><input {...c} {...form.register('purchase_price')} inputMode="decimal" autoComplete="off" className={priceClass} /></FieldSuffix>}
           </FormField>
         </div>
-        <QuickCreateMargin control={form.control} currencyCode={currencyCode} />
+        <QuickCreateMargin control={form.control} currencyCode={currencyCode} format={format} />
         <p className="text-xs text-muted-foreground">{ti('create_note')}</p>
       </form>
     </BottomSheet>

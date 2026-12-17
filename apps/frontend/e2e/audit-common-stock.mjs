@@ -2,10 +2,13 @@
  * Audit d'un article en stock commun dans le formulaire article, à 1440px et 360px, en clair et en
  * sombre, en français et en arabe (tableau sur desktop, cartes empilées sur mobile) :
  * - choix du stock : dès deux formats, en pièces comme en kg (« par format » coché, formulaire inchangé :
- *   pas de colonne Contenu) ; « Un stock commun » ajoute Contenu (focus) et la carte « Stock commun »,
- *   les lignes perdent stock, prix d'achat et seuil ;
+ *   pas de colonne Contenu), légende, aide et exemple de chaque choix dans l'unité de l'article (pièce,
+ *   puis kg) ; en pièces, « Un stock commun » donne l'aide de la carte en pièces et « 5,00 € la pièce »
+ *   pour un lot de 6 à 30 € ; « Un stock commun » ajoute Contenu (focus) et la carte « Stock commun »
+ *   (aide en kg), les lignes perdent stock, prix d'achat et seuil ;
  * - création de 3 seaux de 4, 7 et 23 kg à 50, 80 et 230 €, 100 kg en stock, achat 6,50 €/kg : marge
- *   de 35 à 48 %, prix par kg de chaque format (12,50 / 11,43 / 10,00) et estimation (25, 14, 4) ;
+ *   de 35 à 48 %, « Pour chaque format », prix par kg de chaque format (« 12,50 € par kg », 11,43,
+ *   10,00) et estimation (25, 14, 4) ;
  *   « Prix de vente estimé par kg, pour la zakât » et son aide ; seau 4 kg à 90 € : « Utiliser » recopie
  *   22.50 (cible de 44 px) ; « Comment l'estimer ? » ouvre la fiche au clavier, Échap rend le focus ;
  *   prix de vente estimé obligatoire ; stock commun et formats relus dans l'API et sur la fiche ;
@@ -40,6 +43,31 @@ const fields = (page, f, key, values) => textbox(page, f(key, values)).filter({ 
 const shot = (page, ctx, step) => page.screenshot({ path: `results/common-stock-${step}-${ctx.viewport.name}-${ctx.locale}-${ctx.theme}.png`, fullPage: true });
 const isChecked = (radio) => radio.isChecked().catch(() => false);
 const shown = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).count().then((n) => n > 0);
+/** Texte d'un prix par unité (« {price} par kg ») : ce qui l'entoure, sans le prix. */
+const priceWords = (f, unit) => f('common_hint_price', { unit, price: '\u0000' }).split('\u0000').map((part) => part.trim()).filter(Boolean);
+
+/** Légende, aide et exemple de chaque choix, dans l'unité `unit` (textes fixes : aucun calcul sur la saisie). */
+async function choiceTexts(page, f, unit) {
+  const keys = ['stock_mode_legend', 'stock_mode_own_help', 'stock_mode_own_example', 'stock_mode_pool_help', 'stock_mode_pool_example'];
+  return (await Promise.all(keys.map((key) => shown(page, f(key, { unit }))))).every(Boolean);
+}
+
+/** En pièces, « Un stock commun » : aide de la carte en pièces, lot de 6 à 30 € → « 5,00 € la pièce » ; retour au stock par format. */
+async function commonInPieces(page, f, own, pool) {
+  await page.locator('label').filter({ has: pool }).click();
+  await fields(page, f, 'content').first().fill('6');
+  await fields(page, f, 'selling_price').first().fill('30');
+  const hint = page.locator('li').filter({ visible: true }).filter({ hasText: /5[.,]00/ }).last();
+  const text = await hint.innerText().catch(() => '');
+  const state = {
+    help: await shown(page, f('common_help', { unit: 'piece' })),
+    title: await shown(page, f('common_hints_title')),
+    perPiece: priceWords(f, 'piece').every((part) => text.includes(part)),
+  };
+  await fields(page, f, 'selling_price').first().fill('');
+  await page.locator('label').filter({ has: own }).click();
+  return state;
+}
 
 /** Deux formats en pièces : le choix est affiché (par format pré-choisi, pas de Contenu) ; en kg il reste. */
 async function askQuestion(page, t, ctx) {
@@ -49,13 +77,16 @@ async function askQuestion(page, t, ctx) {
   await visibleButton(page, f('formats_multiple')).click();
   await pool.waitFor({ timeout: 4000 }).catch(() => {});
   const pieces = { poolShown: await pool.count() === 1, ownChecked: await isChecked(own), noContent: await fields(page, f, 'content').count() === 0,
-    ownColumns: await fields(page, f, 'initial_stock').count() === 2 };
+    ownColumns: await fields(page, f, 'initial_stock').count() === 2, piecesTexts: await choiceTexts(page, f, 'piece') };
+  const common = await commonInPieces(page, f, own, pool);
   await page.getByRole('combobox', { name: t('articles.form.unit') }).click();
   await page.getByRole('option', { name: t('articles.units.kilogram'), exact: true }).click();
-  const kg = { kept: await pool.count() === 1, ownStill: await isChecked(own) };
+  const kg = { kept: await pool.count() === 1, ownStill: await isChecked(own), kgTexts: await choiceTexts(page, f, 'kg') };
   const state = { ...pieces, ...kg };
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : 2 formats en pièces → choix du stock affiché, « ${f('stock_mode_own')} » coché, sans Contenu ; en kg il reste ${JSON.stringify(state)}`);
+    `${ctx.label} : 2 formats en pièces → choix du stock affiché (« ${f('stock_mode_legend')} »), « ${f('stock_mode_own')} » coché, sans Contenu, exemples en pièces ; en kg il reste, exemples en kg (« ${f('stock_mode_pool_example', { unit: 'kg' })} ») ${JSON.stringify(state)}`);
+  report.check(Object.values(common).every(Boolean),
+    `${ctx.label} : en pièces, « ${f('stock_mode_pool')} » → « ${f('common_help', { unit: 'piece' })} », lot de 6 à 30 € → « ${f('common_hint_price', { unit: 'piece', price: '5,00 €' })} » ${JSON.stringify(common)}`);
   return pool;
 }
 
@@ -69,7 +100,7 @@ async function chooseCommon(page, t, ctx, pool) {
     checked: await isChecked(pool),
     focus: await contents.first().evaluate((el) => el === document.activeElement),
     rows: await contents.count() === 2,
-    section: await shown(page, f('common_section')),
+    section: await shown(page, f('common_section')) && await shown(page, f('common_help', { unit: 'kg' })),
     noRowStock: await fields(page, f, 'initial_stock').count() === 0 && await fields(page, f, 'purchase_price').count() === 0,
     total: await fields(page, f, 'common_stock_total').count() === 1,
   };
@@ -122,15 +153,17 @@ async function fillCommon(page, t, ctx, nested) {
   const hints = page.locator('li').filter({ visible: true });
   const perFormat = await Promise.all(BUCKETS.map(async (b) => {
     const text = await hints.filter({ hasText: b.name }).last().innerText().catch(() => '');
-    return new RegExp(b.perKg).test(text) && text.includes(f('common_hint_estimate', { count: b.count, quantity: String(b.count) }));
+    return new RegExp(b.perKg).test(text) && priceWords(f, 'kg').every((part) => text.includes(part))
+      && text.includes(f('common_hint_estimate', { count: b.count, quantity: String(b.count) }));
   }));
   const state = {
+    title: await shown(page, f('common_hints_title')),
     margin: await shown(page, f('formats_margin_range', { min: '35', max: '48' })),
     hints: perFormat.every(Boolean),
     footer: await shown(page, f('formats_count', { count: 3 })),
   };
   report.check(Object.values(state).every(Boolean),
-    `${ctx.label} : 3 seaux 4/7/23 kg, 100 kg, achat 6,50 €/kg → « ${f('formats_margin_range', { min: '35', max: '48' })} », prix par kg et estimation (25, 14, 4) ${JSON.stringify({ ...state, perFormat })}`);
+    `${ctx.label} : 3 seaux 4/7/23 kg, 100 kg, achat 6,50 €/kg → « ${f('formats_margin_range', { min: '35', max: '48' })} », « ${f('common_hints_title')} », « ${f('common_hint_price', { unit: 'kg', price: '12,50 €' })} »… et estimation (25, 14, 4) ${JSON.stringify({ ...state, perFormat })}`);
   await checkUsePrice(page, ctx, f, hints);
   const submit = visibleButton(page, f('submit_create_formats', { count: 3 }));
   await submit.click();

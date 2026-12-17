@@ -6,7 +6,8 @@ import { FieldSuffix } from '@/components/form/FieldSuffix';
 import { FormField } from '@/components/form/FormField';
 import { FormSelect } from '@/components/form/FormSelect';
 import { FIELD_CONTROL, FIELD_READONLY } from '@/components/form/fieldStyles';
-import { UNIT_NAMES, UNITS } from '@/components/products/form/productFormSchema';
+import { UNIT_NAMES } from '@/components/products/form/productFormSchema';
+import { useUnitOptions } from '@/components/products/form/useUnitOptions';
 import type { ProductFormatValues } from './useProductFormatForm';
 
 interface ProductFormatFieldsProps {
@@ -23,6 +24,7 @@ export function ProductFormatFields({ form, isArticle, creating, currency }: Pro
   const t = useTranslations('articles.sheet.format');
   const tForm = useTranslations('articles.form');
   const tUnits = useTranslations('articles.units');
+  const unitOptions = useUnitOptions();
   const { register, control, formState: { errors } } = form;
   const unit = useWatch({ control, name: 'unit' });
   const unitSuffix = tForm('unit_short', { unit });
@@ -40,8 +42,7 @@ export function ProductFormatFields({ form, isArticle, creating, currency }: Pro
         <FormField label={tForm('unit')} required={creating} help={creating ? tForm('unit_help') : undefined}>
           {(c) => creating
             ? <Controller control={control} name="unit" render={({ field }) => (
-                <FormSelect control={c} value={field.value} onChange={field.onChange} triggerRef={field.ref}
-                  options={UNITS.map((u) => ({ value: u, label: tUnits(UNIT_NAMES[u]) }))} />
+                <FormSelect control={c} value={field.value} onChange={field.onChange} triggerRef={field.ref} options={unitOptions} />
               )} />
             : <output {...c} className={`${FIELD_READONLY} text-muted-foreground`}>{tUnits(UNIT_NAMES[unit])}</output>}
         </FormField>

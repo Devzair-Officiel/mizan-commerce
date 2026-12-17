@@ -9,6 +9,9 @@
  *   un article compté (quantité et prix lus repris) ; « + Entrée » d'un format qui puise (`?variant=`) :
  *   stock commun prérempli, quantité vide et focalisée ; sortie pour casse refusée au-delà du
  *   stock ; correction d'inventaire ; suppression d'un article jamais utilisé, refus pour un article vendu ;
+ * - dans chaque configuration de la matrice (smoke : 1440 fr clair, 360 ar sombre), « Créer cet article »
+ *   sur une ligne « Seau de miel 5 kg » : unité kg et contenu 5 lus dans le libellé, prix par format,
+ *   unité modifiable, article créé en kg avec le contenu 5, ligne associée, stock +2 (quantité lue) ;
  * - écrans du stock en français et en arabe, clair et sombre : console propre, aucun élément imbriqué ;
  * - boutique de services : ni page ni entrée Stock.
  * La facture passe par la vraie chaîne (texte du PDF ou PaddleOCR, puis structuration) : environ 10 s par lecture.
@@ -161,6 +164,13 @@ const chooseFor = (page, word) => visible(page.getByRole('button', {
 const pickerAction = (sheet, key) => sheet.getByRole('button', { name: new RegExp(`^${reEscape(msg('fr', `stock.invoice.${key}`))}`) });
 
 const amountOf = (value) => Number(value.replace(',', '.'));
+/** `check()` vrai avant `timeout` ms (sondé toutes les 200 ms). */
+async function until(check, timeout = 8000) {
+  for (const start = Date.now(); Date.now() - start < timeout; await new Promise((r) => setTimeout(r, 200))) {
+    if (await check().catch(() => false)) return true;
+  }
+  return false;
+}
 /** Total de pied d'une entrée en pièces seulement : « 13 unités ». */
 const pieces = (units) => fmt('fr', 'stock.common.quantity_units', { units, unitsLabel: String(units) });
 
@@ -194,6 +204,63 @@ async function createFromLine(page, ctx, word, name) {
   report.check(/osier/i.test(prefilled) && !prefilled.includes('4412') && amountOf(purchase) === 1.2 && marginShown && toast,
     `${ctx.label} : « Créer cet article » — nom prérempli sans le code (« ${prefilled} »), prix d'achat ${purchase}, marge 76 % en direct, article créé et associé`);
   return { id: product.id, variant: product.variants[0].id };
+}
+
+/**
+ * « Créer cet article » sur « Seau de miel 5 kg » (2 seaux à 42 €), dans la langue et le thème de la
+ * configuration : unité kg et contenu 5 lus dans le libellé, prix « € / 5 kg », marge par format ;
+ * l'unité se change (passage en g, retour en kg) ; l'article créé a l'unité kg et le contenu 5, la
+ * ligne est associée et l'entrée ajoute à son stock les 2 seaux lus.
+ */
+async function checkFormatFromLine(page, browser, ctx, created) {
+  const m = (key, values) => fmt(ctx.locale, key, values);
+  const stamp = `${String(Date.now()).slice(-6)} ${ctx.viewport.name}`;
+  await goto(page, '/stock/entree?mode=facture');
+  const invoice = { supplier: `Fournisseur Miel ${stamp}`, number: `FM-${stamp.replace(' ', '-')}`, date: '05/10/2026',
+    lines: [{ label: `Seau de miel 5 kg ${stamp}`, quantity: 2, price: '42.00' }] };
+  await page.locator('input[type=file]').setInputFiles({ name: 'facture.pdf', mimeType: 'application/pdf', buffer: await invoicePdf(browser, invoice) });
+  await visible(page.getByText(m('stock.invoice.check_lines'))).first().waitFor({ timeout: 120000 });
+  await page.waitForLoadState('networkidle');
+  const choose = m('stock.invoice.choose_article_for', { label: '\u0000' }).split('\u0000')[0];
+  await visible(page.getByRole('button', { name: new RegExp(`^${reEscape(choose)}.*miel`, 'i') })).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${reEscape(m('stock.invoice.create_article'))}`) }).click();
+  const form = page.getByRole('dialog', { name: m('stock.invoice.create_title') });
+  const unit = form.getByRole('combobox', { name: m('articles.form.unit') });
+  const content = form.getByRole('textbox', { name: m('stock.invoice.create_content') });
+  await content.waitFor();
+  const suffixShown = (u) => visible(form.getByText(m('articles.form.price_suffix', {
+    currency: '€', unit: m('stock.invoice.create_format_unit', { unit: u, single: 'no', content: '5' }),
+  }), { exact: true })).count().then((n) => n > 0);
+  const state = {
+    unit: (await unit.innerText()).includes(m('articles.units.kilogram')),
+    content: await content.inputValue() === '5',
+    suffix: await suffixShown('kg'),
+    help: await visible(form.getByText(m('stock.invoice.create_format_help', { currency: '€' }), { exact: true })).count() === 1,
+  };
+  await unit.click();
+  await page.getByRole('option', { name: m('articles.units.gram'), exact: true }).click();
+  state.changed = await suffixShown('g');
+  await unit.click();
+  await page.getByRole('option', { name: m('articles.units.kilogram'), exact: true }).click();
+  await form.getByRole('textbox', { name: m('articles.form.name') }).fill(`Audit miel ${stamp}`);
+  await form.getByRole('textbox', { name: m('articles.form.selling_price') }).fill('60');
+  const marginText = await form.getByRole('status').innerText().catch(() => '');
+  state.margin = m('stock.invoice.create_margin_amount', { amount: '\u0000', unit: 'kg', single: 'no', content: '5' })
+    .split('\u0000').every((part) => marginText.includes(part.trim()));
+  const response = page.waitForResponse((r) => /\/api\/proxy\/products\/?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST' && r.status() === 201);
+  await button(form, m('stock.invoice.create_submit')).click();
+  const product = await (await response).json();
+  created.push(product.id);
+  const [variant] = product.variants;
+  await form.waitFor({ state: 'hidden' });
+  state.saved = variant.unit === 'kg' && Number(variant.base_quantity) === 5;
+  state.associated = await visible(page.getByText(m('stock.invoice.associated'), { exact: true })).count() === 1
+    && await visible(page.getByText(m('stock.invoice.to_associate'), { exact: true })).count() === 0;
+  const submit = m('stock.entry.submit', { quantities: '\u0000' }).split('\u0000')[0];
+  await visible(page.getByRole('button', { name: new RegExp(`^${reEscape(submit)}`) })).last().click();
+  state.stock = await until(async () => await stockOf(page, variant.id) === 2);
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : « Créer cet article » sur « Seau de miel 5 kg » — kg et 5 préremplis, prix par format de 5 kg, unité modifiable, article créé en kg (contenu 5), ligne associée, +2 au stock ${JSON.stringify(state)}`);
 }
 
 /** « Ignorer cette ligne » depuis la fenêtre « Choisir l'article ». */
@@ -441,6 +508,7 @@ const browser = await launch();
 try {
   for (const viewport of VIEWPORTS) {
     const { ctx, page, watch, setLocale, setTheme } = await openSession(browser, viewport);
+    const created = [];
     const journeyLabel = `${viewport.name}px fr clair, parcours`;
     console.log(`\n=== ${journeyLabel}`);
     watch.setLabel(journeyLabel);
@@ -457,13 +525,20 @@ try {
         await setLocale(locale);
         setTheme(theme);
         watch.setLabel(label);
+        try {
+          await checkFormatFromLine(page, browser, { label, viewport, locale }, created);
+        } catch (error) {
+          report.check(false, `${label} : « Créer cet article » interrompu — ${error.message.split('\n').slice(0, process.env.DEBUG ? 8 : 1).join('\n')}`);
+          if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/stock-format-${viewport.name}-${locale}.png`, fullPage: true });
+        }
         const nested = [];
         await screens(page, locale, nested);
         const problems = [...watch.problems, ...nested.map((n) => `imbriqué : ${n}`)];
-        report.check(problems.length === 0, `${label} : écrans du stock, console propre, aucun élément imbriqué${problems.map((p) => `\n      ${p}`).join('')}`);
+        report.check(problems.length === 0, `${label} : « Créer cet article » et écrans du stock, console propre, aucun élément imbriqué${problems.map((p) => `\n      ${p}`).join('')}`);
         watch.problems.length = 0;
       }
     }
+    await deactivate(page, created);
     await ctx.close();
   }
   await checkServicesShop(browser);

@@ -11,8 +11,9 @@ import { FIELD_CONTROL, FIELD_READONLY, FIELD_TEXTAREA } from '@/components/form
 import type { ProductType } from '@/lib/hooks/useProducts';
 import { DetectedBadge } from './DetectedBadge';
 import { ProductTypeChoice } from './ProductTypeChoice';
-import { UNIT_NAMES, UNITS, type ProductFormValues } from './productFormSchema';
+import { UNIT_NAMES, type ProductFormValues } from './productFormSchema';
 import type { ScanProposals } from './productScanPrefill';
+import { useUnitOptions } from './useUnitOptions';
 
 interface ProductInfoSectionProps {
   register: UseFormRegister<ProductFormValues>;
@@ -38,7 +39,7 @@ interface ProductInfoSectionProps {
 export function ProductInfoSection({ register, control, errors, mode, mixed, type, multi, formats, order, detected = {} }: ProductInfoSectionProps) {
   const t = useTranslations('articles.form');
   const tUnits = useTranslations('articles.units');
-  const options = UNITS.map((u) => ({ value: u, label: tUnits(UNIT_NAMES[u]) }));
+  const options = useUnitOptions();
   return (
     <FormSection icon={Tag} order={order} title={t('section_info')} status="required">
       {mixed && mode === 'create' && <ProductTypeChoice register={register} />}

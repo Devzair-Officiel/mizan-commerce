@@ -78,7 +78,7 @@ export function CommonStockSection({ control, register, setValue, errors, curren
           </div>
           {field('purchase_price', t('common_purchase_price', { unit }), price, { help: t('purchase_help') })}
         </div>
-        <CommonStockHints rows={rows} stock={stock} unit={short} currencyCode={currencyCode} onUse={use} />
+        <CommonStockHints rows={rows} stock={stock} unit={unit} currencyCode={currencyCode} onUse={use} />
       </FormSection>
     </BasisProvider>
   );
