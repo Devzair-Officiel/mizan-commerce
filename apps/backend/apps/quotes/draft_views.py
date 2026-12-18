@@ -12,8 +12,10 @@ from rest_framework.views import APIView
 from apps.core.permissions import get_shop
 from apps.invoices.draft_views import (
     STALE_DRAFT,
+    PreviewThrottled,
     compliance_issues,
     compliance_response,
+    preview_response,
 )
 from apps.invoices.drafts import ComplianceError, DraftConflictError
 from apps.invoices.views import HasInvoicesModule
@@ -22,6 +24,7 @@ from apps.subscriptions.permissions import HasPlanForFeature
 from . import services
 from .compliance import check_quote
 from .models import Quote
+from .preview import preview_quote
 from .serializers import (
     DraftQuoteSerializer,
     DraftQuoteUpdateSerializer,
@@ -104,6 +107,20 @@ class QuoteComplianceView(APIView):
         if quote.status != Quote.STATUS_DRAFT:
             return Response(NOT_DRAFT, status=status.HTTP_409_CONFLICT)
         return Response({'issues': compliance_issues(check_quote(quote))})
+
+
+class QuotePreviewView(PreviewThrottled, APIView):
+    """GET — aperçu du PDF d'envoi d'un brouillon, sans numéro ni écriture."""
+
+    permission_classes = PERMISSIONS
+
+    def get(self, request: Request, pk: object) -> Response:
+        quote = shop_quote(request, pk)
+        try:
+            pages = preview_quote(quote, request.user.language)
+        except services.QuoteStateError:
+            return Response(NOT_DRAFT, status=status.HTTP_409_CONFLICT)
+        return preview_response(pages)
 
 
 class QuoteSendView(APIView):

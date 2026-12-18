@@ -189,6 +189,9 @@ REST_FRAMEWORK = {
         # Exports PDF et WhatsApp (rendu serveur) ; relevé dans la pile locale
         # (docker-compose.yml), où tournent les audits.
         'exports_render': os.environ.get('EXPORTS_RENDER_RATE', '10/minute'),
+        # Aperçu d'un brouillon de facture ou de devis (PDF rendu en images) ;
+        # relevé dans la pile locale comme les exports.
+        'document_preview': os.environ.get('DOCUMENT_PREVIEW_RATE', '30/minute'),
         # Facturation Stripe : chaque appel interroge Stripe (sessions, liste).
         'billing_checkout': '10/hour',
         'billing_portal': '10/hour',

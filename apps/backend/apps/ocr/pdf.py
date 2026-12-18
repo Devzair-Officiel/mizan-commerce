@@ -12,16 +12,18 @@ sans dépendance système) pour refuser tout de suite, avec un message clair :
 La lecture du texte (ou le rendu des pages scannées) est faite par le
 service IA ; il refait les mêmes contrôles (défense en profondeur).
 
-PDFium n'est pas thread-safe : tout accès passe par `_pdfium_lock`.
+PDFium n'est pas thread-safe : tout accès passe par `_pdfium_lock`, verrou
+unique du processus (`apps.core.pdfium`).
 """
 from __future__ import annotations
 
-import threading
 from typing import TYPE_CHECKING
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from django.conf import settings
+
+from apps.core.pdfium import PDFIUM_LOCK
 
 if TYPE_CHECKING:
     from django.core.files.uploadedfile import UploadedFile
@@ -50,7 +52,7 @@ PDF_UNREADABLE = 'pdf_unreadable'
 MAX_PAGE_AREA_PT2 = 1191 * 1684
 MAX_PAGE_SIDE_PT = 5040
 
-_pdfium_lock = threading.Lock()
+_pdfium_lock = PDFIUM_LOCK
 
 
 class InvalidInvoicePdfError(ValueError):

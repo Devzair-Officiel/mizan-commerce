@@ -248,12 +248,21 @@ def _verify(invoice: Invoice, acknowledged: Collection[str]) -> list[str]:
 def _freeze(invoice: Invoice, shop: Shop, language: str | None) -> None:
     """Numéro, dates, instantanés et présentation, comme une facture de commande."""
     now = timezone.now()
+    snapshot_draft(invoice, shop, language, now)
+    issued_on = now.astimezone(ZoneInfo(shop.timezone)).date()
+    invoice.number = _next_number(shop, DocumentSequence.KIND_INVOICE, issued_on)
+
+
+def snapshot_draft(
+    invoice: Invoice, shop: Shop, language: str | None, now: datetime
+) -> None:
+    """Dates, instantanés et présentation, en mémoire : l'émission et l'aperçu
+    (`draft_preview`) passent par ici, seule l'émission réserve un numéro."""
     issued_on = now.astimezone(ZoneInfo(shop.timezone)).date()
     # Taux déjà appliqué par `_refresh_totals` ; seuls délai et langue servent ici.
     _tax, terms, language = _invoice_options(
         shop, None, invoice.payment_terms_days, language
     )
-    invoice.number = _next_number(shop, DocumentSequence.KIND_INVOICE, issued_on)
     invoice.issued_at = now
     invoice.due_date = issued_on + timedelta(days=terms)
     invoice.payment_terms_days = terms

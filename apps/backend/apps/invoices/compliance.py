@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
+from apps.shops.models import Shop
+
 from .models import Invoice
 
 Level = Literal['blocking', 'recommended']
@@ -35,23 +37,30 @@ def _blocking(invoice: Invoice) -> list[ComplianceIssue]:
     return issues
 
 
+def seller_issues(shop: Shop) -> list[ComplianceIssue]:
+    """Informations légales du vendeur, lues sur la boutique : communes à la
+    facture et au devis, et reprises par la carte de première facture."""
+    checks = [
+        ('seller_address', not shop.legal_address.strip()),
+        ('seller_identifier', not (shop.siret.strip() or shop.tax_id.strip())),
+        (
+            'vat_number',
+            shop.invoice_vat_regime == 'applicable' and not shop.vat_number.strip(),
+        ),
+    ]
+    return [
+        ComplianceIssue(code, 'recommended', 'invoice_settings')
+        for code, missing in checks
+        if missing
+    ]
+
+
 def _recommended_fr(invoice: Invoice) -> list[ComplianceIssue]:
     shop = invoice.shop
     business = (
         invoice.customer is not None and invoice.customer.customer_type == 'business'
     )
     checks = [
-        ('seller_address', 'invoice_settings', not shop.legal_address.strip()),
-        (
-            'seller_identifier',
-            'invoice_settings',
-            not (shop.siret.strip() or shop.tax_id.strip()),
-        ),
-        (
-            'vat_number',
-            'invoice_settings',
-            shop.invoice_vat_regime == 'applicable' and not shop.vat_number.strip(),
-        ),
         ('customer_siren', 'customer', business and not invoice.customer.siren),
         # Pénalités de retard et indemnité forfaitaire : pas encore de champ dédié,
         # des mentions légales vides en sont le signal.
@@ -61,7 +70,7 @@ def _recommended_fr(invoice: Invoice) -> list[ComplianceIssue]:
             business and not shop.legal_mentions.strip(),
         ),
     ]
-    return [
+    return seller_issues(shop) + [
         ComplianceIssue(code, 'recommended', target)
         for code, target, missing in checks
         if missing

@@ -110,8 +110,9 @@ def _block(rows: list, box: Table, commands: list | None = None) -> KeepTogether
 
 
 def remaining(invoice: Invoice) -> Decimal:
-    """Net des avoirs ; jamais négatif (règlement supérieur au net dû)."""
-    if invoice.status != Invoice.STATUS_ISSUED:
+    """Net des avoirs ; jamais négatif (règlement supérieur au net dû). Un
+    brouillon n'est rendu qu'en aperçu : il montre le reste dû à l'émission."""
+    if invoice.status not in (Invoice.STATUS_ISSUED, Invoice.STATUS_DRAFT):
         return Decimal('0')
     return max(
         Decimal('0'), invoice.total_ttc - invoice.credited_total - invoice.amount_paid

@@ -108,14 +108,15 @@ def notes(style: InvoiceStyle) -> list:
     ]
 
 
-def build_invoice_pdf(invoice: Invoice) -> bytes:
+def build_invoice_pdf(invoice: Invoice, *, preview: bool = False) -> bytes:
     """PDF déterministe : réglages, langue, logo, commande et compte déjà figés.
 
     Avoir : facture d'origine et motif, montants négatifs, ni règlement ni
-    relevé de compte.
+    relevé de compte. `preview` : brouillon figé en mémoire (`draft_preview`),
+    marqué « Aperçu », sans numéro.
     """
     register_fonts()
-    style = InvoiceStyle(invoice)
+    style = InvoiceStyle(invoice, preview=preview)
     credit = invoice.kind == Invoice.KIND_CREDIT_NOTE
     story = [header(style), Spacer(1, 22.5), parties(style), *operation(style)]
     story += _order_reference(style)

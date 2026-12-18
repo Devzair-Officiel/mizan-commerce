@@ -9,6 +9,8 @@ from .draft_views import (
     DraftInvoiceView,
     InvoiceComplianceView,
     InvoiceIssueDraftView,
+    InvoiceOnboardingView,
+    InvoicePreviewView,
     LineSuggestionsView,
 )
 from .views import (
@@ -24,6 +26,7 @@ urlpatterns = [
     path('', InvoiceListCreateView.as_view(), name='invoice-list'),
     path('summary/', InvoiceSummaryView.as_view(), name='invoice-summary'),
     path('facets/', InvoiceFacetsView.as_view(), name='invoice-facets'),
+    path('onboarding/', InvoiceOnboardingView.as_view(), name='invoice-onboarding'),
     path('drafts/', DraftInvoiceCreateView.as_view(), name='invoice-draft-create'),
     path(
         'line-suggestions/',
@@ -38,6 +41,9 @@ urlpatterns = [
         '<uuid:pk>/compliance/',
         InvoiceComplianceView.as_view(),
         name='invoice-compliance',
+    ),
+    path(
+        '<uuid:pk>/preview/', InvoicePreviewView.as_view(), name='invoice-preview'
     ),
     path('<uuid:pk>/issue/', InvoiceIssueDraftView.as_view(), name='invoice-issue'),
     path(

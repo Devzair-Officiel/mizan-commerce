@@ -49,6 +49,9 @@ def xml(value: str) -> str:
 class PdfStyle:
     """Langue, libellés, devise et couleurs d'un PDF : factures, justificatif zakat."""
 
+    # Aperçu d'un brouillon : filigrane et « Numéro attribué à … » (InvoiceStyle).
+    preview = False
+
     def __init__(
         self,
         *,
@@ -113,11 +116,13 @@ class InvoiceStyle(PdfStyle):
     """Style d'une facture, d'un avoir ou d'un devis (`invoice`, mêmes champs).
 
     `sign` : −1 pour un avoir, dont les montants s'impriment négatifs ; les
-    montants enregistrés restent positifs.
+    montants enregistrés restent positifs. `preview` : brouillon figé en mémoire,
+    sans numéro, marqué « Aperçu ».
     """
 
-    def __init__(self, invoice: BillingDocument) -> None:
+    def __init__(self, invoice: BillingDocument, *, preview: bool = False) -> None:
         self.invoice = invoice
+        self.preview = preview
         self.snapshot = invoice.presentation
         credit = (
             isinstance(invoice, Invoice) and invoice.kind == Invoice.KIND_CREDIT_NOTE
@@ -187,6 +192,19 @@ class NumberedCanvas(Canvas):
             11,
             style.text('page').format(page=self._pageNumber, total=page_count),
         )
+        if style.preview:
+            self.draw_watermark(style)
+        self.restoreState()
+
+    def draw_watermark(self, style: PdfStyle) -> None:
+        """« APERÇU » en diagonale, assez pâle pour laisser lire le document."""
+        self.saveState()
+        self.setFillColor(MUTED)
+        self.setFillAlpha(0.12)
+        self.setFont('Invoice-Bold', 96)
+        self.translate(A4[0] / 2, A4[1] / 2)
+        self.rotate(40)
+        self.drawCentredString(0, -32, style.text('preview_watermark'))
         self.restoreState()
 
 

@@ -27,15 +27,23 @@ from ._seed_invoices import seed_invoice_drafts
 # S'y ajoutent deux boutiques réservées, hors emplacements : celle d'audit-invoices,
 # qui compte ses factures au plus près (celles d'invoice-settings et d'order-numbers
 # ne doivent pas s'y mêler), celle d'audit-invoice-editor, dont les brouillons
-# de départ ne doivent pas entrer dans ce compte, celle d'audit-quotes, qui part
+# de départ ne doivent pas entrer dans ce compte, celle d'audit-invoice-preview,
+# sans facture émise (carte de première facture), celle d'audit-quotes, qui part
 # sans aucun devis, et celle d'audit-stock-values, sans aucun article : les valeurs
 # du stock (page Stock, fiche, zakat) y sont vérifiées au centime près.
 INVOICES_AUDIT = 'invoices'
 INVOICE_EDITOR_AUDIT = 'invoice-editor'
+INVOICE_PREVIEW_AUDIT = 'invoice-preview'
 QUOTES_AUDIT = 'quotes'
 VALUES_AUDIT = 'values'
-RESERVED_AUDITS = (INVOICES_AUDIT, INVOICE_EDITOR_AUDIT, QUOTES_AUDIT, VALUES_AUDIT)
-AUDIT_EMAIL_RE = r'^e2e([0-9]*|-invoices|-invoice-editor|-quotes|-values)@example\.com$'
+RESERVED_AUDITS = (
+    INVOICES_AUDIT, INVOICE_EDITOR_AUDIT, INVOICE_PREVIEW_AUDIT, QUOTES_AUDIT,
+    VALUES_AUDIT,
+)
+AUDIT_EMAIL_RE = (
+    r'^e2e([0-9]*|-invoices|-invoice-editor|-invoice-preview|-quotes|-values)'
+    r'@example\.com$'
+)
 
 
 def audit_emails(slot: int | str) -> tuple[str, str]:
@@ -45,6 +53,7 @@ def audit_emails(slot: int | str) -> tuple[str, str]:
     2 → e2e2@example.com / e2e2-staff@example.com…,
     'invoices' → e2e-invoices@example.com / e2e-invoices-staff@example.com,
     'invoice-editor' → e2e-invoice-editor@example.com / e2e-invoice-editor-staff@…,
+    'invoice-preview' → e2e-invoice-preview@example.com / …-staff@example.com,
     'quotes' → e2e-quotes@example.com / e2e-quotes-staff@example.com,
     'values' → e2e-values@example.com / e2e-values-staff@example.com.
     """
@@ -60,6 +69,8 @@ def _shop_name(slot: int | str) -> str:
         return 'Boutique Audit Factures'
     if slot == INVOICE_EDITOR_AUDIT:
         return 'Boutique Audit Éditeur'
+    if slot == INVOICE_PREVIEW_AUDIT:
+        return 'Boutique Audit Aperçu'
     if slot == QUOTES_AUDIT:
         return 'Boutique Audit Devis'
     if slot == VALUES_AUDIT:
@@ -184,7 +195,7 @@ def seed_audit_shop(*, slot: int | str = 1, stdout=None) -> Shop:
         # Aucun article : les totaux du stock sont ceux de l'audit seul.
         return shop
     run_seed_e2e(shop, e2e, stdout=stdout)
-    if slot == INVOICE_EDITOR_AUDIT:
+    if slot in (INVOICE_EDITOR_AUDIT, INVOICE_PREVIEW_AUDIT):
         marc = shop.customers.get(name='Marc Dupuis')
         seed_invoice_drafts(shop, marc, 'Retouche ourlet', stdout=stdout)
     if slot == INVOICES_AUDIT:

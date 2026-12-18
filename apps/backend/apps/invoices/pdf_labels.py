@@ -74,6 +74,11 @@ LABELS = {
         'declined': 'Refusé',
         'expired': 'Expiré',
         'invoiced': 'Facturé',
+        # Aperçu d'un brouillon : ni numéro, ni valeur de document.
+        'preview': 'Aperçu',
+        'preview_watermark': 'APERÇU',
+        'number_pending_invoice': "Numéro attribué à l'émission",
+        'number_pending_quote': "Numéro attribué à l'envoi",
     },
     'en': {
         'invoice': 'INVOICE',
@@ -143,5 +148,9 @@ LABELS = {
         'declined': 'Declined',
         'expired': 'Expired',
         'invoiced': 'Invoiced',
+        'preview': 'Preview',
+        'preview_watermark': 'PREVIEW',
+        'number_pending_invoice': 'Number assigned on issue',
+        'number_pending_quote': 'Number assigned when sent',
     },
 }

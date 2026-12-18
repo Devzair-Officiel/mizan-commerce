@@ -15,7 +15,7 @@ zone « bon pour accord » sont imprimés par le PDF.
 from collections.abc import Collection
 from decimal import Decimal
 
-from apps.invoices.compliance import ComplianceIssue
+from apps.invoices.compliance import ComplianceIssue, seller_issues
 from apps.invoices.drafts import ComplianceError
 
 from .models import Quote
@@ -40,19 +40,12 @@ def _recommended_fr(quote: Quote) -> list[ComplianceIssue]:
     shop = quote.shop
     applicable = shop.invoice_vat_regime == 'applicable'
     checks = [
-        ('seller_address', 'invoice_settings', not shop.legal_address.strip()),
-        (
-            'seller_identifier',
-            'invoice_settings',
-            not (shop.siret.strip() or shop.tax_id.strip()),
-        ),
-        ('vat_number', 'invoice_settings', applicable and not shop.vat_number.strip()),
         # TVA applicable mais taux nul : totaux TTC probablement faux.
         ('zero_tax_rate', 'invoice_settings', applicable and quote.tax_rate == 0),
         # Conditions de paiement : moyens acceptés (le délai a toujours une valeur).
         ('payment_methods', 'invoice_settings', not shop.invoice_payment_methods),
     ]
-    return [
+    return seller_issues(shop) + [
         ComplianceIssue(code, 'recommended', target)
         for code, target, missing in checks
         if missing

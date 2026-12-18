@@ -4,6 +4,7 @@ from .draft_views import (
     DraftQuoteCreateView,
     DraftQuoteView,
     QuoteComplianceView,
+    QuotePreviewView,
     QuoteSendView,
 )
 from .views import (
@@ -22,6 +23,7 @@ urlpatterns = [
     path(
         '<uuid:pk>/compliance/', QuoteComplianceView.as_view(), name='quote-compliance'
     ),
+    path('<uuid:pk>/preview/', QuotePreviewView.as_view(), name='quote-preview'),
     path('<uuid:pk>/send/', QuoteSendView.as_view(), name='quote-send'),
     path('<uuid:pk>/status/', QuoteStatusView.as_view(), name='quote-status'),
     path('<uuid:pk>/convert/', QuoteConvertView.as_view(), name='quote-convert'),

@@ -136,6 +136,7 @@ BADGE_COLORS = {
     'accepted': ('#e3f1e3', '#2f7a3e'),
     'invoiced': ('#e3f1e3', '#2f7a3e'),
     'partial': ('#fdf1dc', '#8a5a00'),
+    'preview': ('#fdf1dc', '#8a5a00'),
     'cancelled': ('#fbe7e4', '#b91c1c'),
     'declined': ('#fbe7e4', '#b91c1c'),
 }
@@ -164,17 +165,33 @@ def header_block(
     style: InvoiceStyle, *, title: str, dates: str, state: str | None
 ) -> Table:
     """Marque à gauche ; titre, numéro, dates et badge d'état (aucun sans
-    `state`) à droite : factures, avoirs, devis."""
+    `state`) à droite : factures, avoirs, devis.
+
+    Aperçu d'un brouillon : pas de numéro (« Numéro attribué à l'émission »),
+    badge « Aperçu » à la place de l'état.
+    """
+    number = (
+        style.paragraph(
+            xml(style.text(f'number_pending_{title}')),
+            size=9.75,
+            color=MUTED,
+            align=2,
+        )
+        if style.preview
+        else style.paragraph(
+            f'{style.text("number")} <b>{xml(style.invoice.number)}</b>',
+            size=9.75,
+            align=2,
+        )
+    )
+    if style.preview:
+        state = 'preview'
     right = [
         style.paragraph(
             style.text(title), size=22.5, color=style.accent, bold=True, align=2
         ),
         Spacer(1, 9),
-        style.paragraph(
-            f'{style.text("number")} <b>{xml(style.invoice.number)}</b>',
-            size=9.75,
-            align=2,
-        ),
+        number,
         style.paragraph(xml(dates), size=8.5, color=MUTED, align=2),
     ]
     if state:
