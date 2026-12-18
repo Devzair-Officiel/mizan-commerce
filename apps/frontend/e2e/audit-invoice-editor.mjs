@@ -1,4 +1,4 @@
-/** Éditeur de facture libre : création, enregistrement automatique, reprise, vérification avant émission, émission sûre (D11), suppression. */
+/** Éditeur de facture libre : création, enregistrement automatique, reprise, aperçu et vérification avant émission, émission sûre (D11), suppression. */
 import { mkdir } from 'node:fs/promises';
 import { BASE, INVOICE_EDITOR_EMAIL, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
@@ -36,8 +36,19 @@ async function saved(page, locale) {
 }
 
 const editorId = page => new URL(page.url()).pathname.split('/')[2];
-const issueButton = (page, locale) => visible(page.getByRole('button', { name: text(locale, 'editor.summary.issue'), exact: true }));
-const checkSheet = (page, locale) => page.getByRole('dialog').filter({ hasText: text(locale, 'editor.check.title') });
+const previewButton = (page, locale) => visible(page.getByRole('button', { name: text(locale, 'editor.summary.preview'), exact: true }));
+/** « Émettre la facture » de l'aperçu : carte latérale (desktop) ou barre flottante (mobile). */
+const issueButton = page => visible(page.locator('[data-preview-issue]'));
+const issueCodes = checks => checks.locator('[data-issue]').evaluateAll(items => items.map(i => ({ code: i.dataset.issue, level: i.dataset.level })));
+
+/** « Prévisualiser » : l'aperçu du brouillon, sa vérification chargée en tête. */
+async function openPreview(page, locale, id) {
+  await previewButton(page, locale).click();
+  await page.waitForURL(url => url.pathname === `/invoices/${id}/preview`);
+  const checks = page.locator('[data-preview-checks]');
+  await checks.waitFor();
+  return checks;
+}
 
 async function chooseNewCustomer(page, locale, label, name) {
   await page.getByRole('button', { name: text(locale, 'editor.customer.choose'), exact: true }).click();
@@ -84,53 +95,52 @@ async function checkCreate(page, locale, label) {
   const summary = page.getByText(text(locale, 'editor.summary.estimate'), { exact: true });
   const bar = page.locator('.fixed').filter({ hasText: text(locale, 'editor.summary.total') });
   report.check(await summary.isVisible() === desktop && await bar.isVisible() === !desktop,
-    `${label} : ${desktop ? 'récapitulatif latéral' : 'barre flottante Total TTC + Émettre'}`);
+    `${label} : ${desktop ? 'récapitulatif latéral' : 'barre flottante Total TTC + Prévisualiser'}`);
   report.check(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), `${label} : aucune largeur débordante`);
   report.check((await nestedInteractive(page)).length === 0, `${label} : aucun élément interactif imbriqué`);
   await page.screenshot({ path: `results/invoice-editor-${label.replaceAll(' ', '-')}.png`, fullPage: true });
   return draft;
 }
 
-/** Recommandations seules : « Émettre quand même » ; la facture émise garde le SIREN et la nature de l'opération. */
+/** Recommandations seules : l'aperçu les nomme, « Émettre la facture » les accepte ; la facture émise garde le SIREN et la nature. */
 async function checkIssue(page, locale, label, draft) {
   const { issues } = await api(page, `invoices/${draft.id}/compliance/`);
-  await issueButton(page, locale).click();
-  const sheet = checkSheet(page, locale);
-  await sheet.waitFor();
-  const content = await sheet.innerText();
-  report.check(issues.length > 0 && issues.every(i => i.level === 'recommended' && content.includes(text(locale, 'editor.check.issue_title', { code: i.code })))
-    && !issues.some(i => i.code === 'customer_siren'), `${label} : vérification, recommandations seules, SIREN du client renseigné`);
-  await sheet.getByRole('button', { name: text(locale, 'editor.check.issue_anyway'), exact: true }).click();
+  const checks = await openPreview(page, locale, draft.id);
+  const shown = await issueCodes(checks);
+  const content = await checks.innerText();
+  report.check(issues.length > 0 && await checks.getAttribute('data-preview-checks') === 'recommended' && shown.length === issues.length
+    && issues.every(i => i.level === 'recommended' && shown.some(s => s.code === i.code && s.level === i.level)
+      && content.includes(text(locale, 'editor.check.issue_title', { code: i.code })))
+    && !issues.some(i => i.code === 'customer_siren'), `${label} : aperçu, recommandations seules en tête, SIREN du client renseigné`);
+  await issueButton(page).click();
   await page.waitForURL(url => url.pathname === `/invoices/${draft.id}`);
   const issued = await api(page, `invoices/${draft.id}/`);
   report.check(issued.status === 'issued' && !!issued.number && issued.buyer_siren === '123456789'
-    && issued.presentation.operation_category === issued.operation_category, `${label} : facture émise, numéro, SIREN et nature figés`);
+    && issued.presentation.operation_category === issued.operation_category, `${label} : facture émise depuis l'aperçu, numéro, SIREN et nature figés`);
 }
 
 /**
- * Saisie invalide : « Émettre » mène au champ et n'émet rien. Le brouillon, lui, est enregistré avec
- * un prix à 0 (`toPayload`) : c'est l'émission qui est bloquée, pas l'enregistrement (dette du plan).
+ * Saisie invalide : « Prévisualiser » mène au champ et n'ouvre pas l'aperçu. Le brouillon, lui, est
+ * enregistré avec un prix à 0 (`toPayload`) : c'est l'émission qui est bloquée, pas l'enregistrement (dette du plan).
  */
 async function checkInvalidLineBlocks(page, locale, label, draft, sent) {
   const price = page.getByLabel(text(locale, 'editor.line.unit_price'), { exact: true });
-  // Enregistrement automatique de la saisie invalide, puis relecture de la conformité qu'il déclenche.
-  const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith(`/invoices/${draft.id}/draft/`))
-    .then(() => page.waitForResponse(r => r.url().endsWith(`/invoices/${draft.id}/compliance/`)));
+  // Enregistrement automatique de la saisie invalide, attendu avant de retenir celui de « Prévisualiser ».
+  const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith(`/invoices/${draft.id}/draft/`));
   await price.fill('12,345');
-  await issueButton(page, locale).click();
-  const toast = page.locator('[data-sonner-toast]').filter({ hasText: text(locale, 'editor.issue_invalid') });
+  await previewButton(page, locale).click();
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: text(locale, 'editor.preview_invalid') });
   await toast.waitFor();
-  report.check(await focusReached(price) && await checkSheet(page, locale).count() === 0
+  report.check(await focusReached(price) && new URL(page.url()).pathname === `/invoices/${draft.id}/edit`
     && await page.getByRole('alert').filter({ hasText: text(locale, 'editor.amount_invalid') }).isVisible()
-    && !sent.some(r => r.path.endsWith('/issue/')), `${label} : ligne invalide, émission refusée, message et champ signalés`);
-  // Terminés avant de retarder la conformité : seule la préparation de l'émission sera retenue.
+    && !sent.some(r => r.path.endsWith('/issue/')), `${label} : ligne invalide, aperçu refusé, message et champ signalés`);
   await saved;
   return price;
 }
 
 /**
- * D11 : la frappe juste avant « Émettre » est enregistrée par la préparation ; conformité retardée, champs
- * et « Émettre » verrouillés ; après l'émission, aucun enregistrement ne part (ni 409 `not_draft`).
+ * D11 : la frappe juste avant « Prévisualiser » est enregistrée avant l'aperçu ; enregistrement retardé, champs
+ * et « Prévisualiser » verrouillés ; après l'émission depuis l'aperçu, aucun enregistrement ne part (ni 409 `not_draft`).
  */
 async function checkIssueSafety(page, locale, label) {
   const draft = await api(page, 'invoices/drafts/', { method: 'POST', data: { customer: marc.id, payment_terms_days: 30, lines: [FREE_LINE] } });
@@ -139,27 +149,26 @@ async function checkIssueSafety(page, locale, label) {
   const refused = [];
   const onRequest = r => { if (r.url().includes(`/invoices/${draft.id}/`)) sent.push({ method: r.method(), path: new URL(r.url()).pathname }); };
   const onResponse = r => { if (r.status() === 409 && r.url().includes('/api/proxy/invoices/')) refused.push(r.url()); };
-  const compliance = `**/api/proxy/invoices/${draft.id}/compliance/`;
+  const patch = `**/api/proxy/invoices/${draft.id}/draft/`;
   let release;
   const held = new Promise(resolve => { release = resolve; });
   page.on('request', onRequest);
   page.on('response', onResponse);
   try {
     const price = await checkInvalidLineBlocks(page, locale, label, draft, sent);
-    await page.route(compliance, async route => { await held; await route.continue(); });
-    const reached = page.waitForRequest(r => r.url().endsWith(`/invoices/${draft.id}/compliance/`));
+    await page.route(patch, async route => { if (route.request().method() === 'PATCH') await held; await route.continue(); });
+    const reached = page.waitForRequest(r => r.method() === 'PATCH' && r.url().endsWith(`/invoices/${draft.id}/draft/`));
     await price.fill('45');
     const typedAt = Date.now();
-    await issueButton(page, locale).click();
+    await previewButton(page, locale).click();
     await reached;
     const locked = await page.waitForFunction(() => document.querySelector('fieldset')?.disabled, null, { timeout: 2000 }).then(() => true, () => false);
-    report.check(locked && await price.isDisabled() && await issueButton(page, locale).isDisabled(),
-      `${label} : conformité en attente, champs et « Émettre » verrouillés`);
+    report.check(locked && await price.isDisabled() && await previewButton(page, locale).isDisabled()
+      && new URL(page.url()).pathname === `/invoices/${draft.id}/edit`, `${label} : enregistrement en attente, champs et « Prévisualiser » verrouillés`);
     release();
-    const sheet = checkSheet(page, locale);
-    await sheet.waitFor();
-    const anyway = sheet.getByRole('button', { name: text(locale, 'editor.check.issue_anyway'), exact: true });
-    await (await anyway.count() ? anyway : sheet.getByRole('button', { name: text(locale, 'editor.check.issue'), exact: true })).click();
+    await page.waitForURL(url => url.pathname === `/invoices/${draft.id}/preview`);
+    await page.locator('[data-preview-checks]').waitFor();
+    await issueButton(page).click();
     await page.waitForURL(url => url.pathname === `/invoices/${draft.id}`);
     // Pause fixe, voulue : on prouve qu'AUCUN enregistrement ne part après l'émission, et une absence
     // ne s'attend pas (ne pas la remplacer par waitForResponse / waitForRequest, qui attendraient une
@@ -177,7 +186,7 @@ async function checkIssueSafety(page, locale, label) {
     release();
     page.off('request', onRequest);
     page.off('response', onResponse);
-    await page.unroute(compliance);
+    await page.unroute(patch);
   }
 }
 
@@ -199,20 +208,17 @@ async function checkResume(page, locale, label) {
   report.check(after.lines[0].unit_price_ht === '45.00' && after.updated_at !== draft.updated_at, `${label} : modification enregistrée automatiquement`);
 }
 
-/** Brouillon vide : points bloquants (aucun « Émettre »), puis suppression confirmée. */
+/** Brouillon vide : aperçu bloquant (« Émettre la facture » désactivé), « Modifier » ramène à l'éditeur, puis suppression confirmée. */
 async function checkBlockingAndDelete(page, locale, label) {
   const empty = await api(page, 'invoices/drafts/', { method: 'POST', data: {} });
   await goto(page, `/invoices/${empty.id}/edit`);
-  await issueButton(page, locale).click();
-  const sheet = checkSheet(page, locale);
-  await sheet.waitFor();
-  const content = await sheet.innerText();
-  report.check(['no_lines', 'no_customer'].every(code => content.includes(text(locale, 'editor.check.issue_title', { code })))
-    && await sheet.getByRole('button', { name: text(locale, 'editor.check.issue_anyway'), exact: true }).count() === 0
-    && await sheet.getByRole('button', { name: text(locale, 'editor.check.issue'), exact: true }).count() === 0,
-  `${label} : points bloquants, émission impossible`);
-  await page.keyboard.press('Escape');
-  await sheet.waitFor({ state: 'detached' });
+  const checks = await openPreview(page, locale, empty.id);
+  const codes = (await issueCodes(checks)).filter(i => i.level === 'blocking').map(i => i.code);
+  report.check(await checks.getAttribute('data-preview-checks') === 'blocking' && ['no_lines', 'no_customer'].every(code => codes.includes(code))
+    && await issueButton(page).isDisabled(), `${label} : aperçu, points bloquants, émission impossible`);
+  await visible(page.locator('[data-preview-edit]')).click();
+  await page.waitForURL(url => url.pathname === `/invoices/${empty.id}/edit`);
+  await page.waitForLoadState('networkidle');
   const mobile = page.viewportSize().width < 1024;
   await visible(page.getByRole('button', { name: msg(locale, 'ui.detail.more_actions'), exact: true })).click();
   await page.getByRole(mobile ? 'button' : 'menuitem', { name: text(locale, 'editor.delete'), exact: true }).click();

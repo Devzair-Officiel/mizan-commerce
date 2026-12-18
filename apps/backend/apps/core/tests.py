@@ -23,6 +23,7 @@ from apps.orders.models import Order
 from apps.notes.models import Reminder
 
 from apps.customers.models import Customer
+from apps.invoices.onboarding import invoice_onboarding
 from apps.core.services import build_dashboard_today, build_nav_badges, build_sales
 
 
@@ -850,9 +851,9 @@ class ResetAuditShopTest(TestCase):
         )
         self.assertEqual(
             sorted(owners.values_list('name', flat=True)),
-            ['Boutique Audit', 'Boutique Audit 2', 'Boutique Audit Devis',
-             'Boutique Audit Factures', 'Boutique Audit Valeurs',
-             'Boutique Audit Éditeur'],
+            ['Boutique Audit', 'Boutique Audit 2', 'Boutique Audit Aperçu',
+             'Boutique Audit Devis', 'Boutique Audit Factures',
+             'Boutique Audit Valeurs', 'Boutique Audit Éditeur'],
         )
         invoices = Shop.objects.get(name='Boutique Audit Factures')
         self.assertEqual(
@@ -878,6 +879,16 @@ class ResetAuditShopTest(TestCase):
             sorted((i.status, i.lines.count()) for i in editor.invoices.all()),
             [('draft', 0), ('draft', 2)],
         )
+        # Aperçu : mêmes brouillons, aucune facture émise ni information du
+        # vendeur, la carte de première facture s'affiche.
+        preview = Shop.objects.get(name='Boutique Audit Aperçu')
+        self.assertEqual(
+            sorted((i.status, i.lines.count()) for i in preview.invoices.all()),
+            [('draft', 0), ('draft', 2)],
+        )
+        onboarding = invoice_onboarding(preview)
+        self.assertFalse(onboarding['has_issued'])
+        self.assertTrue(onboarding['missing'])
         # Boutique d'audit-quotes : aucun devis au départ.
         quotes = Shop.objects.get(name='Boutique Audit Devis')
         self.assertEqual(

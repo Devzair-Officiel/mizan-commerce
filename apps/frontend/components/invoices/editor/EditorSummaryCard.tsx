@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, Receipt } from 'lucide-react';
 import { FormSection } from '@/components/form/FormSection';
+import { CustomizeLink } from '@/components/invoices/preview/CustomizeLink';
 import { Button } from '@/components/ui/button';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
 import type { DraftKind } from '@/lib/hooks/useDocumentDrafts';
@@ -23,7 +24,10 @@ interface EditorSummaryCardProps {
   /** Recommandations de la vérification pour le brouillon enregistré. */
   recommended: number;
   busy: boolean;
-  onIssue: () => void;
+  onPreview: () => void;
+  /** « Personnaliser » : page de retour et enregistrement avant de partir. */
+  returnTo: string;
+  saveForLeave: () => Promise<string | null>;
 }
 
 function Row({ label, children, strong }: { label: string; children: ReactNode; strong?: boolean }) {
@@ -35,11 +39,11 @@ function Row({ label, children, strong }: { label: string; children: ReactNode; 
 
 /**
  * Récapitulatif (desktop, colonne latérale) : totaux estimés (le serveur fait foi), nature de
- * l'opération, validité (devis), échéance, recommandations restantes et bouton « Émettre la facture »
- * ou « Envoyer le devis ».
+ * l'opération, validité (devis), échéance, recommandations restantes, « Prévisualiser » et « Personnaliser ».
  */
-export function EditorSummaryCard({ kind, totals, taxRate, currency, operation, days, validity, recommended, busy, onIssue }: EditorSummaryCardProps) {
+export function EditorSummaryCard({ kind, totals, taxRate, currency, operation, days, validity, recommended, busy, onPreview, returnTo, saveForLeave }: EditorSummaryCardProps) {
   const t = useTranslations('invoices.editor.summary');
+  const ted = useTranslations('invoices.editor');
   const tt = useTranslations('invoices.totals');
   const te = useTranslations('invoices.editor.extras');
   const money = useFormatMoney();
@@ -59,7 +63,8 @@ export function EditorSummaryCard({ kind, totals, taxRate, currency, operation, 
     {recommended > 0 && <p className="flex items-center gap-2 text-[0.8125rem] text-amber-700 dark:text-amber-400">
       <AlertTriangle size={16} className="shrink-0" aria-hidden />{t('recommended', { doc: kind, count: recommended })}
     </p>}
-    <Button type="button" className="h-11 w-full rounded-full" disabled={busy} onClick={onIssue}>{t('issue', { doc: kind })}</Button>
+    <Button type="button" className="h-11 w-full rounded-full" disabled={busy} onClick={onPreview}>{t('preview')}</Button>
     <p className="text-xs text-muted-foreground">{t('estimate', { doc: kind })}</p>
+    <CustomizeLink returnTo={returnTo} prepare={saveForLeave} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary">{ted('customize', { doc: kind })}</CustomizeLink>
   </FormSection></div>;
 }

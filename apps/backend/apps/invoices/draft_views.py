@@ -12,13 +12,16 @@ from apps.core.permissions import get_shop
 
 from . import drafts
 from .compliance import ComplianceIssue, check_invoice
+from .draft_preview import preview_invoice
 from .models import Invoice
+from .onboarding import invoice_onboarding
 from .serializers import (
     DraftInvoiceSerializer,
     DraftInvoiceUpdateSerializer,
     InvoiceIssueDraftSerializer,
     InvoiceSerializer,
 )
+from .throttles import DocumentPreviewRateThrottle
 from .views import HasInvoicesModule, HasInvoicesPlan
 
 PERMISSIONS = (IsAuthenticated, HasInvoicesPlan, HasInvoicesModule)
@@ -118,6 +121,34 @@ class InvoiceComplianceView(APIView):
         return Response({'issues': compliance_issues(check_invoice(invoice))})
 
 
+def preview_response(pages: dict) -> Response:
+    """Pages d'aperçu d'un brouillon : propres au membre, jamais mises en cache."""
+    response = Response(pages)
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+class PreviewThrottled:
+    """Aperçu limité par utilisateur, en plus du débit général."""
+
+    def get_throttles(self) -> list:
+        return [*super().get_throttles(), DocumentPreviewRateThrottle()]
+
+
+class InvoicePreviewView(PreviewThrottled, APIView):
+    """GET — aperçu du PDF d'émission d'un brouillon, sans numéro ni écriture."""
+
+    permission_classes = PERMISSIONS
+
+    def get(self, request, pk) -> Response:
+        invoice = shop_invoice(request, pk)
+        try:
+            pages = preview_invoice(invoice, request.user.language)
+        except drafts.NotDraftError:
+            return Response(NOT_DRAFT, status=status.HTTP_409_CONFLICT)
+        return preview_response(pages)
+
+
 class InvoiceIssueDraftView(APIView):
     """POST — émet un brouillon : numéro, date et instantanés figés."""
 
@@ -141,6 +172,15 @@ class InvoiceIssueDraftView(APIView):
         except drafts.ComplianceError as exc:
             return compliance_response(exc, 'Vérifiez la facture avant de l’émettre.')
         return Response(InvoiceSerializer(invoice).data)
+
+
+class InvoiceOnboardingView(APIView):
+    """GET — carte de première facture : facture émise, informations à compléter."""
+
+    permission_classes = PERMISSIONS
+
+    def get(self, request) -> Response:
+        return Response(invoice_onboarding(get_shop(request.user)))
 
 
 class LineSuggestionsView(APIView):

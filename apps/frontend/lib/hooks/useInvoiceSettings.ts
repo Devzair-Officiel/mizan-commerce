@@ -23,6 +23,10 @@ export function useUpdateInvoiceSettings() {
     mutationFn: (values: InvoiceSettingsValues) => apiFetch<InvoiceSettings>('/shop/invoice-settings/', {
       method: 'PATCH', body: JSON.stringify(values),
     }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.shop.all }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.shop.all });
+      // Informations du vendeur : la carte de première facture et les aperçus les relisent.
+      qc.invalidateQueries({ queryKey: qk.invoices.onboarding });
+    },
   });
 }

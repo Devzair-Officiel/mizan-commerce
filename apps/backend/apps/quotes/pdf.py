@@ -98,10 +98,14 @@ def agreement(style: InvoiceStyle) -> list:
     return [KeepTogether(content)]
 
 
-def build_quote_pdf(quote: Quote) -> bytes:
-    """PDF d'un devis envoyé (tout état sauf brouillon) ; montants HT par ligne."""
+def build_quote_pdf(quote: Quote, *, preview: bool = False) -> bytes:
+    """PDF d'un devis envoyé (tout état sauf brouillon) ; montants HT par ligne.
+
+    `preview` : brouillon figé en mémoire comme à l'envoi, marqué « Aperçu »,
+    sans numéro.
+    """
     register_fonts()
-    style = InvoiceStyle(quote)
+    style = InvoiceStyle(quote, preview=preview)
     story = [
         _header(style),
         Spacer(1, 22.5),

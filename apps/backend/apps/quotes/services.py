@@ -178,12 +178,21 @@ def _presentation(quote: Quote, shop: Shop, sent_on: date, **options: Any) -> di
 def _freeze(quote: Quote, shop: Shop, language: str | None) -> None:
     """Numéro, dates, validité, instantanés et présentation, figés à l'envoi."""
     now = timezone.now()
+    snapshot_draft(quote, shop, language, now)
+    sent_on = now.astimezone(ZoneInfo(shop.timezone)).date()
+    quote.number = _next_number(shop, DocumentSequence.KIND_QUOTE, sent_on)
+
+
+def snapshot_draft(
+    quote: Quote, shop: Shop, language: str | None, now: datetime
+) -> None:
+    """Dates, validité, instantanés et présentation, en mémoire : l'envoi et
+    l'aperçu (`preview`) passent par ici, seul l'envoi réserve un numéro."""
     sent_on = now.astimezone(ZoneInfo(shop.timezone)).date()
     # Taux déjà appliqué par `_refresh_totals` ; seuls délai et langue servent ici.
     _tax, terms, language = _invoice_options(
         shop, None, quote.payment_terms_days, language
     )
-    quote.number = _next_number(shop, DocumentSequence.KIND_QUOTE, sent_on)
     quote.sent_at = now
     quote.valid_until = sent_on + timedelta(days=quote.validity_days)
     quote.payment_terms_days = terms

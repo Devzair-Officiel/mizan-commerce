@@ -565,7 +565,11 @@ Décision du 2026-10-16 : pas de publications automatiques.
     - [x] Gating `quotes` et `credit_notes` dès Solo, écriture seule (`HasPlanForFeature.for_feature(…, writes_only=True)`, migration abonnements `0015`) : en Découverte, devis consultables, création et gestes d'écriture sur la carte Solo ; lignes `plans.solo.f3`/`f4` ; audit `subscription`
     - [ ] Modèles WhatsApp « devis » et « relance de devis » (`comms`, spec §12 D7, reportable) : non livrés dans le lot 8.2, reportés
   - [ ] 8.3 Hub Documents, dupliquer, modèles, paiements partiels (URS-113)
-    - [ ] Aperçu PDF d'un brouillon marqué « BROUILLON »
+    - [x] Aperçu PDF d'un brouillon (facture et devis), marqué « APERÇU » plutôt que « BROUILLON », sans numéro (« Numéro attribué à l'émission ») (branche `feature/factures-apercu`, 2026-12-18). Le PDF ReportLab reste la seule source : ses pages sont rendues en WebP par pypdfium2 (`invoices/pdf_pages.py`). Le brouillon est figé en mémoire seulement (`snapshot_draft`) : aucun numéro consommé, rien d'enregistré. Endpoints `invoices/<id>/preview/` et `quotes/<id>/preview/`, limite `document_preview`
+      - [x] Parcours « Prévisualiser » → aperçu plein écran (vérification en tête, « Compléter » vers le bon champ) → « Émettre la facture » / « Valider et envoyer », désactivé si un point bloque ; « Modifier » ramène à l'éditeur. `IssueCheckSheet` supprimé
+      - [x] « Personnaliser » depuis l'éditeur et l'aperçu : `/settings/invoices?return=…` (chemin interne validé par `safeReturnPath`), brouillon enregistré avant de partir
+      - [x] Carte de première facture (`invoices/onboarding/`, manques tirés de `compliance.seller_issues`) sur la liste des factures et en haut de l'éditeur de facture ; à déplacer sur le hub Documents quand il existera
+      - [x] Audit `invoice-preview` (boutique réservée `e2e-invoice-preview@`) ; audits `invoice-editor`, `quotes` et `subscription` passés au nouveau parcours
   - [ ] 8.4a Lien en ligne et acceptation du devis (Boutique, URS-114)
   - [ ] 8.4b Acomptes et facture de solde (Boutique, URS-115), sous-spécification d'abord
   - [ ] 8.4c Factures récurrentes (Boutique, URS-116)
