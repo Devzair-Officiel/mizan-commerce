@@ -3650,6 +3650,26 @@
       "page": "Page {page} of {count}",
       "truncated": "The preview shows the first {shown} pages out of {count}. The PDF will contain the full document."
     },
+    "issued": {
+      "title": "{doc, select, invoice {Invoice issued} quote {Quote sent} other {Invoice issued}}",
+      "back": "{doc, select, invoice {Invoices} quote {Quotes} other {Invoices}}",
+      "headline": "{doc, select, invoice {Invoice {number} issued} quote {Quote {number} marked as sent} other {Invoice {number} issued}}",
+      "hint": "{doc, select, invoice {It is now locked: its number and amounts will not change. Nothing has been sent to your customer yet: share or download the PDF.} quote {It is now locked: its number and amounts will not change. Nothing has been sent to your customer yet: share or download the PDF.} other {It is now locked: its number and amounts will not change. Nothing has been sent to your customer yet: share or download the PDF.}}",
+      "number": "Number",
+      "customer": "Customer",
+      "total": "Total incl. tax",
+      "share": "Share",
+      "download": "Download the PDF",
+      "email": "Send by email",
+      "email_soon": "Sending by email is coming soon.",
+      "preparing": "Preparing the PDF…",
+      "pdf_error": "The PDF could not be prepared.",
+      "retry": "Try again",
+      "open": "{doc, select, invoice {View the invoice} quote {View the quote} other {View the invoice}}",
+      "still_draft": "{doc, select, invoice {This invoice has not been issued yet.} quote {This quote has not been sent yet.} other {This invoice has not been issued yet.}}",
+      "resume": "{doc, select, invoice {Resume the invoice} quote {Resume the quote} other {Resume the invoice}}",
+      "not_found": "{doc, select, invoice {Invoice not found.} quote {Quote not found.} other {Invoice not found.}}"
+    },
     "onboarding": {
       "title": "Get your first invoice ready",
       "intro": "Two steps before issuing, done only once.",

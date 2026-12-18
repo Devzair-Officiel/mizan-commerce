@@ -3650,6 +3650,26 @@
       "page": "Page {page} sur {count}",
       "truncated": "L'aperçu montre les {shown} premières pages sur {count}. Le PDF contiendra tout le document."
     },
+    "issued": {
+      "title": "{doc, select, invoice {Facture émise} quote {Devis envoyé} other {Facture émise}}",
+      "back": "{doc, select, invoice {Factures} quote {Devis} other {Factures}}",
+      "headline": "{doc, select, invoice {Facture {number} émise} quote {Devis {number} marqué comme envoyé} other {Facture {number} émise}}",
+      "hint": "{doc, select, invoice {Elle est figée : son numéro et ses montants ne changeront plus. Rien n'a encore été transmis à votre client : partagez ou téléchargez le PDF.} quote {Il est figé : son numéro et ses montants ne changeront plus. Rien n'a encore été transmis à votre client : partagez ou téléchargez le PDF.} other {Elle est figée : son numéro et ses montants ne changeront plus. Rien n'a encore été transmis à votre client : partagez ou téléchargez le PDF.}}",
+      "number": "Numéro",
+      "customer": "Client",
+      "total": "Total TTC",
+      "share": "Partager",
+      "download": "Télécharger le PDF",
+      "email": "Envoyer par e-mail",
+      "email_soon": "L'envoi par e-mail arrive bientôt.",
+      "preparing": "Préparation du PDF…",
+      "pdf_error": "Le PDF n'a pas pu être préparé.",
+      "retry": "Réessayer",
+      "open": "{doc, select, invoice {Voir la facture} quote {Voir le devis} other {Voir la facture}}",
+      "still_draft": "{doc, select, invoice {Cette facture n'est pas encore émise.} quote {Ce devis n'est pas encore envoyé.} other {Cette facture n'est pas encore émise.}}",
+      "resume": "{doc, select, invoice {Reprendre la facture} quote {Reprendre le devis} other {Reprendre la facture}}",
+      "not_found": "{doc, select, invoice {Facture introuvable.} quote {Devis introuvable.} other {Facture introuvable.}}"
+    },
     "onboarding": {
       "title": "Préparez votre première facture",
       "intro": "Deux étapes avant d'émettre, à faire une seule fois.",

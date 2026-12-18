@@ -7,6 +7,7 @@ import {
 } from '@/lib/hooks/useExports';
 import { useIsDesktop } from '@/lib/hooks/useMediaQuery';
 import { notify } from '@/lib/notify';
+import { canShareFiles, isAbort, saveBlob, saveFile } from '@/lib/shareFile';
 
 /**
  * Étape du pied : préparer (requête), puis partager ou ouvrir WhatsApp avec le résultat prêt.
@@ -14,27 +15,6 @@ import { notify } from '@/lib/notify';
  */
 export type ExportStep =
   | 'download_csv' | 'download_pdf' | 'prepare_pdf' | 'share_pdf' | 'prepare_message' | 'open_whatsapp' | 'share_bundle';
-
-/** Partage de fichiers (Web Share niveau 2) : mobiles surtout ; ailleurs, téléchargement. */
-function canShareFiles(): boolean {
-  const probe = new File([''], 'probe.pdf', { type: 'application/pdf' });
-  return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
-}
-
-function saveFile(href: string, name = ''): void {
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = name;
-  link.click();
-}
-
-function saveBlob(file: File): void {
-  const url = URL.createObjectURL(file);
-  saveFile(url, file.name);
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-const isAbort = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
 
 /**
  * Remise du résultat prêt, dans le geste (après un await, le navigateur mobile la bloque) : partage

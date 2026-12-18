@@ -184,15 +184,35 @@ async function checkBlocking(page, locale, label) {
   report.check(back, `${label} : « ${text(locale, 'preview.edit')} » sans historique, retour à l'éditeur`);
 }
 
-/** Émission depuis l'aperçu : détail de la facture, numéro absent de l'aperçu ; la carte de première facture disparaît. */
+/**
+ * Écran « Facture émise » : numéro et total affichés, PDF préparé (téléchargement actif, une seule requête),
+ * e-mail présent mais grisé, partage seulement sur téléphone, aucun envoi au client annoncé.
+ */
+async function checkIssuedScreen(page, locale, label, issued) {
+  const screen = page.locator('[data-issued-screen="invoice"]');
+  await screen.waitFor();
+  const download = visible(page.locator('[data-issued-download]'));
+  await page.waitForFunction(el => !el.disabled, await download.elementHandle());
+  const mobile = page.viewportSize().width < 1024;
+  const content = await screen.innerText();
+  report.check(content.includes(issued.number) && await visible(page.locator('[data-issued-email]')).isDisabled()
+    && await download.isEnabled() && await page.locator('[data-issued-share]').count() <= (mobile ? 1 : 0)
+    && content.includes(text(locale, 'issued.email_soon')),
+  `${label} : écran émis, numéro affiché, PDF prêt, e-mail grisé « ${text(locale, 'issued.email_soon')} »`);
+  await visible(page.locator('[data-issued-open]')).click();
+  await page.waitForURL(url => url.pathname === `/invoices/${issued.id}`);
+}
+
+/** Émission depuis l'aperçu : écran « Facture émise », numéro absent de l'aperçu ; la carte de première facture disparaît. */
 async function checkIssue(page, locale, label, draft, body) {
   await goto(page, `/invoices/${draft.id}/preview`);
   await loaded(page);
   await visible(page.locator('[data-preview-issue]')).click();
-  await page.waitForURL(url => url.pathname === `/invoices/${draft.id}`);
+  await page.waitForURL(url => url.pathname === `/invoices/${draft.id}/issued`);
   const issued = await api(page, `invoices/${draft.id}/`);
   report.check(issued.status === 'issued' && NUMBER.test(issued.number) && !body.includes(issued.number) && issued.lines[0].unit_price_ht === '55.00',
-    `${label} : facture émise depuis l'aperçu (${issued.number}), détail affiché`);
+    `${label} : facture émise depuis l'aperçu (${issued.number}), écran « Facture émise » affiché`);
+  await checkIssuedScreen(page, locale, label, issued);
   await checkCard(page, locale, label, '/invoices', false);
   await checkCard(page, locale, label, `/invoices/${empty.id}/edit`, false);
 }

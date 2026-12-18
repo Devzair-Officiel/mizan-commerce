@@ -113,7 +113,7 @@ async function checkIssue(page, locale, label, draft) {
       && content.includes(text(locale, 'editor.check.issue_title', { code: i.code })))
     && !issues.some(i => i.code === 'customer_siren'), `${label} : aperçu, recommandations seules en tête, SIREN du client renseigné`);
   await issueButton(page).click();
-  await page.waitForURL(url => url.pathname === `/invoices/${draft.id}`);
+  await page.waitForURL(url => url.pathname === `/invoices/${draft.id}/issued`);
   const issued = await api(page, `invoices/${draft.id}/`);
   report.check(issued.status === 'issued' && !!issued.number && issued.buyer_siren === '123456789'
     && issued.presentation.operation_category === issued.operation_category, `${label} : facture émise depuis l'aperçu, numéro, SIREN et nature figés`);
@@ -169,7 +169,7 @@ async function checkIssueSafety(page, locale, label) {
     await page.waitForURL(url => url.pathname === `/invoices/${draft.id}/preview`);
     await page.locator('[data-preview-checks]').waitFor();
     await issueButton(page).click();
-    await page.waitForURL(url => url.pathname === `/invoices/${draft.id}`);
+    await page.waitForURL(url => url.pathname === `/invoices/${draft.id}/issued`);
     // Pause fixe, voulue : on prouve qu'AUCUN enregistrement ne part après l'émission, et une absence
     // ne s'attend pas (ne pas la remplacer par waitForResponse / waitForRequest, qui attendraient une
     // requête qui ne doit jamais venir). Durée calculée : délai de l'enregistrement automatique

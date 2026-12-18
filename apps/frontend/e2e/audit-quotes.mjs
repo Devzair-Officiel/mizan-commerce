@@ -96,7 +96,7 @@ async function checkCreate(page, locale, label) {
   return draft;
 }
 
-/** « Prévisualiser », puis « Valider et envoyer » depuis l'aperçu ; retour sur la liste où le devis est « Envoyé » avec son numéro. */
+/** « Prévisualiser », puis « Valider et envoyer » depuis l'aperçu ; écran « Devis envoyé », puis la liste où le devis est « Envoyé » avec son numéro. */
 async function checkSend(page, locale, label, draft, before) {
   const { issues } = await api(page, `quotes/${draft.id}/compliance/`);
   await visible(page.getByRole('button', { name: editor(locale, 'summary.preview'), exact: true })).click();
@@ -107,12 +107,15 @@ async function checkSend(page, locale, label, draft, before) {
   report.check(issues.every(i => i.level === 'recommended' && content.includes(editor(locale, 'check.issue_title', { code: i.code }))),
     `${label} : aperçu, vérification avant envoi en tête, recommandations seules et nommées`);
   await visible(page.getByRole('button', { name: fmt(locale, 'invoices.preview.issue', { doc: 'quote' }), exact: true })).click();
-  await page.waitForURL(url => url.pathname === '/quotes');
+  await page.waitForURL(url => url.pathname === `/quotes/${draft.id}/sent`);
   const sent = await api(page, `quotes/${draft.id}/`);
-  const toast = page.locator('[data-sonner-toast]').filter({ hasText: editor(locale, 'issued', { number: sent.number }) });
-  await toast.waitFor();
-  report.check(sent.status === 'sent' && /^devis-\d{6}-\d{4}$/.test(sent.number) && !!sent.valid_until,
-    `${label} : devis envoyé, numéro ${sent.number}, confirmation affichée`);
+  const screen = page.locator('[data-issued-screen="quote"]');
+  await screen.waitFor();
+  report.check(sent.status === 'sent' && /^devis-\d{6}-\d{4}$/.test(sent.number) && !!sent.valid_until
+    && (await screen.innerText()).includes(sent.number) && await visible(page.locator('[data-issued-email]')).isDisabled(),
+  `${label} : devis envoyé, numéro ${sent.number}, écran « Devis envoyé » affiché, e-mail grisé`);
+  await visible(page.getByRole('button', { name: fmt(locale, 'invoices.issued.back', { doc: 'quote' }), exact: true })).click();
+  await page.waitForURL(url => url.pathname === '/quotes');
   await page.waitForLoadState('networkidle');
   // Desktop : ligne du tableau (le lien n'entoure que le numéro) ; mobile : la ligne est le lien.
   // La liste peut encore montrer le brouillon le temps de son rafraîchissement : on attend le statut et le total.
