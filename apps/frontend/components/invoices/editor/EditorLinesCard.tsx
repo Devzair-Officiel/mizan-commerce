@@ -39,7 +39,7 @@ export function EditorLinesCard({ form, currency, schedule }: EditorLinesCardPro
     },
   });
 
-  return <FormSection icon={ListChecks} order="max-lg:order-2" title={t('title')} status="required" description={t('description')}>
+  return <FormSection id="invoice-lines" icon={ListChecks} order="max-lg:order-2" title={t('title')} status="required" description={t('description')}>
     <ol className="flex flex-col divide-y divide-border"
       onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } }}>
       {fields.map((field, index) => <EditorLine key={field.id} index={index} form={form} currency={currency} schedule={schedule} actions={actionsFor(index)} />)}

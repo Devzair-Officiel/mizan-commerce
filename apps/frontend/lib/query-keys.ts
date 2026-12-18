@@ -238,6 +238,10 @@ export const qk = {
     detail: (id: string) => ['invoices', id] as const,
     /** Vérification avant émission d'un brouillon : relue après chaque enregistrement. */
     compliance: (id: string) => ['invoices', id, 'compliance'] as const,
+    /** Aperçu d'un brouillon : pages du PDF d'émission, relues à chaque ouverture. */
+    preview: (id: string) => ['invoices', id, 'preview'] as const,
+    /** Carte de première facture : facture déjà émise, informations du vendeur à compléter. */
+    onboarding: ['invoices', 'onboarding'] as const,
     /** Aperçu d'un avoir : entrées sérialisées (mode, lignes, livraison). */
     creditPreview: (id: string, input: string) => ['invoices', id, 'credit-preview', input] as const,
     lineSuggestions: (q: string) => ['invoices', 'line-suggestions', q] as const,
@@ -250,6 +254,8 @@ export const qk = {
     detail: (id: string) => ['quotes', id] as const,
     /** Vérification avant envoi d'un brouillon : relue après chaque enregistrement. */
     compliance: (id: string) => ['quotes', id, 'compliance'] as const,
+    /** Aperçu d'un brouillon : pages du PDF d'envoi, relues à chaque ouverture. */
+    preview: (id: string) => ['quotes', id, 'preview'] as const,
   },
 
   me: {

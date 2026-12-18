@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { TopBar } from '@/components/layout/TopBar';
 import { FeatureGate } from '@/components/subscription/FeatureGate';
 import { DraftGate } from '@/components/invoices/editor/DraftGate';
+import { InvoiceEditor } from '@/components/invoices/editor/InvoiceEditor';
 import { useBackOr } from '@/lib/hooks/useBackOr';
 import { useQuote } from '@/lib/hooks/useQuotes';
 import { useShop } from '@/lib/hooks/useShop';
@@ -18,7 +19,7 @@ export default function EditQuotePage() {
   // Hors formule, le brouillon ne se reprend plus : la carte de mise à niveau remplace l'éditeur.
   return <FeatureGate feature="quotes" title={t('title', { doc: 'quote' })} back><div className="mx-auto w-full max-w-280">
     {quote && shop
-      ? <DraftGate key={quote.id} kind="quote" draft={quote} shop={shop} />
+      ? <DraftGate key={quote.id} kind="quote" draft={quote}><InvoiceEditor kind="quote" draft={quote} shop={shop} /></DraftGate>
       : <><TopBar title={t('title', { doc: 'quote' })} back backLabel={t('back', { doc: 'quote' })} onBack={back} hideSearch />
         {isLoading || !shop
           ? <div className="mx-4 h-96 animate-pulse rounded-2xl bg-muted" />

@@ -1,20 +1,20 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useDraftCompliance, type ComplianceIssue, type DraftDocuments, type DraftKind } from '@/lib/hooks/useDocumentDrafts';
+import { DRAFT_KINDS, useDraftCompliance, type DraftDocuments, type DraftKind } from '@/lib/hooks/useDocumentDrafts';
 import { useInvoiceSettings } from '@/lib/hooks/useInvoiceSettings';
 import type { Shop } from '@/lib/hooks/useShop';
+import { notify } from '@/lib/notify';
 import { editorDefaults, editorSchema, estimateTotals, type EditorValues } from './editorSchema';
 import { useDraftAutosave } from './useDraftAutosave';
-import { useIssueFlow } from './useIssueFlow';
 
 /**
  * État de l'éditeur (facture ou devis) : formulaire, enregistrement automatique, totaux estimés (taux du brouillon,
- * sinon celui qu'appliquera le serveur), vérification avant émission ou envoi et « Compléter ».
+ * sinon celui qu'appliquera le serveur), recommandations restantes et « Prévisualiser ».
  */
 export function useInvoiceEditor<K extends DraftKind>(kind: K, draft: DraftDocuments[K] | undefined, shop: Shop) {
   const t = useTranslations('invoices.editor');
@@ -25,9 +25,10 @@ export function useInvoiceEditor<K extends DraftKind>(kind: K, draft: DraftDocum
   const { reset } = form;
   const onReload = useCallback((saved: DraftDocuments[K]) => reset(editorDefaults(saved, shop)), [reset, shop]);
   const autosave = useDraftAutosave(kind, form, draft, onReload);
-  const validate = useCallback(() => form.trigger(undefined, { shouldFocus: true }), [form]);
-  const flow = useIssueFlow(kind, { flush: autosave.flush, validate });
   const { data: compliance } = useDraftCompliance(kind, autosave.id);
+  const [leaving, setLeaving] = useState(false);
+  const { route } = DRAFT_KINDS[kind];
+  useFocusFromPreview(form);
 
   const [lines, discount, shipping, operation, days, customer, validity] = useWatch({
     control: form.control, name: ['lines', 'discount_amount', 'shipping_amount', 'operation_category', 'payment_terms_days', 'customer', 'validity_days'],
@@ -41,19 +42,33 @@ export function useInvoiceEditor<K extends DraftKind>(kind: K, draft: DraftDocum
     autosave.schedule();
   };
 
-  /**
-   * « Compléter » : ferme la vérification et mène au champ, ou (saisie enregistrée avant) à la fiche
-   * du client pour son SIREN, à l'identité de la boutique pour son nom et aux paramètres de facture
-   * pour les autres mentions du vendeur.
-   */
-  const complete = (issue: ComplianceIssue) => {
-    flow.close();
-    const page = issue.code === 'customer_siren' && customer ? `/customers/${customer}/edit`
-      : issue.code === 'seller_name' ? '/settings' : issue.target === 'invoice_settings' ? '/settings/invoices' : null;
-    if (page) void autosave.flush().then((id) => { if (id) router.push(page); });
-    else if (issue.target === 'lines') form.setFocus('lines.0.description');
-    else document.getElementById('invoice-customer')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  /** Saisie valide (sinon : premier champ en erreur), enregistrée, puis aperçu du brouillon. */
+  const preview = async () => {
+    if (!(await form.trigger(undefined, { shouldFocus: true }))) {
+      notify.error(t('preview_invalid', { doc: kind }));
+      return;
+    }
+    setLeaving(true);
+    const id = await autosave.flush();
+    if (id) router.push(`${route}/${id}/preview`);
+    else setLeaving(false);
   };
 
-  return { form, autosave, flow, totals, taxRate, operation, days, validity, customer, recommended, setCustomer, complete };
+  /** « Personnaliser » : la saisie est enregistrée avant de partir ; retour à l'éditeur de ce brouillon. */
+  const saveForLeave = async () => {
+    const id = await autosave.flush();
+    return id ? `${route}/${id}/edit` : null;
+  };
+
+  return { form, autosave, totals, taxRate, operation, days, validity, customer, recommended, leaving, setCustomer, preview, saveForLeave };
+}
+
+/** Arrivée par « Compléter » depuis l'aperçu (`?focus=lines` ou `customer`) : mène au champ, une fois. */
+function useFocusFromPreview(form: ReturnType<typeof useForm<EditorValues>>) {
+  useEffect(() => {
+    const focus = new URLSearchParams(window.location.search).get('focus');
+    if (focus !== 'lines' && focus !== 'customer') return;
+    document.getElementById(`invoice-${focus}`)?.scrollIntoView({ block: 'start' });
+    if (focus === 'lines') form.setFocus('lines.0.description');
+  }, [form]);
 }

@@ -54,15 +54,15 @@ export type DraftKind = keyof DraftDocuments;
 export type DraftDocument = DraftDocuments[DraftKind];
 
 interface DraftKindConfig {
-  /** Base des endpoints : `drafts/`, `<id>/`, `<id>/draft/`, `<id>/compliance/`, `<id>/<finalize>/`. */
+  /** Base des endpoints : `drafts/`, `<id>/`, `<id>/draft/`, `<id>/compliance/`, `<id>/preview/`, `<id>/<finalize>/`. */
   api: string;
-  /** Base des pages : liste, `new`, `<id>/edit` et détail `<id>`. */
+  /** Base des pages : liste, `new`, `<id>/edit`, `<id>/preview` et détail `<id>`. */
   route: string;
   /** Action qui termine le brouillon : émission d'une facture, envoi d'un devis. */
   finalize: string;
   /** Page ouverte une fois le brouillon terminé : détail de la facture, liste des devis. */
   done: (id: string) => string;
-  keys: { all: QueryKey; detail: (id: string) => QueryKey; compliance: (id: string) => QueryKey };
+  keys: { all: QueryKey; detail: (id: string) => QueryKey; compliance: (id: string) => QueryKey; preview: (id: string) => QueryKey };
 }
 
 /** Seul endroit où la couche brouillon (éditeur, enregistrement, émission) connaît le type de document. */
@@ -80,12 +80,15 @@ export function draftError(err: unknown): { code: string | null; issues: Complia
   return { code: typeof data.code === 'string' ? data.code : null, issues: Array.isArray(data.issues) ? data.issues as ComplianceIssue[] : [] };
 }
 
+/** Relues seulement pour un brouillon : terminé ou supprimé, il répondrait 409 (`not_draft`) ou 404. */
+const DRAFT_ONLY: unknown[] = ['compliance', 'preview'];
+
 /**
- * Listes et détails, sans la vérification de conformité : le brouillon terminé ou supprimé est encore
- * affiché par l'éditeur, la relire répondrait 409 (`not_draft`) ou 404.
+ * Listes et détails, sans la vérification de conformité ni l'aperçu : le brouillon terminé ou
+ * supprimé est encore affiché par l'éditeur ou l'aperçu jusqu'à la redirection.
  */
 const outsideCompliance = (kind: DraftKind) => ({
-  queryKey: DRAFT_KINDS[kind].keys.all, predicate: (q: Query) => q.queryKey[2] !== 'compliance',
+  queryKey: DRAFT_KINDS[kind].keys.all, predicate: (q: Query) => !DRAFT_ONLY.includes(q.queryKey[2]),
 });
 
 /** Création (sans identifiant) ou enregistrement concurrentiel (`updated_at` lu). */
@@ -99,6 +102,7 @@ export function useSaveDraft<K extends DraftKind>(kind: K) {
     onSuccess: (document) => {
       qc.setQueryData(keys.detail(document.id), document);
       qc.invalidateQueries({ queryKey: keys.compliance(document.id) });
+      qc.removeQueries({ queryKey: keys.preview(document.id) });
     },
   });
 }

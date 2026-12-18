@@ -7,6 +7,7 @@ import { TopBar } from '@/components/layout/TopBar';
 import { useInvoices, useInvoicesInfinite } from '@/lib/hooks/useInvoices';
 import { useShop } from '@/lib/hooks/useShop';
 import { useIsDesktop } from '@/lib/hooks/useMediaQuery';
+import { InvoiceOnboardingCard } from '@/components/invoices/onboarding/InvoiceOnboardingCard';
 import { InvoicesStatCards } from '@/components/invoices/list/InvoicesStatCards';
 import { InvoicesToolbar } from '@/components/invoices/list/InvoicesToolbar';
 import { InvoicesFiltersMobile } from '@/components/invoices/list/InvoicesFiltersMobile';
@@ -33,6 +34,8 @@ function InvoicesContent() {
     <TopBar title={t('title')} subtitle={data ? t('kind_count', { kind: kind || 'all', count: total }) : undefined} hideSearch
       action={<InvoicesHeaderActions />} />
     <div className="flex flex-col gap-4 p-4 pb-28 lg:gap-5 lg:pt-0">
+      {/* Hub Documents pas encore livré (lot 8.3) : la carte de première facture vit ici en attendant. */}
+      <InvoiceOnboardingCard returnTo="/invoices" />
       <InvoicesStatCards state={state} currency={shop?.currency ?? 'EUR'} />
       {desktop === true && <InvoicesToolbar state={state} />}
       {desktop === false && <InvoicesFiltersMobile state={state} />}
