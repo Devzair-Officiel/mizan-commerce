@@ -110,6 +110,33 @@ async function checkEdit(page, locale, label, draft) {
   report.check(await priceValue(page, locale) === 52, `${label} : « ${text(locale, 'preview.edit')} » ramène à l'éditeur, saisie conservée`);
 }
 
+/**
+ * Nouvelle facture saisie dans l'éditeur, puis « Prévisualiser » : l'entrée d'historique de `/new`, dont l'URL
+ * est devenue celle du brouillon, est retrouvée remplie par « Modifier » comme par le retour du navigateur.
+ */
+async function checkEditFromNew(page, locale, label) {
+  await goto(page, '/invoices');
+  await visible(page.getByRole('link', { name: text(locale, 'list.create'), exact: true })).click();
+  await page.waitForURL(url => url.pathname === '/invoices/new');
+  await page.waitForLoadState('networkidle');
+  const description = page.getByRole('combobox', { name: text(locale, 'editor.line.description'), exact: true });
+  await description.fill('Retouche express');
+  await priceInput(page, locale).fill('30');
+  const kept = async how => {
+    await visible(page.getByRole('button', { name: text(locale, 'editor.summary.preview'), exact: true })).click();
+    await page.waitForURL(url => /^\/invoices\/[0-9a-f-]{36}\/preview$/.test(url.pathname));
+    await page.locator('[data-preview-pages]').waitFor();
+    const id = new URL(page.url()).pathname.split('/')[2];
+    await how();
+    await page.waitForURL(url => url.pathname === `/invoices/${id}/edit`);
+    await page.waitForLoadState('networkidle');
+    return await description.inputValue() === 'Retouche express' && await priceValue(page, locale) === 30;
+  };
+  report.check(await kept(() => visible(page.locator('[data-preview-edit]')).click()),
+    `${label} : nouvelle facture, « ${text(locale, 'preview.edit')} » après l'aperçu, saisie retrouvée`);
+  report.check(await kept(() => page.goBack()), `${label} : nouvelle facture, retour du navigateur après l'aperçu, saisie retrouvée`);
+}
+
 /** Réglages de facture ouverts avec retour vers `back` ; leur bouton retour y ramène. */
 async function returnFromSettings(page, locale, back) {
   await page.waitForURL(url => url.pathname === '/settings/invoices' && url.searchParams.get('return') === back);
@@ -188,6 +215,7 @@ try {
         const body = await checkPreview(page, locale, label, draft);
         await checkEdit(page, locale, label, draft);
         await checkCustomize(page, locale, label, draft);
+        await checkEditFromNew(page, locale, label);
         await checkBlocking(page, locale, label);
         if (label === CONFIGS.at(-1)) await checkIssue(page, locale, label, draft, body);
       }
