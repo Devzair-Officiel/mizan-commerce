@@ -21,6 +21,8 @@ export const STAFF_EMAIL = `${PREFIX}-staff@example.com`;
 export const INVOICES_EMAIL = 'e2e-invoices@example.com';
 /** Boutique réservée à audit-invoice-editor : ses brouillons et factures libres restent hors des comptes d'audit-invoices. */
 export const INVOICE_EDITOR_EMAIL = 'e2e-invoice-editor@example.com';
+/** Boutique réservée à audit-invoice-preview : aucune facture émise au départ, la carte de première facture y est vue puis disparaît. */
+export const INVOICE_PREVIEW_EMAIL = 'e2e-invoice-preview@example.com';
 /** Boutique réservée à audit-quotes : aucun devis au départ, la liste vide et son compte y sont vérifiés. */
 export const QUOTES_EMAIL = 'e2e-quotes@example.com';
 /** Boutique réservée à audit-stock-values : aucun article, les valeurs du stock y sont celles de l'audit seul. */

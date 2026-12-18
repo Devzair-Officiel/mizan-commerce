@@ -96,17 +96,17 @@ async function checkCreate(page, locale, label) {
   return draft;
 }
 
-/** « Envoyer le devis » : feuille de vérification, envoi, retour sur la liste où le devis est « Envoyé » avec son numéro. */
+/** « Prévisualiser », puis « Valider et envoyer » depuis l'aperçu ; retour sur la liste où le devis est « Envoyé » avec son numéro. */
 async function checkSend(page, locale, label, draft, before) {
   const { issues } = await api(page, `quotes/${draft.id}/compliance/`);
-  await visible(page.getByRole('button', { name: editor(locale, 'summary.issue'), exact: true })).click();
-  const sheet = page.getByRole('dialog').filter({ hasText: editor(locale, 'check.title') });
-  await sheet.waitFor();
-  const content = await sheet.innerText();
+  await visible(page.getByRole('button', { name: editor(locale, 'summary.preview'), exact: true })).click();
+  await page.waitForURL(url => url.pathname === `/quotes/${draft.id}/preview`);
+  const checks = page.locator('[data-preview-checks]');
+  await checks.waitFor();
+  const content = await checks.innerText();
   report.check(issues.every(i => i.level === 'recommended' && content.includes(editor(locale, 'check.issue_title', { code: i.code }))),
-    `${label} : vérification avant envoi, recommandations seules et nommées`);
-  const anyway = sheet.getByRole('button', { name: editor(locale, 'check.issue_anyway'), exact: true });
-  await (issues.length ? anyway : sheet.getByRole('button', { name: editor(locale, 'check.issue'), exact: true })).click();
+    `${label} : aperçu, vérification avant envoi en tête, recommandations seules et nommées`);
+  await visible(page.getByRole('button', { name: fmt(locale, 'invoices.preview.issue', { doc: 'quote' }), exact: true })).click();
   await page.waitForURL(url => url.pathname === '/quotes');
   const sent = await api(page, `quotes/${draft.id}/`);
   const toast = page.locator('[data-sonner-toast]').filter({ hasText: editor(locale, 'issued', { number: sent.number }) });

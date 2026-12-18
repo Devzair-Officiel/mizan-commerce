@@ -78,7 +78,7 @@ async function checkCreate(page, report, locale, label, locked) {
       `${label} : « ${create} » ouvre la carte « ${upgrade(locale, 'quotes')[0]} », la liste reste affichée`);
     return;
   }
-  const send = visible(page.getByRole('button', { name: fmt(locale, 'invoices.editor.summary.issue', { doc: 'quote' }), exact: true }));
+  const send = visible(page.getByRole('button', { name: fmt(locale, 'invoices.editor.summary.preview', { doc: 'quote' }), exact: true }));
   await send.first().waitFor();
   report.check(new URL(page.url()).pathname === '/quotes/new', `${label} : « ${create} » ouvre l'éditeur du devis`);
 }
@@ -89,7 +89,7 @@ async function checkEditorGate(page, report, locale, label) {
   const [title, text] = upgrade(locale, 'quotes');
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
   const body = await page.locator('main').innerText();
-  const send = fmt(locale, 'invoices.editor.summary.issue', { doc: 'quote' });
+  const send = fmt(locale, 'invoices.editor.summary.preview', { doc: 'quote' });
   report.check(body.includes(text) && await visible(page.getByRole('button', { name: send, exact: true })).count() === 0,
     `${label} : /quotes/new, la carte Solo à la place de l'éditeur`);
 }
