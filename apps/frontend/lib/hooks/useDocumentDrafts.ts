@@ -60,15 +60,18 @@ interface DraftKindConfig {
   route: string;
   /** Action qui termine le brouillon : émission d'une facture, envoi d'un devis. */
   finalize: string;
-  /** Page ouverte une fois le brouillon terminé : détail de la facture, liste des devis. */
+  /** Page ouverte une fois le brouillon terminé : l'écran « Facture émise » ou « Devis envoyé » (partage, téléchargement). */
   done: (id: string) => string;
-  keys: { all: QueryKey; detail: (id: string) => QueryKey; compliance: (id: string) => QueryKey; preview: (id: string) => QueryKey };
+  keys: {
+    all: QueryKey; detail: (id: string) => QueryKey; compliance: (id: string) => QueryKey; preview: (id: string) => QueryKey;
+    pdf: (id: string) => QueryKey;
+  };
 }
 
 /** Seul endroit où la couche brouillon (éditeur, enregistrement, émission) connaît le type de document. */
 export const DRAFT_KINDS: Record<DraftKind, DraftKindConfig> = {
-  invoice: { api: '/invoices', route: '/invoices', finalize: 'issue', done: (id) => `/invoices/${id}`, keys: qk.invoices },
-  quote: { api: '/quotes', route: '/quotes', finalize: 'send', done: () => '/quotes', keys: qk.quotes },
+  invoice: { api: '/invoices', route: '/invoices', finalize: 'issue', done: (id) => `/invoices/${id}/issued`, keys: qk.invoices },
+  quote: { api: '/quotes', route: '/quotes', finalize: 'send', done: (id) => `/quotes/${id}/sent`, keys: qk.quotes },
 };
 
 const json = (data: unknown) => JSON.stringify(data);

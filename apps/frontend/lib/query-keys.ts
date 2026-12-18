@@ -240,6 +240,8 @@ export const qk = {
     compliance: (id: string) => ['invoices', id, 'compliance'] as const,
     /** Aperçu d'un brouillon : pages du PDF d'émission, relues à chaque ouverture. */
     preview: (id: string) => ['invoices', id, 'preview'] as const,
+    /** PDF d'une facture émise (immuable) : préparé pour le partage. */
+    pdf: (id: string) => ['invoices', id, 'pdf'] as const,
     /** Carte de première facture : facture déjà émise, informations du vendeur à compléter. */
     onboarding: ['invoices', 'onboarding'] as const,
     /** Aperçu d'un avoir : entrées sérialisées (mode, lignes, livraison). */
@@ -256,6 +258,8 @@ export const qk = {
     compliance: (id: string) => ['quotes', id, 'compliance'] as const,
     /** Aperçu d'un brouillon : pages du PDF d'envoi, relues à chaque ouverture. */
     preview: (id: string) => ['quotes', id, 'preview'] as const,
+    /** PDF d'un devis envoyé (immuable) : préparé pour le partage. */
+    pdf: (id: string) => ['quotes', id, 'pdf'] as const,
   },
 
   me: {

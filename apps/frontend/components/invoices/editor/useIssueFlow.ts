@@ -7,7 +7,8 @@ import { complianceQueryOptions, DRAFT_KINDS, draftError, useFinalizeDraft, type
 import { notify } from '@/lib/notify';
 
 /**
- * « Émettre la facture » ou « Valider et envoyer » (devis), depuis l'aperçu du brouillon enregistré.
+ * « Émettre la facture » ou « Valider et envoyer » (devis), depuis l'aperçu du brouillon enregistré ;
+ * le succès s'annonce sur l'écran suivant (`components/invoices/issued`).
  * La vérification affichée en tête de l'aperçu est celle que lit ce hook : un point bloquant
  * désactive l'action, les recommandations affichées sont acceptées en confirmant. Refus du serveur
  * (vérification changée entre-temps) : la liste affichée devient la sienne et rien ne part.
@@ -27,7 +28,6 @@ export function useIssueFlow(kind: DraftKind, id: string) {
     const acknowledged = issues.filter((i) => i.level === 'recommended').map((i) => i.code);
     try {
       const document = await finalize({ id, acknowledged });
-      notify.success(t('issued', { doc: kind, number: document.number }));
       router.replace(done(document.id));
     } catch (err) {
       const { code, issues: refused } = draftError(err);
