@@ -196,7 +196,7 @@ class InvoicePdfView(APIView):
             return Response(DRAFT_PDF_ERROR, status=status.HTTP_409_CONFLICT)
 
         try:
-            from .pdf import build_invoice_pdf
+            from .pdf import build_invoice_pdf, invoice_pdf_filename
         except ImportError:
             return Response(
                 {'detail': 'Génération PDF non disponible.'},
@@ -204,12 +204,8 @@ class InvoicePdfView(APIView):
             )
 
         pdf_bytes = build_invoice_pdf(invoice)
-        # Le numéro d'un avoir (`avoir-…`) en dit déjà la nature.
-        filename = (
-            f'{invoice.number}.pdf'
-            if invoice.kind == Invoice.KIND_CREDIT_NOTE
-            else f'facture-{invoice.number}.pdf'
-        )
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        response['Content-Disposition'] = (
+            f'inline; filename="{invoice_pdf_filename(invoice)}"'
+        )
         return response

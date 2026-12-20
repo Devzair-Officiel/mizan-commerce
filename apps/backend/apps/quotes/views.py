@@ -13,7 +13,7 @@ from apps.invoices.serializers import InvoiceSerializer
 from . import services
 from .draft_views import PERMISSIONS, shop_quote
 from .models import Quote
-from .pdf import build_quote_pdf
+from .pdf import build_quote_pdf, quote_pdf_filename
 from .serializers import QuoteSerializer, QuoteStatusSerializer
 
 # Lus par `QuoteSerializer` : aucune requête par devis dans une liste.
@@ -91,5 +91,6 @@ class QuotePdfView(APIView):
         if quote.status == Quote.STATUS_DRAFT:
             return Response(NOT_SENT, status=status.HTTP_409_CONFLICT)
         response = HttpResponse(build_quote_pdf(quote), content_type='application/pdf')
-        response['Content-Disposition'] = f'inline; filename="{quote.number}.pdf"'
+        filename = quote_pdf_filename(quote)
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
         return response

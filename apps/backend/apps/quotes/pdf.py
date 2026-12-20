@@ -98,6 +98,11 @@ def agreement(style: InvoiceStyle) -> list:
     return [KeepTogether(content)]
 
 
+def quote_pdf_filename(quote: Quote) -> str:
+    """Nom du PDF téléchargé ou joint à un e-mail."""
+    return f'{quote.number}.pdf'
+
+
 def build_quote_pdf(quote: Quote, *, preview: bool = False) -> bytes:
     """PDF d'un devis envoyé (tout état sauf brouillon) ; montants HT par ligne.
 
