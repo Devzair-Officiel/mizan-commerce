@@ -1,0 +1,26 @@
+from celery import shared_task
+
+from .document_email_delivery import RETRY, RETRY_DELAYS, deliver, fail_stalled, purge
+
+
+@shared_task(bind=True, max_retries=len(RETRY_DELAYS), acks_late=True)
+def send_document_email(self, email_id: str) -> str:
+    """Envoie une facture ou un devis par e-mail. Échec temporaire : réessai
+    après 1 min, 5 min puis 30 min ; ensuite `failed`."""
+    retries = self.request.retries
+    outcome = deliver(email_id, last_attempt=retries >= self.max_retries)
+    if outcome == RETRY:
+        raise self.retry(countdown=RETRY_DELAYS[retries])
+    return outcome
+
+
+@shared_task
+def fail_stalled_document_emails() -> int:
+    """Envois dont la tâche s'est perdue (worker arrêté) : `failed`, `interrupted`."""
+    return fail_stalled()
+
+
+@shared_task
+def purge_document_emails() -> int:
+    """Tâche quotidienne : supprime les envois de plus de 12 mois."""
+    return purge()
