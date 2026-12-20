@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { draftError } from '@/lib/hooks/useDocumentDrafts';
 import { usePlanGating } from '@/lib/hooks/usePlanGating';
 import { useConvertQuote, useQuote, useUpdateQuoteStatus, type Quote } from '@/lib/hooks/useQuotes';
+import { useOnce } from '@/lib/hooks/useOnce';
 import { notify } from '@/lib/notify';
+import { useDocumentEmailSheet } from '@/components/invoices/email/useDocumentEmailSheet';
 
 export type QuoteSheet = 'accept' | 'decline' | null;
 /** Gestes d'écriture d'un devis, réservés à Solo et au-delà. */
@@ -21,16 +23,6 @@ function useQuoteLock() {
   const [locked, setLocked] = useState<QuoteGesture | null>(null);
   const guard = (gesture: QuoteGesture, run: () => void) => { if (can('quotes')) run(); else setLocked(gesture); };
   return { locked, unlock: () => setLocked(null), guard };
-}
-
-/** Un geste à la fois : un double clic ne relance pas la requête en cours. */
-function useOnce() {
-  const running = useRef(false);
-  return useCallback(async (task: () => Promise<void>) => {
-    if (running.current) return;
-    running.current = true;
-    try { await task(); } finally { running.current = false; }
-  }, []);
 }
 
 /**
@@ -60,6 +52,8 @@ export function useQuoteDetailState(id: string) {
   const once = useOnce();
   const failure = useQuoteFailure(query.refetch);
   const lock = useQuoteLock();
+  /** Feuille « Envoyer par e-mail » ; sa propre carte de mise à niveau hors formule. */
+  const email = useDocumentEmailSheet('quote');
 
   /** Signale l'échec ; le devis a changé : la feuille se ferme sur l'état relu (`null`), sinon le message. */
   const fail = async (err: unknown): Promise<string | null> => {
@@ -101,7 +95,7 @@ export function useQuoteDetailState(id: string) {
   const pending = update.isPending || convert.isPending || convert.isSuccess;
   return {
     quote: query.data, isLoading: query.isLoading, sheet, setSheet, open, pending, accept, decline, toInvoice,
-    locked: lock.locked, unlock: lock.unlock,
+    locked: lock.locked, unlock: lock.unlock, email,
   };
 }
 export type QuoteDetailState = ReturnType<typeof useQuoteDetailState>;

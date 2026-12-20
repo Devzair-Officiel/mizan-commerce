@@ -8,10 +8,11 @@ import type { IssuedActions as Actions } from './useIssuedActions';
 const BUTTON = 'h-12 w-full rounded-full px-5 text-base font-semibold';
 
 /**
- * Partager (téléphone : feuille de partage, PDF joint) ou télécharger (ordinateur), puis l'envoi par
- * e-mail, prêt mais grisé jusqu'à son ouverture. Tant que le PDF n'est pas préparé, les gestes attendent.
+ * L'e-mail d'abord, seul geste qui transmet le document au client (bouton plein) ; puis partager (téléphone :
+ * feuille de partage, PDF joint) et télécharger, discret. Ces deux derniers attendent que le PDF soit
+ * préparé ; l'e-mail ne l'attend pas : le serveur joint lui-même le PDF.
  */
-export function IssuedActions({ actions }: { actions: Actions }) {
+export function IssuedActions({ actions, onEmail }: { actions: Actions; onEmail: () => void }) {
   const t = useTranslations('invoices.issued');
   const blocked = !actions.ready;
   return <div className="flex flex-col gap-3">
@@ -21,16 +22,14 @@ export function IssuedActions({ actions }: { actions: Actions }) {
         <button type="button" onClick={actions.retry} className="min-h-11 font-semibold text-primary">{t('retry')}</button>
       </div>
       : actions.preparing && <p role="status" className="text-center text-sm text-muted-foreground">{t('preparing')}</p>}
-    {actions.canShare && <Button type="button" className={BUTTON} disabled={blocked} onClick={() => void actions.share()} data-issued-share>
-      <Share2 aria-hidden size={18} />{t('share')}
-    </Button>}
-    <Button type="button" variant={actions.canShare ? 'outline' : 'default'} className={BUTTON} disabled={blocked} onClick={actions.download}
-      data-issued-download>
-      <Download aria-hidden size={18} />{t('download')}
-    </Button>
-    <Button type="button" variant="outline" className={BUTTON} disabled aria-describedby="issued-email-hint" data-issued-email>
+    <Button type="button" className={BUTTON} onClick={onEmail} data-issued-email>
       <Mail aria-hidden size={18} />{t('email')}
     </Button>
-    <p id="issued-email-hint" className="text-center text-xs text-muted-foreground">{t('email_soon')}</p>
+    {actions.canShare && <Button type="button" variant="outline" className={BUTTON} disabled={blocked} onClick={() => void actions.share()} data-issued-share>
+      <Share2 aria-hidden size={18} />{t('share')}
+    </Button>}
+    <Button type="button" variant="ghost" className={BUTTON} disabled={blocked} onClick={actions.download} data-issued-download>
+      <Download aria-hidden size={18} />{t('download')}
+    </Button>
   </div>;
 }

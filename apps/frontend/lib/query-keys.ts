@@ -262,6 +262,13 @@ export const qk = {
     pdf: (id: string) => ['quotes', id, 'pdf'] as const,
   },
 
+  /** Envois par e-mail d'une facture ou d'un devis : valeurs proposées (et quotas), historique. */
+  documentEmails: {
+    all: ['document-emails'] as const,
+    prepare: (kind: string, id: string) => ['document-emails', kind, id, 'prepare'] as const,
+    history: (kind: string, id: string) => ['document-emails', kind, id, 'history'] as const,
+  },
+
   me: {
     all: ['me'] as const,
     /** Écran « Accès suspendu » : l'accès est-il revenu ? */
