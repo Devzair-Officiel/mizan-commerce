@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 from apps.customers.models import Customer
@@ -102,3 +103,69 @@ class MessageSettings(models.Model):
 
     def __str__(self) -> str:
         return f'{self.shop} — {self.get_tone_display()}'
+
+
+class DocumentEmail(models.Model):
+    """E-mail d'une facture ou d'un devis émis, PDF en pièce jointe, envoyé par
+    une tâche Celery depuis l'adresse de Mizan (`comms.document_email`).
+
+    `document_id` sans clé étrangère, comme `PreparedMessage.context_id` : le
+    document est relu par `shop` et `document_kind`. Le corps n'est gardé que
+    jusqu'à la fin de l'envoi (vidé une fois `sent` ou `failed`) ; le PDF jamais.
+    `sent` veut dire remis au serveur de messagerie, ni reçu ni lu. L'envoi ne
+    change aucun statut du document.
+    """
+
+    class DocumentKind(models.TextChoices):
+        INVOICE = 'invoice', 'Facture'
+        QUOTE = 'quote', 'Devis'
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'En file'
+        SENDING = 'sending', 'Envoi en cours'
+        SENT = 'sent', 'Remis à la messagerie'
+        FAILED = 'failed', 'Échec'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name='document_emails')  # noqa: E501
+    document_kind = models.CharField(max_length=10, choices=DocumentKind.choices)
+    document_id = models.UUIDField()
+    # Copie du numéro, pour l'historique et le journal d'audit.
+    document_number = models.CharField(max_length=40)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='document_emails',
+    )
+    to_email = models.EmailField(max_length=254)
+    reply_to = models.EmailField(max_length=254)
+    copy_to_self = models.BooleanField(default=False)
+    subject = models.CharField(max_length=200)
+    message = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED)  # noqa: E501
+    attempts = models.PositiveSmallIntegerField(default=0)
+    # Code court (`smtp_refused`, `pdf_too_large`…), jamais un message SMTP ni une adresse.  # noqa: E501
+    error_code = models.CharField(max_length=40, blank=True)
+    idempotency_key = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'document_emails'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['shop', 'idempotency_key'],
+                condition=models.Q(idempotency_key__isnull=False),
+                name='unique_document_email_idempotency_key',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['shop', '-created_at']),
+            models.Index(fields=['shop', 'document_kind', 'document_id', '-created_at']),  # noqa: E501
+        ]
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        return f'{self.get_document_kind_display()} {self.document_number} ({self.status})'  # noqa: E501

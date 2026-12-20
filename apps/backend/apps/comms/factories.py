@@ -1,10 +1,12 @@
 import factory
+from django.utils import timezone
 from factory.django import DjangoModelFactory
 
 from apps.customers.factories import CustomerFactory
+from apps.invoices.factories import InvoiceFactory
 from apps.shops.factories import ShopFactory
 
-from .models import MessageSettings, PreparedMessage
+from .models import DocumentEmail, MessageSettings, PreparedMessage
 
 
 class PreparedMessageFactory(DjangoModelFactory):
@@ -30,3 +32,28 @@ class MessageSettingsFactory(DjangoModelFactory):
     shop = factory.SubFactory(ShopFactory)
     tone = MessageSettings.Tone.WARM
     custom_texts = factory.LazyFunction(dict)
+
+
+class DocumentEmailFactory(DjangoModelFactory):
+    """Envoi remis d'une facture émise de la même boutique ; message déjà vidé."""
+
+    class Meta:
+        model = DocumentEmail
+
+    class Params:
+        document = factory.SubFactory(
+            InvoiceFactory, shop=factory.SelfAttribute('..shop'), issued=True
+        )
+
+    shop = factory.SubFactory(ShopFactory)
+    document_kind = DocumentEmail.DocumentKind.INVOICE
+    document_id = factory.SelfAttribute('document.pk')
+    document_number = factory.SelfAttribute('document.number')
+    sent_by = None
+    to_email = factory.Faker('email')
+    reply_to = factory.Faker('email')
+    subject = factory.LazyAttribute(lambda o: f'Facture {o.document_number}')
+    message = ''
+    status = DocumentEmail.Status.SENT
+    attempts = 1
+    sent_at = factory.LazyFunction(timezone.now)
