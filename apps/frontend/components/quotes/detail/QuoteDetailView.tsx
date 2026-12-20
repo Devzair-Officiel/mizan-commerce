@@ -11,6 +11,8 @@ import { isolateNumber } from '@/components/orders/OrderNumber';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { UpgradeSheet } from '@/components/subscription/UpgradeSheet';
+import { DocumentEmailLauncher } from '@/components/invoices/email/DocumentEmailLauncher';
+import { DocumentEmailsCard } from '@/components/invoices/email/DocumentEmailsCard';
 import { useCatalogKind } from '@/lib/hooks/useCatalogKind';
 import type { Quote } from '@/lib/hooks/useQuotes';
 import { QuoteStatusBadge } from '../QuoteStatusBadge';
@@ -43,6 +45,7 @@ export function QuoteDetailView({ quote: q, state }: { quote: Quote; state: Quot
         </div>
         <div className={`${DETAIL_COLUMN} lg:sticky lg:top-6`}>
           <DetailSlot order="max-lg:order-2"><QuoteTrackingCard quote={q} /></DetailSlot>
+          <DetailSlot order="max-lg:order-2"><DocumentEmailsCard sheet={state.email} documentId={q.id} /></DetailSlot>
         </div>
       </div>
     </div>
@@ -51,6 +54,7 @@ export function QuoteDetailView({ quote: q, state }: { quote: Quote; state: Quot
     <ConfirmDialog open={state.sheet === 'decline'} onOpenChange={open => { if (!open && !state.pending) state.setSheet(null); }}
       title={t('decline.title')} description={t('decline.body', { number: q.number })}
       confirmLabel={t('decline.confirm')} cancelLabel={t('decline.keep')} variant="destructive" onConfirm={state.decline} />
+    <DocumentEmailLauncher sheet={state.email} document={q} />
     {state.locked && <UpgradeSheet open onClose={state.unlock} feature="quotes" title={t(`actions.${state.locked}`)} />}
   </>;
 }

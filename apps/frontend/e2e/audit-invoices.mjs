@@ -380,7 +380,7 @@ async function checkPartialCredit(page, locale, label) {
   const invoice = await creditableInvoice(page, { withoutAddress: true });
   const order = await api(page, `orders/${invoice.order}/`);
   await goto(page, `/invoices/${invoice.id}`);
-  report.check(isDeepStrictEqual(await menuEntries(page, locale), [text(locale, 'credit.open'), text(locale, 'detail.linked_order')]),
+  report.check(isDeepStrictEqual(await menuEntries(page, locale), [text(locale, 'email.title'), text(locale, 'credit.open'), text(locale, 'detail.linked_order')]),
     `${label} : « Créer un avoir » à la place d'« Annuler », paiement manuel masqué (facture liée à une commande)`);
   const { sheet, submit } = await openCreditSheet(page, locale);
   const posts = creditPosts(page);

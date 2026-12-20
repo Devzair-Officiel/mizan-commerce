@@ -21,13 +21,15 @@ import { InvoiceAccountCard } from './InvoiceAccountCard';
 import { InvoiceOrderCard } from './InvoiceOrderCard';
 import { InvoiceCreditNotesCard } from './InvoiceCreditNotesCard';
 import { CreditNoteSheet } from '../credit/CreditNoteSheet';
+import { DocumentEmailLauncher } from '../email/DocumentEmailLauncher';
+import { DocumentEmailsCard } from '../email/DocumentEmailsCard';
 import { InvoiceDetailDialogs } from './InvoiceDetailDialogs';
 import { InvoiceDocumentPreview } from './InvoiceDocumentPreview';
 import { LinesList } from './LinesList';
 import { TotalsCard } from './TotalsCard';
 import { PartyCard } from './PartyCard';
 import type { InvoiceDetailState } from './useInvoiceDetailState';
-import { useInvoiceMenu } from './useInvoiceMenu';
+import { isEmailable, useInvoiceMenu } from './useInvoiceMenu';
 
 export function InvoiceDetailView({ invoice: i, state }: { invoice: Invoice; state: InvoiceDetailState }) {
   const t = useTranslations('invoices.detail');
@@ -57,6 +59,7 @@ export function InvoiceDetailView({ invoice: i, state }: { invoice: Invoice; sta
             rightLink={i.customer ? { href: `/customers/${i.customer}`, label: t('customer_card') } : undefined}
             extras={[i.buyer_email, formatInvoicePhone(i.buyer_phone, i.buyer_country)]} /></DetailSlot>
           <DetailSlot order="max-lg:order-6"><InvoiceOrderCard invoice={i} /></DetailSlot>
+          <DetailSlot order="max-lg:order-6">{isEmailable(i) && <DocumentEmailsCard sheet={state.email} documentId={i.id} />}</DetailSlot>
           <DetailSlot order="max-lg:order-7"><InvoiceDocumentPreview invoice={i} /></DetailSlot>
         </div>
       </div>
@@ -64,6 +67,7 @@ export function InvoiceDetailView({ invoice: i, state }: { invoice: Invoice; sta
     <FloatingActionBar variant="button"><PdfButton href={`/api/proxy/invoices/${i.id}/pdf/`} label={t('download_pdf')} className="h-12 w-full shadow-lg" /></FloatingActionBar>
     <InvoiceDetailDialogs state={state} />
     {state.crediting && creditAllowed && <CreditNoteSheet invoice={i} onClose={() => state.setCrediting(false)} />}
+    <DocumentEmailLauncher sheet={state.email} document={i} />
     <UpgradeSheet open={state.crediting && !creditAllowed} onClose={() => state.setCrediting(false)} feature="credit_notes" title={tCredit('open')} />
   </>;
 }

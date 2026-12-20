@@ -8,22 +8,13 @@ import { ApiError } from '@/lib/api-client';
 import { draftError, type ComplianceIssue } from '@/lib/hooks/useDocumentDrafts';
 import { useCreateCreditNote } from '@/lib/hooks/useCreditNotes';
 import type { Invoice } from '@/lib/hooks/useInvoices';
+import { useOnce } from '@/lib/hooks/useOnce';
 import { notify } from '@/lib/notify';
 import { qk } from '@/lib/query-keys';
 import type { CreditNoteForm, CreditNoteValues } from './useCreditNoteForm';
 
 /** Refus dus à un changement de la facture depuis l'ouverture : la feuille se ferme sur la facture relue. */
 const CHANGED = ['over_credit', 'nothing_to_credit', 'invoice_draft', 'invoice_cancelled', 'credit_note_of_credit_note'];
-
-/** Un geste à la fois : un double clic ne relance pas la requête en cours. */
-function useOnce() {
-  const running = useRef(false);
-  return useCallback(async (task: () => Promise<void>) => {
-    if (running.current) return;
-    running.current = true;
-    try { await task(); } finally { running.current = false; }
-  }, []);
-}
 
 /**
  * Clé d'idempotence de la requête : gardée tant que l'envoi est rejoué à l'identique, renouvelée

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { CheckCircle2, FileDown, Receipt, XCircle } from 'lucide-react';
+import { CheckCircle2, FileDown, Mail, Receipt, XCircle } from 'lucide-react';
 import type { DetailAction, DetailMenuActions } from '@/components/detail/types';
 import type { Quote } from '@/lib/hooks/useQuotes';
 import type { QuoteDetailState } from './useQuoteDetailState';
@@ -33,11 +33,13 @@ export function useQuotePrimaryAction(quote: Quote, state: QuoteDetailState): De
   return null;
 }
 
-/** Menu « ⋯ » : le PDF (s'il n'est pas déjà l'action principale), puis le refus d'un devis envoyé. */
+/** Menu « ⋯ » : le PDF (s'il n'est pas déjà l'action principale), l'envoi par e-mail, puis le refus d'un devis envoyé. */
 export function useQuoteMenuActions(quote: Quote, state: QuoteDetailState, primary: DetailAction | null): DetailMenuActions {
   const t = useTranslations('quotes.actions');
+  const tEmail = useTranslations('invoices.email');
   const menu: DetailMenuActions = { items: [], danger: null };
   if (primary) menu.items.push({ key: 'pdf', icon: FileDown, label: t('pdf'), href: quotePdfHref(quote) });
+  menu.items.push({ key: 'email', icon: Mail, label: tEmail('title'), onSelect: () => state.email.open() });
   if (quote.status === 'sent') menu.danger = {
     key: 'decline', icon: XCircle, label: t('decline'), destructive: true, disabled: state.pending, onSelect: () => state.open('decline'),
   };
