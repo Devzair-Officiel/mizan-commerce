@@ -1102,6 +1102,34 @@ Variables permises dans un texte : `{client}`, `{commande}`, `{date}`, `{total}`
 
 ---
 
+### `document_emails`
+
+Envois d'une facture ou d'un devis par e-mail depuis Mizan (8.3, lot 10 ; migration `comms.0003`). Un envoi = un destinataire, le PDF du document en pièce jointe, texte brut. Historique purgé au-delà de 12 mois (tâche quotidienne `purge_document_emails`).
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| id | UUID | PK | |
+| shop_id | UUID | FK → shops.id, NOT NULL, ON DELETE CASCADE | |
+| document_kind | VARCHAR(10) | NOT NULL | `invoice`, `quote` |
+| document_id | UUID | NOT NULL | Facture ou devis de la même boutique ; sans FK (polymorphique), rechargé par `shop_id` à l'envoi |
+| document_number | VARCHAR(40) | NOT NULL | Numéro figé à la mise en file |
+| sent_by_id | UUID | FK → users.id, ON DELETE SET NULL | Auteur |
+| to_email | VARCHAR(254) | NOT NULL | Destinataire unique |
+| reply_to | VARCHAR(254) | NOT NULL | E-mail du compte par défaut, modifiable à l'envoi |
+| copy_to_self | BOOLEAN | NOT NULL, DEFAULT false | Copie cachée à `reply_to` |
+| subject | VARCHAR(200) | NOT NULL | |
+| message | TEXT | NOT NULL, DEFAULT '' | Corps saisi ; vidé dès que l'envoi est terminé (`sent` ou `failed`) |
+| status | VARCHAR(10) | NOT NULL, DEFAULT 'queued' | `queued`, `sending`, `sent` (remis au serveur de messagerie, ni reçu ni lu), `failed` |
+| attempts | SMALLINT | NOT NULL, DEFAULT 0 | Tentatives SMTP |
+| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | `smtp_refused`, `smtp_temporary_exhausted`, `send_error`, `document_missing`, `pdf_error`, `pdf_too_large`, `interrupted` |
+| idempotency_key | UUID | | En-tête `Idempotency-Key` du POST |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | |
+| sent_at | TIMESTAMPTZ | | Remise au serveur de messagerie |
+
+**Contraintes et index** : `UNIQUE (shop_id, idempotency_key) WHERE idempotency_key IS NOT NULL` ; `(shop_id, created_at DESC)` (quotas) ; `(shop_id, document_kind, document_id, created_at DESC)` (historique d'un document).
+
+---
+
 ### `telegram_accounts`
 
 > **Abandonné** — fonctionnalité Telegram abandonnée, aucune table dans le code (2026-10-28, voir `docs/plan_avancement.md`).
@@ -1485,7 +1513,7 @@ Journalisation des actions sensibles (URS-062 + fiche technique §14.4).
 | id | UUID | PK | |
 | shop_id | UUID | NOT NULL, indexé (sans FK) | Boutique concernée |
 | user_id | UUID | FK → users.id, ON DELETE SET NULL | Auteur |
-| action | VARCHAR(30) | NOT NULL | Liste fermée `AuditLog.ACTION_CHOICES` (`apps/core/models.py`) : stock (`stock_entry`, `stock_exit`, `stock_adjustment`), stock commun (`stock_pool_created`, `variant_stock_source_set` : migration `core.0015` ; `stock_pool_converted`, passage d'un article existant au stock commun, `changes` = article, stock commun, unité et contenu de chaque format, jamais de montant : migration `core.0016`), commandes, suppressions et désactivations, exports (`customer_activity_export`, `orders_export`, `stock_export`), `product_scan`, zakat (`zakat_*`), abonnement (`subscription_*`). ~~`stock.update`, `product.deactivate`, `order.status_change`, `data.export`, `document.access`, `telegram.publish`, `public_page.update`, `project.report`, `subscription.change`~~ : nomenclature d'origine, remplacée (2026-10-28). |
+| action | VARCHAR(30) | NOT NULL | Liste fermée `AuditLog.ACTION_CHOICES` (`apps/core/models.py`) : stock (`stock_entry`, `stock_exit`, `stock_adjustment`), stock commun (`stock_pool_created`, `variant_stock_source_set` : migration `core.0015` ; `stock_pool_converted`, passage d'un article existant au stock commun, `changes` = article, stock commun, unité et contenu de chaque format, jamais de montant : migration `core.0016`), commandes, suppressions et désactivations, exports (`customer_activity_export`, `orders_export`, `stock_export`), `product_scan`, zakat (`zakat_*`), abonnement (`subscription_*`), e-mail d'un document (`document_email_sent`, `document_email_failed` : `changes` = type, numéro, statut, tentatives, code d'erreur, jamais l'adresse ni le contenu ; migration `core.0017`). ~~`stock.update`, `product.deactivate`, `order.status_change`, `data.export`, `document.access`, `telegram.publish`, `public_page.update`, `project.report`, `subscription.change`~~ : nomenclature d'origine, remplacée (2026-10-28). |
 | ~~target_type~~ | ~~VARCHAR(50)~~ | | Nom réel : `model_name` (2026-10-28). |
 | ~~target_id~~ | ~~UUID~~ | | Nom réel : `object_id` (2026-10-28). |
 | ~~metadata~~ | ~~JSONB~~ | | Nom réel : `changes` (2026-10-28). |
