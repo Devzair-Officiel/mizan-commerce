@@ -1121,7 +1121,7 @@ Envois d'une facture ou d'un devis par e-mail depuis Mizan (8.3, lot 10 ; migrat
 | message | TEXT | NOT NULL, DEFAULT '' | Corps saisi ; vidé dès que l'envoi est terminé (`sent` ou `failed`) |
 | status | VARCHAR(10) | NOT NULL, DEFAULT 'queued' | `queued`, `sending`, `sent` (remis au serveur de messagerie, ni reçu ni lu), `failed` |
 | attempts | SMALLINT | NOT NULL, DEFAULT 0 | Tentatives SMTP |
-| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | `smtp_refused`, `smtp_temporary_exhausted`, `send_error`, `document_missing`, `pdf_error`, `pdf_too_large`, `interrupted` |
+| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | `smtp_refused`, `smtp_temporary_exhausted`, `send_error`, `document_missing`, `not_issued` (annulé ou plus émis depuis la mise en file), `pdf_error`, `pdf_too_large`, `interrupted` (compté dans les quotas : le message a pu partir) |
 | idempotency_key | UUID | | En-tête `Idempotency-Key` du POST |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() | |
 | sent_at | TIMESTAMPTZ | | Remise au serveur de messagerie |

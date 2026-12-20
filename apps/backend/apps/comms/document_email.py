@@ -19,7 +19,7 @@ from babel.dates import format_date
 from babel.numbers import format_currency
 from django.conf import settings
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -54,12 +54,14 @@ NEW_ACCOUNT_RECIPIENTS_PER_HOUR = 5
 # Même document à la même adresse : au plus 3 envois par 24 h.
 RECIPIENT_LIMIT = 3
 HISTORY_SIZE = 50
-# Envois qui occupent le quota : un échec définitif le rend.
+# Envois qui occupent le quota : un échec le rend, sauf `interrupted` (tâche
+# perdue : le message a pu partir).
 COUNTED = (
     DocumentEmail.Status.QUEUED,
     DocumentEmail.Status.SENDING,
     DocumentEmail.Status.SENT,
 )
+INTERRUPTED = 'interrupted'
 
 ERRORS = {
     'not_issued': "Ce document n'est pas émis : il ne s'envoie pas par e-mail.",
@@ -123,17 +125,19 @@ def load_document(shop: Shop, kind: str, document_id: UUID) -> Document:
     return document
 
 
-def check_sendable(document: Document) -> None:
+def is_sendable(document: Document) -> bool:
     """Facture émise ou payée (ni avoir, ni annulée) ; devis envoyé, quel que
-    soit son état depuis."""
+    soit son état depuis (accepté compris)."""
     if isinstance(document, Invoice):
-        sendable = document.kind == Invoice.KIND_INVOICE and document.status in (
+        return document.kind == Invoice.KIND_INVOICE and document.status in (
             Invoice.STATUS_ISSUED,
             Invoice.STATUS_PAID,
         )
-    else:
-        sendable = document.status != Quote.STATUS_DRAFT
-    if not sendable:
+    return document.status != Quote.STATUS_DRAFT
+
+
+def check_sendable(document: Document) -> None:
+    if not is_sendable(document):
         raise DocumentEmailError('not_issued')
 
 
@@ -162,7 +166,10 @@ def is_new_account(shop: Shop, now: datetime) -> bool:
 
 
 def counted(shop: Shop) -> QuerySet[DocumentEmail]:
-    return DocumentEmail.objects.filter(shop=shop, status__in=COUNTED)
+    occupied = Q(status__in=COUNTED) | Q(
+        status=DocumentEmail.Status.FAILED, error_code=INTERRUPTED
+    )
+    return DocumentEmail.objects.filter(occupied, shop=shop)
 
 
 def quota_windows(shop: Shop, now: datetime) -> dict[str, Window]:

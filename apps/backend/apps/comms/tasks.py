@@ -1,9 +1,23 @@
 from celery import shared_task
 
-from .document_email_delivery import RETRY, RETRY_DELAYS, deliver, fail_stalled, purge
+from .document_email_delivery import (
+    RETRY,
+    RETRY_DELAYS,
+    SOFT_TIME_LIMIT,
+    TIME_LIMIT,
+    deliver,
+    fail_stalled,
+    purge,
+)
 
 
-@shared_task(bind=True, max_retries=len(RETRY_DELAYS), acks_late=True)
+@shared_task(
+    bind=True,
+    max_retries=len(RETRY_DELAYS),
+    acks_late=True,
+    soft_time_limit=SOFT_TIME_LIMIT,
+    time_limit=TIME_LIMIT,
+)
 def send_document_email(self, email_id: str) -> str:
     """Envoie une facture ou un devis par e-mail. Échec temporaire : réessai
     après 1 min, 5 min puis 30 min ; ensuite `failed`."""

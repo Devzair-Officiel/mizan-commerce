@@ -10,6 +10,7 @@ from email import message_from_bytes, policy
 from email.utils import parseaddr
 from unittest import mock
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -18,8 +19,11 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.core.models import AuditLog
+from apps.invoices.models import Invoice
 from apps.invoices.pdf import invoice_pdf_filename
 from apps.quotes.factories import QuoteFactory
+from apps.quotes.models import Quote
+from apps.quotes.services import snapshot_draft
 
 from . import document_email_delivery as delivery
 from .factories import DocumentEmailFactory
@@ -29,6 +33,7 @@ from .test_document_email import issued_invoice, make_shop
 
 PDF = b'%PDF-1.7 test'
 BUILD_INVOICE = 'apps.comms.document_email_delivery.build_invoice_pdf'
+BUILD_QUOTE = 'apps.comms.document_email_delivery.build_quote_pdf'
 SEND = 'django.core.mail.EmailMessage.send'
 
 
@@ -61,6 +66,15 @@ class DeliveryCase(TestCase):
     def deliver(self, email: DocumentEmail, *, last_attempt: bool = False) -> str:
         with mock.patch(BUILD_INVOICE, return_value=PDF):
             return delivery.deliver(str(email.pk), last_attempt=last_attempt)
+
+    def queued_quote(self, quote: Quote, **kwargs: object) -> DocumentEmail:
+        return self.queued(
+            None,
+            document_kind='quote',
+            document_id=quote.pk,
+            document_number=quote.number,
+            **kwargs,
+        )
 
     def audit(self) -> AuditLog:
         return AuditLog.objects.get(action__startswith='document_email_')
@@ -122,28 +136,35 @@ class SuccessTest(DeliveryCase):
         self.deliver(self.queued(invoice))
         self.assertIn('Sent via Mizan for', mail.outbox[0].body)
 
-    def test_real_pdf_same_name_as_download(self) -> None:
-        email = self.queued()
-        delivery.deliver(str(email.pk), last_attempt=False)
+    def download(self, route: str, pk: object):
         client = APIClient()
         client.force_authenticate(self.user)
-        response = client.get(reverse('invoice-pdf', args=[self.invoice.pk]))
+        return client.get(reverse(route, args=[pk]))
+
+    def test_real_pdf_same_bytes_and_name_as_download(self) -> None:
+        email = self.queued()
+        delivery.deliver(str(email.pk), last_attempt=False)
+        response = self.download('invoice-pdf', self.invoice.pk)
         filename, content, mimetype = mail.outbox[0].attachments[0]
         self.assertIn(f'filename="{filename}"', response['Content-Disposition'])
         self.assertTrue(content.startswith(b'%PDF'))
+        self.assertEqual(content, response.content)
         self.assertEqual(mimetype, 'application/pdf')
+
+    def test_real_quote_pdf_same_name_as_download(self) -> None:
+        quote = QuoteFactory(shop=self.shop, sent=True)
+        snapshot_draft(quote, self.shop, None, timezone.now())  # dates figées
+        quote.save()
+        email = self.queued_quote(quote)
+        delivery.deliver(str(email.pk), last_attempt=False)
+        response = self.download('quote-pdf', quote.pk)
+        filename = mail.outbox[0].attachments[0][0]
+        self.assertIn(f'filename="{filename}"', response['Content-Disposition'])
 
     def test_quote(self) -> None:
         quote = QuoteFactory(shop=self.shop, sent=True)
-        email = self.queued(
-            None,
-            document_kind='quote',
-            document_id=quote.pk,
-            document_number=quote.number,
-        )
-        with mock.patch(
-            'apps.comms.document_email_delivery.build_quote_pdf', return_value=PDF
-        ):
+        email = self.queued_quote(quote)
+        with mock.patch(BUILD_QUOTE, return_value=PDF):
             self.assertEqual(
                 delivery.deliver(str(email.pk), last_attempt=False), 'sent'
             )
@@ -238,6 +259,23 @@ class FailureTest(DeliveryCase):
             self.assertEqual(self.deliver(email, last_attempt=True), delivery.FAILED)
         self.assert_failed(email, 'smtp_temporary_exhausted')
 
+    def test_soft_time_limit_is_temporary(self) -> None:
+        """Pendant l'envoi SMTP comme pendant le rendu du PDF."""
+        during_send, during_render = self.queued(), self.queued()
+        with mock.patch(SEND, side_effect=SoftTimeLimitExceeded()):
+            self.assertEqual(self.deliver(during_send), delivery.RETRY)
+        with mock.patch(BUILD_INVOICE, side_effect=SoftTimeLimitExceeded()):
+            outcome = delivery.deliver(str(during_render.pk), last_attempt=False)
+        self.assertEqual(outcome, delivery.RETRY)
+        for email in (during_send, during_render):
+            email.refresh_from_db()
+            self.assertEqual(email.status, 'queued')
+        with mock.patch(SEND, side_effect=SoftTimeLimitExceeded()):
+            self.assertEqual(
+                self.deliver(during_send, last_attempt=True), delivery.FAILED
+            )
+        self.assert_failed(during_send, 'smtp_temporary_exhausted')
+
     def test_smtp_codes(self) -> None:
         temporary = (
             smtplib.SMTPDataError(451, b'try later'),
@@ -261,6 +299,28 @@ class FailureTest(DeliveryCase):
         with mock.patch(SEND, side_effect=refused):
             self.assertEqual(self.deliver(email), delivery.FAILED)
         self.assert_failed(email, 'smtp_refused')
+
+    def test_invoice_cancelled_after_queueing(self) -> None:
+        email = self.queued()
+        Invoice.objects.filter(pk=self.invoice.pk).update(
+            status=Invoice.STATUS_CANCELLED
+        )
+        with mock.patch(BUILD_INVOICE) as build:
+            self.assertEqual(
+                delivery.deliver(str(email.pk), last_attempt=False), delivery.FAILED
+            )
+        build.assert_not_called()
+        self.assert_failed(email, 'not_issued')
+        self.assertEqual(mail.outbox, [])
+
+    def test_quote_accepted_after_queueing_is_sent(self) -> None:
+        quote = QuoteFactory(shop=self.shop, sent=True)
+        email = self.queued_quote(quote)
+        Quote.objects.filter(pk=quote.pk).update(status=Quote.STATUS_ACCEPTED)
+        with mock.patch(BUILD_QUOTE, return_value=PDF):
+            outcome = delivery.deliver(str(email.pk), last_attempt=False)
+        self.assertEqual(outcome, 'sent')
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_document_of_another_shop_is_missing(self) -> None:
         _, other = make_shop('other@example.com')
@@ -289,6 +349,41 @@ class FailureTest(DeliveryCase):
                 delivery.deliver(str(email.pk), last_attempt=False), 'failed'
             )
         self.assert_failed(email, 'pdf_error')
+
+    def assert_logs_clean(self, logs) -> None:
+        """Ni adresse, ni message, ni trace dans les journaux."""
+        for record in logs.records:
+            self.assertIsNone(record.exc_info)
+            logged = repr(vars(record)) + record.getMessage()
+            for secret in ('example.com', 'Bonjour', 'Ci-joint'):
+                self.assertNotIn(secret, logged)
+
+    def test_smtp_error_logs_neither_address_nor_message(self) -> None:
+        email = self.queued()
+        refused = smtplib.SMTPRecipientsRefused(
+            {'client@example.com': (550, b'client@example.com: Bonjour unknown')}
+        )
+        with (
+            self.assertLogs(level='DEBUG') as logs,
+            mock.patch(SEND, side_effect=refused),
+        ):
+            self.deliver(email)
+        self.assert_logs_clean(logs)
+        self.assertEqual(logs.records[-1].code, 'smtp_refused')
+
+    def test_pdf_error_logs_neither_address_nor_message(self) -> None:
+        email = self.queued()
+        error = RuntimeError('client@example.com Bonjour, Ci-joint')
+        with (
+            self.assertLogs(level='DEBUG') as logs,
+            mock.patch(BUILD_INVOICE, side_effect=error),
+        ):
+            delivery.deliver(str(email.pk), last_attempt=False)
+        self.assert_logs_clean(logs)
+        [pdf_log] = [r for r in logs.records if r.msg == 'Document email PDF failed']
+        self.assertEqual(
+            (pdf_log.email_id, pdf_log.error), (str(email.pk), 'RuntimeError')
+        )
 
 
 class TaskTest(DeliveryCase):
@@ -337,6 +432,10 @@ class TaskTest(DeliveryCase):
     def test_task_options(self) -> None:
         self.assertTrue(send_document_email.acks_late)
         self.assertEqual(send_document_email.max_retries, 3)
+        self.assertEqual(
+            (send_document_email.soft_time_limit, send_document_email.time_limit),
+            (90, 120),
+        )
 
 
 class MaintenanceTest(DeliveryCase):

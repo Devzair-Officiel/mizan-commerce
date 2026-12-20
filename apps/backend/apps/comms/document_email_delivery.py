@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.utils import formataddr, parseaddr
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
 from django.db.models import F
@@ -28,7 +29,14 @@ from apps.invoices.pdf import build_invoice_pdf, invoice_pdf_filename
 from apps.quotes.models import Quote
 from apps.quotes.pdf import build_quote_pdf, quote_pdf_filename
 
-from .document_email import INVOICE, Document, document_language, footer
+from .document_email import (
+    INTERRUPTED,
+    INVOICE,
+    Document,
+    document_language,
+    footer,
+    is_sendable,
+)
 from .models import DocumentEmail
 
 logger = logging.getLogger(__name__)
@@ -40,9 +48,13 @@ SENT, FAILED, RETRY, SKIPPED = 'sent', 'failed', 'retry', 'skipped'
 RETRY_DELAYS = (60, 300, 1800)
 MAX_PDF_BYTES = 10 * 1024 * 1024
 SMTP_TIMEOUT = 30
+# Une tentative : au-delà de 90 s, échec temporaire (réessai) ; à 120 s, le
+# worker tue la tâche et l'envoi reste `sending` jusqu'à `fail_stalled`.
+SOFT_TIME_LIMIT = 90
+TIME_LIMIT = 120
 SENDER_NAME_MAX = 60
 # Au-delà, un envoi encore `queued` ou `sending` a perdu sa tâche (worker
-# arrêté) : réessais compris, un envoi dure moins de 40 minutes.
+# arrêté) : réessais compris, un envoi dure moins de 45 minutes.
 STALLED_AFTER = timedelta(hours=2)
 RETENTION_MONTHS = 12
 _UNSAFE_NAME = re.compile(r'[<>"\\]')
@@ -69,26 +81,24 @@ def from_address(shop_name: str) -> str:
     return formataddr((sender_name(shop_name), address))
 
 
-def load_attachment(email: DocumentEmail) -> Attachment | None:
-    """PDF du document, mêmes octets et même nom que `GET …/<id>/pdf/` ;
-    `None` si le document n'existe plus dans la boutique."""
+def load_document(email: DocumentEmail) -> Document | None:
+    """Le document dans son état actuel ; `None` s'il n'existe plus dans la
+    boutique."""
     rows = {'shop_id': email.shop_id, 'pk': email.document_id}
     if email.document_kind == INVOICE:
         qs = with_relations(Invoice.objects.select_related('shop'), email.shop)
-        invoice = qs.filter(**rows).first()
-        if invoice is None:
-            return None
-        return Attachment(
-            invoice, invoice_pdf_filename(invoice), build_invoice_pdf(invoice)
-        )  # noqa: E501
-    quote = (
-        Quote.objects.select_related('shop', 'customer', 'invoice')
-        .filter(**rows)
-        .first()
-    )  # noqa: E501
-    if quote is None:
-        return None
-    return Attachment(quote, quote_pdf_filename(quote), build_quote_pdf(quote))
+        return qs.filter(**rows).first()
+    qs = Quote.objects.select_related('shop', 'customer', 'invoice')
+    return qs.filter(**rows).first()
+
+
+def render_attachment(document: Document) -> Attachment:
+    """PDF du document, mêmes octets et même nom que `GET …/<id>/pdf/`."""
+    if isinstance(document, Invoice):
+        pdf, filename = build_invoice_pdf(document), invoice_pdf_filename(document)
+    else:
+        pdf, filename = build_quote_pdf(document), quote_pdf_filename(document)
+    return Attachment(document, filename, pdf)
 
 
 def build_message(email: DocumentEmail, attachment: Attachment) -> EmailMessage:
@@ -111,7 +121,9 @@ def build_message(email: DocumentEmail, attachment: Attachment) -> EmailMessage:
 
 def smtp_failure(exc: Exception) -> str | None:
     """Code d'un échec définitif ; `None` pour un échec temporaire (réseau,
-    déconnexion, SMTP 4xx), qui sera réessayé."""
+    déconnexion, SMTP 4xx, limite de temps de la tâche), qui sera réessayé."""
+    if isinstance(exc, SoftTimeLimitExceeded):
+        return None
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         codes = [code for code, _ in exc.recipients.values()]
         temporary = bool(codes) and all(400 <= code < 500 for code in codes)
@@ -170,37 +182,46 @@ def finish(
 
 
 def _fail(email: DocumentEmail, code: str) -> str:
-    logger.warning(
-        'Document email failed', extra={'email_id': str(email.pk), 'code': code}
-    )  # noqa: E501
+    extra = {'email_id': str(email.pk), 'code': code}
+    logger.warning('Document email failed', extra=extra)
     finish(email, Status.FAILED, code)
     return FAILED
 
 
 def _attachment_or_failure(email: DocumentEmail) -> Attachment | str:
+    """Pièce jointe, ou code d'échec définitif. Le statut du document est relu :
+    annulé ou plus émis depuis la mise en file, il ne part pas. Une
+    erreur de rendu est journalisée sans trace (le message d'une exception peut
+    citer le client)."""
     try:
-        attachment = load_attachment(email)
-    except Exception:
-        logger.exception('Document email PDF failed', extra={'email_id': str(email.pk)})
+        document = load_document(email)
+        if document is None:
+            return 'document_missing'
+        if not is_sendable(document):
+            return 'not_issued'
+        attachment = render_attachment(document)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:  # noqa: BLE001 — échec définitif `pdf_error`.
+        extra = {'email_id': str(email.pk), 'error': type(exc).__name__}
+        logger.warning('Document email PDF failed', extra=extra)
         return 'pdf_error'
-    if attachment is None:
-        return 'document_missing'
     if len(attachment.pdf) > MAX_PDF_BYTES:
         return 'pdf_too_large'
     return attachment
 
 
 def deliver(email_id: str, *, last_attempt: bool) -> str:
-    """Une tentative d'envoi. Échec temporaire : l'envoi repasse `queued` et
-    `RETRY` est renvoyé, sauf à la dernière tentative (`smtp_temporary_exhausted`)."""
+    """Une tentative d'envoi. Échec temporaire (limite de temps de la tâche
+    comprise) : l'envoi repasse `queued` et `RETRY` est renvoyé, sauf à la
+    dernière tentative (`smtp_temporary_exhausted`)."""
     if not _reserve(email_id):
         return SKIPPED
     email = DocumentEmail.objects.select_related('shop').get(pk=email_id)
-    attachment = _attachment_or_failure(email)
-    if isinstance(attachment, str):
-        return _fail(email, attachment)
     try:
-        build_message(email, attachment).send()
+        attachment = _attachment_or_failure(email)
+        if not isinstance(attachment, str):
+            build_message(email, attachment).send()
     except Exception as exc:  # noqa: BLE001 — classé ci-dessous, jamais relancé.
         code = smtp_failure(exc)
         if code is None and not last_attempt:
@@ -209,6 +230,8 @@ def deliver(email_id: str, *, last_attempt: bool) -> str:
             )
             return RETRY
         return _fail(email, code or 'smtp_temporary_exhausted')
+    if isinstance(attachment, str):
+        return _fail(email, attachment)
     finish(email, Status.SENT)
     return SENT
 
@@ -222,8 +245,7 @@ def fail_stalled(now: datetime | None = None) -> int:
     )
     current = (Status.QUEUED, Status.SENDING)
     return sum(
-        finish(email, Status.FAILED, 'interrupted', current=current)
-        for email in stalled
+        finish(email, Status.FAILED, INTERRUPTED, current=current) for email in stalled
     )
 
 

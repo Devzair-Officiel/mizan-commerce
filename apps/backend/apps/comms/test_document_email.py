@@ -194,6 +194,21 @@ class TenancyTest(DocumentEmailApiCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(DocumentEmail.objects.filter(shop=self.shop).exists())
 
+    def test_foreign_and_unknown_documents_answer_alike(self) -> None:
+        """Rien ne trahit l'existence d'un document dans une autre boutique."""
+        unknown = Invoice(pk=uuid.uuid4())
+        for call in (
+            self.prepare,
+            self.history,
+            lambda document: self.send(self.payload(document)),
+        ):
+            foreign, missing = call(self.foreign), call(unknown)
+            self.assertEqual(foreign.status_code, status.HTTP_404_NOT_FOUND)
+            self.assertEqual(
+                (foreign.status_code, foreign.json()),
+                (missing.status_code, missing.json()),
+            )
+
     def test_unknown_id_or_wrong_kind(self) -> None:
         response = self.send(
             self.payload(document=QuoteFactory(shop=self.shop, sent=True))
@@ -219,6 +234,9 @@ class GatingTest(DocumentEmailApiCase):
         self.assertEqual(self.send().status_code, status.HTTP_403_FORBIDDEN)
 
     def test_quote(self) -> None:
+        self.assertEqual(
+            self.prepare(self.quote, 'quote').status_code, status.HTTP_200_OK
+        )
         self.assertEqual(
             self.history(self.quote, 'quote').status_code, status.HTTP_200_OK
         )
@@ -254,6 +272,11 @@ class SendTest(DocumentEmailApiCase):
 
     def test_reply_to_can_be_changed(self) -> None:
         self.send(self.payload(reply_to='compta@example.com'))
+        self.assertEqual(DocumentEmail.objects.get().reply_to, 'compta@example.com')
+
+    def test_reply_to_trailing_line_break_trimmed(self) -> None:
+        response = self.send(self.payload(reply_to='compta@example.com\n'))
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         self.assertEqual(DocumentEmail.objects.get().reply_to, 'compta@example.com')
 
     def test_history_without_message(self) -> None:
@@ -353,6 +376,37 @@ class QuotaTest(DocumentEmailApiCase):
         self.refused(response, 'email_quota_monthly', 2)
         local = datetime.fromisoformat(response.json()['resets_at'])
         self.assertEqual(local.astimezone(ZoneInfo(self.shop.timezone)).day, 1)
+
+    @mock.patch.dict(document_email.QUOTAS, {SOLO: (100, 2)})
+    def test_failed_sends_give_the_monthly_quota_back(self) -> None:
+        DocumentEmailFactory(shop=self.shop, document=self.invoice)
+        DocumentEmailFactory.create_batch(
+            5, shop=self.shop, document=self.invoice, status='failed'
+        )
+        self.assertEqual(self.send().status_code, status.HTTP_202_ACCEPTED)
+        self.refused(self.send(), 'email_quota_monthly', 2)
+
+    def test_interrupted_sends_count_today(self) -> None:
+        """Tâche perdue : le message a pu partir, la place n'est pas rendue."""
+        DocumentEmailFactory.create_batch(
+            20,
+            shop=self.shop,
+            document=self.invoice,
+            status='failed',
+            error_code='interrupted',
+        )
+        self.refused(self.send(), 'email_quota_daily', 20)
+
+    @mock.patch.dict(document_email.QUOTAS, {SOLO: (100, 2)})
+    def test_interrupted_sends_count_this_month(self) -> None:
+        DocumentEmailFactory.create_batch(
+            2,
+            shop=self.shop,
+            document=self.invoice,
+            status='failed',
+            error_code='interrupted',
+        )
+        self.refused(self.send(), 'email_quota_monthly', 2)
 
     def test_quotas_are_per_shop(self) -> None:
         _, other = make_shop('other@example.com')
