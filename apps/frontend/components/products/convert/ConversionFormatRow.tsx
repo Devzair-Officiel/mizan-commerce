@@ -1,17 +1,15 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
+import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { useTranslations } from 'next-intl';
-import { FormField } from '@/components/form/FormField';
-import { FormSelect } from '@/components/form/FormSelect';
-import { FIELD_CONTROL } from '@/components/form/fieldStyles';
 import { UsePriceButton } from '@/components/products/form/UsePriceButton';
 import { useStockFormat } from '@/components/stock/useStockFormat';
 import type { ConversionLine } from '@/lib/hooks/useCommonStockConversion';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
 import type { ProductVariant } from '@/lib/hooks/useProducts';
-import { familyUnits, isConvertible, isMeasured, type ConversionValues, type PoolUnit } from './conversionForm';
+import { ConversionContentFields } from './ConversionContentFields';
+import { isConvertible, isMeasured, type ConversionValues, type PoolUnit } from './conversionForm';
 
 interface ConversionFormatRowProps {
   form: UseFormReturn<ConversionValues>;
@@ -43,27 +41,18 @@ export function ConversionFormatRow({ form, index, variant, unit, line, error, c
 
   return <li className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-4 py-3">
     <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium has-disabled:cursor-not-allowed">
-      {/* Un champ désactivé est lu `undefined` par React Hook Form : la case d'un format non convertible reste hors du formulaire. */}
+      {/* Un champ désactivé est lu `undefined` par React Hook Form : la case d'un format non convertible reste hors du formulaire.
+          Deux clés : au changement d'unité, React remplace la case au lieu de la faire passer de non contrôlée à contrôlée. */}
       {convertible
-        ? <input type="checkbox" {...form.register(`formats.${index}.checked`)} className="size-5 shrink-0 accent-primary" />
-        : <input type="checkbox" checked={false} disabled readOnly className="size-5 shrink-0 accent-primary" />}
+        ? <input key="convertible" type="checkbox" {...form.register(`formats.${index}.checked`)} className="size-5 shrink-0 accent-primary" />
+        : <input key="refused" type="checkbox" checked={false} disabled readOnly className="size-5 shrink-0 accent-primary" />}
       <span className="min-w-0 flex-1">{variant.packaging_name}</span>
       {!variant.is_active && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t('inactive')}</span>}
     </label>
     {!convertible && <p className="text-xs text-muted-foreground">{t('other_family', { unit: variant.unit, pool: unit })}</p>}
     {convertible && checked && (isMeasured(variant)
       ? <p className="text-xs text-muted-foreground">{t('content_imposed', { content: withUnit(variant.base_quantity, variant.unit) })}</p>
-      : <div className="grid grid-cols-[minmax(0,1fr)_7rem] items-start gap-3">
-        <FormField label={t('content', { format: variant.packaging_name })} required error={contentError}>
-          {(c) => <input {...c} {...form.register(`formats.${index}.content`)} inputMode="decimal" autoComplete="off" className={`${FIELD_CONTROL} tabular-nums`} />}
-        </FormField>
-        <FormField label={t('content_unit')}>
-          {(c) => <Controller control={form.control} name={`formats.${index}.content_unit`} render={({ field }) => (
-            <FormSelect control={c} value={field.value} onChange={field.onChange} triggerRef={field.ref}
-              options={familyUnits(unit).map((u) => ({ value: u, label: tf('unit_short', { unit: u }) }))} />
-          )} />}
-        </FormField>
-      </div>)}
+      : <ConversionContentFields form={form} index={index} packagingName={variant.packaging_name} unit={unit} error={contentError} />)}
     {convertible && checked && isMeasured(variant) && error && <p className="text-xs font-medium text-red-700 dark:text-red-400">{error}</p>}
     {checked && line && <dl className="grid grid-cols-3 gap-2 text-xs">
       <Fact label={t('stock')} value={withUnit(line.stock_quantity, variant.unit)} />

@@ -1,26 +1,31 @@
 import { z } from 'zod';
+import { readLabelFormat } from '@/components/stock/entry/invoiceLabelFormat';
 import { AMOUNT, QUANTITY, toDecimal } from '@/components/stock/stockSchema';
 import type { ConversionInput } from '@/lib/hooks/useCommonStockConversion';
 import type { ProductDetail, ProductUnit, ProductVariant } from '@/lib/hooks/useProducts';
+import { initialPoolUnit } from './conversionUnit';
 
-/** Unités d'un stock commun converti : les 4 unités de contenu usuelles. */
-export const POOL_UNITS = ['kg', 'g', 'L', 'mL'] as const satisfies readonly ProductUnit[];
+/** Unités d'un stock commun converti : les 4 unités de contenu usuelles, et la pièce (boîte de 6, de 12). */
+export const POOL_UNITS = ['kg', 'g', 'L', 'mL', 'piece'] as const satisfies readonly ProductUnit[];
 export type PoolUnit = (typeof POOL_UNITS)[number];
 
 const FAMILY: Record<ProductUnit, string> = { g: 'mass', kg: 'mass', mL: 'volume', L: 'volume', piece: 'count', m: 'length' };
 
-/** Unités de contenu proposées pour un stock commun en `unit` : celles de sa famille (kg et g, L et mL). */
+/** Unités de contenu proposées pour un stock commun en `unit` : celles de sa famille (kg et g, L et mL, pièce seule). */
 export const familyUnits = (unit: PoolUnit): PoolUnit[] => POOL_UNITS.filter((u) => FAMILY[u] === FAMILY[unit]);
 
-/** Format vendu au poids ou au volume (vrac) : son contenu est imposé, c'est sa quantité de vente. */
+/** Format vendu au poids, au volume ou à la longueur (vrac) : son contenu est imposé, c'est sa quantité de vente. */
 export const isMeasured = (variant: ProductVariant): boolean => variant.unit !== 'piece';
 
-/** Le format passe dans un stock commun en `unit` : vendu à la pièce, ou dans la même famille d'unités. */
+/**
+ * Le format passe dans un stock commun en `unit` : vendu à la pièce (son contenu se saisit, en
+ * pièces pour un stock en pièces), ou dans la même famille d'unités. Un format vendu au poids, au
+ * volume ou à la longueur ne passe donc jamais dans un stock en pièces.
+ */
 export const isConvertible = (variant: ProductVariant, unit: PoolUnit): boolean =>
   !isMeasured(variant) || FAMILY[variant.unit] === FAMILY[unit];
 
 const validContent = (value: string): boolean => QUANTITY.test(value.trim()) && Number(toDecimal(value)) > 0;
-const isPoolUnit = (unit: ProductUnit): unit is PoolUnit => (POOL_UNITS as readonly ProductUnit[]).includes(unit);
 
 type Translate = (key: 'content_invalid' | 'choose_format' | 'selling_required' | 'amount_invalid') => string;
 
@@ -53,10 +58,8 @@ export function conversionSchema(t: Translate, product: ProductDetail) {
 
 export type ConversionValues = z.infer<ReturnType<typeof conversionSchema>>;
 
-/** Unité proposée au départ : celle du premier format en vente vendu au poids ou au volume, sinon kg. */
 export function defaultValues(product: ProductDetail, formats: ProductVariant[]): ConversionValues {
-  const measured = formats.find((v) => v.is_active && isPoolUnit(v.unit));
-  const unit: PoolUnit = measured && isPoolUnit(measured.unit) ? measured.unit : 'kg';
+  const unit: PoolUnit = initialPoolUnit(formats, readLabelFormat);
   return {
     unit,
     formats: formats.map((v) => ({

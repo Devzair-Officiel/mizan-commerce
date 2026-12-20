@@ -18,7 +18,8 @@
     "test:stock-quantity": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/stockQuantity.test.mjs",
     "test:stock-sums": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/stock/stockSums.test.mjs",
     "test:label-format": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/stock/entry/invoiceLabelFormat.test.mjs",
-    "test:return-path": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/returnPath.test.mjs"
+    "test:return-path": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/returnPath.test.mjs",
+    "test:conversion-unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test components/products/convert/conversionUnit.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
