@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .document_email_views import DocumentEmailListCreateView, DocumentEmailPrepareView
 from .views import (
     MessageComposeView,
     MessagePreviewView,
@@ -10,6 +11,16 @@ from .views import (
 )
 
 urlpatterns = [
+    path(
+        'document-emails/prepare/',
+        DocumentEmailPrepareView.as_view(),
+        name='document-email-prepare',
+    ),
+    path(
+        'document-emails/',
+        DocumentEmailListCreateView.as_view(),
+        name='document-email-list',
+    ),
     path('messages/settings/', MessageSettingsView.as_view(), name='message-settings'),
     path('messages/preview/', MessagePreviewView.as_view(), name='message-preview'),
     path('messages/compose/', MessageComposeView.as_view(), name='message-compose'),

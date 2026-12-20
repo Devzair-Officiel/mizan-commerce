@@ -192,6 +192,9 @@ REST_FRAMEWORK = {
         # Aperçu d'un brouillon de facture ou de devis (PDF rendu en images) ;
         # relevé dans la pile locale comme les exports.
         'document_preview': os.environ.get('DOCUMENT_PREVIEW_RATE', '30/minute'),
+        # Envoi d'une facture ou d'un devis par e-mail, en plus des quotas
+        # par boutique (apps.comms.document_email).
+        'document_email': os.environ.get('DOCUMENT_EMAIL_RATE', '10/minute'),
         # Facturation Stripe : chaque appel interroge Stripe (sessions, liste).
         'billing_checkout': '10/hour',
         'billing_portal': '10/hour',
@@ -361,6 +364,16 @@ CELERY_BEAT_SCHEDULE = {
     'quotes-expire-hourly': {
         'task': 'apps.quotes.tasks.expire_quotes',
         'schedule': crontab(minute=0),
+    },
+    # E-mails de documents : envois dont la tâche s'est perdue, puis purge de
+    # l'historique au-delà de 12 mois.
+    'comms-fail-stalled-document-emails': {
+        'task': 'apps.comms.tasks.fail_stalled_document_emails',
+        'schedule': crontab(minute='*/15'),
+    },
+    'comms-purge-document-emails-daily': {
+        'task': 'apps.comms.tasks.purge_document_emails',
+        'schedule': crontab(hour=3, minute=30),
     },
 }
 

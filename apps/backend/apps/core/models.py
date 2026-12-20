@@ -60,6 +60,10 @@ class AuditLog(models.Model):
         ('quote_converted', 'Devis transformé en facture'),
         # Avoir (URS-112) : facture d'origine et avertissements acceptés inclus.
         ('credit_note_issued', 'Émission avoir'),
+        # E-mail d'un document (lot 10) : type, numéro, statut, tentatives ; jamais
+        # l'adresse ni le contenu.
+        ('document_email_sent', 'E-mail de document remis'),
+        ('document_email_failed', "Échec d'e-mail de document"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

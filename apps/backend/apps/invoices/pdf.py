@@ -108,6 +108,14 @@ def notes(style: InvoiceStyle) -> list:
     ]
 
 
+def invoice_pdf_filename(invoice: Invoice) -> str:
+    """Nom du PDF téléchargé ou joint à un e-mail ; le numéro d'un avoir
+    (`avoir-…`) en dit déjà la nature."""
+    if invoice.kind == Invoice.KIND_CREDIT_NOTE:
+        return f'{invoice.number}.pdf'
+    return f'facture-{invoice.number}.pdf'
+
+
 def build_invoice_pdf(invoice: Invoice, *, preview: bool = False) -> bytes:
     """PDF déterministe : réglages, langue, logo, commande et compte déjà figés.
 
