@@ -112,8 +112,8 @@ async function checkSend(page, locale, label, draft, before) {
   const screen = page.locator('[data-issued-screen="quote"]');
   await screen.waitFor();
   report.check(sent.status === 'sent' && /^devis-\d{6}-\d{4}$/.test(sent.number) && !!sent.valid_until
-    && (await screen.innerText()).includes(sent.number) && await visible(page.locator('[data-issued-email]')).isDisabled(),
-  `${label} : devis envoyé, numéro ${sent.number}, écran « Devis envoyé » affiché, e-mail grisé`);
+    && (await screen.innerText()).includes(sent.number) && await visible(page.locator('[data-issued-email]')).isEnabled(),
+  `${label} : devis envoyé, numéro ${sent.number}, écran « Devis envoyé » affiché, « E-mail » actif`);
   await visible(page.getByRole('button', { name: fmt(locale, 'invoices.issued.back', { doc: 'quote' }), exact: true })).click();
   await page.waitForURL(url => url.pathname === '/quotes');
   await page.waitForLoadState('networkidle');

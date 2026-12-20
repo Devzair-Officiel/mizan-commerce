@@ -186,7 +186,8 @@ async function checkBlocking(page, locale, label) {
 
 /**
  * Écran « Facture émise » : numéro et total affichés, PDF préparé (téléchargement actif, une seule requête),
- * e-mail présent mais grisé, partage seulement sur téléphone, aucun envoi au client annoncé.
+ * « E-mail » actif qui ouvre la feuille d'envoi (quotas, pied fixe ; refermée sans envoyer),
+ * partage seulement sur téléphone, aucun envoi au client annoncé.
  */
 async function checkIssuedScreen(page, locale, label, issued) {
   const screen = page.locator('[data-issued-screen="invoice"]');
@@ -195,10 +196,17 @@ async function checkIssuedScreen(page, locale, label, issued) {
   await page.waitForFunction(el => !el.disabled, await download.elementHandle());
   const mobile = page.viewportSize().width < 1024;
   const content = await screen.innerText();
-  report.check(content.includes(issued.number) && await visible(page.locator('[data-issued-email]')).isDisabled()
-    && await download.isEnabled() && await page.locator('[data-issued-share]').count() <= (mobile ? 1 : 0)
-    && content.includes(text(locale, 'issued.email_soon')),
-  `${label} : écran émis, numéro affiché, PDF prêt, e-mail grisé « ${text(locale, 'issued.email_soon')} »`);
+  const email = visible(page.locator('[data-issued-email]'));
+  report.check(content.includes(issued.number) && await email.isEnabled()
+    && await download.isEnabled() && await page.locator('[data-issued-share]').count() <= (mobile ? 1 : 0),
+  `${label} : écran émis, numéro affiché, PDF prêt, « E-mail » actif`);
+  await email.click();
+  const sheet = page.getByRole('dialog', { name: text(locale, 'email.title'), exact: true });
+  const opened = await sheet.locator('[data-email-form]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+  report.check(opened && await sheet.locator('[data-email-quota]').count() === 1 && await sheet.locator('[data-email-footer]').count() === 1,
+    `${label} : « E-mail » ouvre la feuille « ${text(locale, 'email.title')} », quotas et pied affichés`);
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached' });
   await visible(page.locator('[data-issued-open]')).click();
   await page.waitForURL(url => url.pathname === `/invoices/${issued.id}`);
 }
