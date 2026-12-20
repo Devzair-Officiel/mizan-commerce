@@ -600,6 +600,7 @@ Spécification : `docs/specs/spec_stock_commun.md`.
   - [~] Documentation : `schema_base_donnees.md` (stock commun, conversion, actions d'audit), URS-118 et URS-119, `CLAUDE.md` (format qui puise, ordre des verrous, tests unitaires)
 - [~] Lot 6 — Clarté du stock commun : choix visible dès deux formats, « Prix de vente estimé … pour la zakât », « Utiliser », fiche « Comment estimer ce prix ? » (référentiel D5, à relire par un référent)
 - [~] Lot 7 — Création rapide depuis une facture avec unité et contenu lus dans le libellé ; textes du choix du stock et du stock commun (exemple par unité, « Pour chaque format », « … par kg / la pièce »)
+- [~] Stock commun en pièces (boîte de 6, boîte de 12) : unité proposée lue dans le nom des formats (« Seau 4 kg » → kg), sinon « pièce » quand tous sont à la pièce ; contenu en nombre de pièces sans choix d'unité, textes avec exemple, unité nommée à la confirmation ; tests `test:conversion-unit`, audit `common-stock-convert` étendu (pièces, article mixte)
 
 ### Tests
 
