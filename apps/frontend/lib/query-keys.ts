@@ -269,6 +269,11 @@ export const qk = {
     history: (kind: string, id: string) => ['document-emails', kind, id, 'history'] as const,
   },
 
+  documentLinks: {
+    all: ['document-links'] as const,
+    count: (kind: string, id: string) => ['document-links', kind, id, 'count'] as const,
+  },
+
   me: {
     all: ['me'] as const,
     /** Écran « Accès suspendu » : l'accès est-il revenu ? */

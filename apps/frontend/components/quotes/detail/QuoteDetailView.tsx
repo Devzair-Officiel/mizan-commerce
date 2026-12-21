@@ -13,6 +13,7 @@ import { SectionCard } from '@/components/ui/SectionCard';
 import { UpgradeSheet } from '@/components/subscription/UpgradeSheet';
 import { DocumentEmailLauncher } from '@/components/invoices/email/DocumentEmailLauncher';
 import { DocumentEmailsCard } from '@/components/invoices/email/DocumentEmailsCard';
+import { DocumentShareLauncher } from '@/components/invoices/share/DocumentShareLauncher';
 import { useCatalogKind } from '@/lib/hooks/useCatalogKind';
 import type { Quote } from '@/lib/hooks/useQuotes';
 import { QuoteStatusBadge } from '../QuoteStatusBadge';
@@ -55,6 +56,7 @@ export function QuoteDetailView({ quote: q, state }: { quote: Quote; state: Quot
       title={t('decline.title')} description={t('decline.body', { number: q.number })}
       confirmLabel={t('decline.confirm')} cancelLabel={t('decline.keep')} variant="destructive" onConfirm={state.decline} />
     <DocumentEmailLauncher sheet={state.email} document={q} />
+    <DocumentShareLauncher share={state.share} revoke={state.revoke} />
     {state.locked && <UpgradeSheet open onClose={state.unlock} feature="quotes" title={t(`actions.${state.locked}`)} />}
   </>;
 }

@@ -108,6 +108,11 @@ const nextConfig: NextConfig = {
         source: "/boutique/:path*",
         headers: boutiqueHeaders,
       },
+      // Lien de partage d'un document (lot 11) : le jeton est dans le chemin, aucun référent n'est transmis.
+      {
+        source: "/d/:token",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
 };

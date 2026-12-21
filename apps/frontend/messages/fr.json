@@ -3659,7 +3659,7 @@
       "number": "Numéro",
       "customer": "Client",
       "total": "Total TTC",
-      "share": "Partager (WhatsApp, Messages…)",
+      "share": "Partager le PDF",
       "download": "Télécharger le PDF",
       "email": "Envoyer par e-mail",
       "preparing": "Préparation du PDF…",
@@ -3668,7 +3668,9 @@
       "open": "{doc, select, invoice {Voir la facture} quote {Voir le devis} other {Voir la facture}}",
       "still_draft": "{doc, select, invoice {Cette facture n'est pas encore émise.} quote {Ce devis n'est pas encore envoyé.} other {Cette facture n'est pas encore émise.}}",
       "resume": "{doc, select, invoice {Reprendre la facture} quote {Reprendre le devis} other {Reprendre la facture}}",
-      "not_found": "{doc, select, invoice {Facture introuvable.} quote {Devis introuvable.} other {Facture introuvable.}}"
+      "not_found": "{doc, select, invoice {Facture introuvable.} quote {Devis introuvable.} other {Facture introuvable.}}",
+      "whatsapp": "WhatsApp",
+      "copy_link": "Copier le lien"
     },
     "email": {
       "title": "Envoyer par e-mail",
@@ -3710,6 +3712,28 @@
         "error": "L'historique des envois n'a pas pu être chargé.",
         "status": "{status, select, queued {En file d'attente} sending {Envoi en cours} sent {Transmis au serveur d'envoi} failed {Échec de l'envoi} uncertain {Résultat incertain : vérifiez avant de renvoyer} other {Statut inconnu}}"
       }
+    },
+    "share": {
+      "whatsapp": "Envoyer par WhatsApp",
+      "copy": "Copier le lien",
+      "revoke": "Désactiver les liens partagés",
+      "to": "Le message s'ouvrira dans WhatsApp, adressé au {phone}.",
+      "no_phone": "Le numéro du client n'est pas connu : vous choisirez le contact dans WhatsApp.",
+      "message_label": "Message",
+      "open_whatsapp": "Ouvrir WhatsApp",
+      "cancel": "Annuler",
+      "help": "{doc, select, invoice {Toute personne qui reçoit ce lien peut ouvrir la facture pendant 90 jours. Vous pouvez désactiver les liens depuis le menu « ⋯ » de la facture.} quote {Toute personne qui reçoit ce lien peut ouvrir le devis pendant 90 jours. Vous pouvez désactiver les liens depuis le menu « ⋯ » du devis.} other {Toute personne qui reçoit ce lien peut ouvrir le document pendant 90 jours. Vous pouvez désactiver les liens depuis le menu « ⋯ » du document.}}",
+      "copied_title": "{copied, select, yes {Lien copié} other {Copiez le lien}}",
+      "manual": "Le presse-papiers n'est pas accessible : sélectionnez le lien et copiez-le.",
+      "done": "Fermer",
+      "error": "{code, select, not_issued {Ce document n'est pas émis : il ne se partage pas par lien.} throttled {Trop de liens créés en peu de temps. Patientez une minute, puis réessayez.} forbidden {Votre formule ou vos droits ne permettent pas de partager ce document.} other {Le lien n'a pas pu être créé. Vérifiez votre connexion, puis réessayez.}}",
+      "limit": "{doc, select, invoice {Cette facture a déjà 10 liens actifs : désactivez-les depuis le menu « ⋯ » de la facture avant d'en créer un autre.} quote {Ce devis a déjà 10 liens actifs : désactivez-les depuis le menu « ⋯ » du devis avant d'en créer un autre.} other {Ce document a déjà 10 liens actifs : désactivez-les depuis le menu « ⋯ » du document avant d'en créer un autre.}}",
+      "revoke_title": "Désactiver les liens partagés ?",
+      "revoke_body": "{doc, select, invoice {{count, plural, one {Le lien déjà envoyé n'ouvrira plus cette facture. Vous pourrez en créer un nouveau à tout moment.} other {Les # liens déjà envoyés n'ouvriront plus cette facture. Vous pourrez en créer un nouveau à tout moment.}}} quote {{count, plural, one {Le lien déjà envoyé n'ouvrira plus ce devis. Vous pourrez en créer un nouveau à tout moment.} other {Les # liens déjà envoyés n'ouvriront plus ce devis. Vous pourrez en créer un nouveau à tout moment.}}} other {{count, plural, one {Le lien déjà envoyé n'ouvrira plus cette facture. Vous pourrez en créer un nouveau à tout moment.} other {Les # liens déjà envoyés n'ouvriront plus cette facture. Vous pourrez en créer un nouveau à tout moment.}}}}",
+      "revoke_confirm": "Désactiver",
+      "revoke_keep": "Garder les liens",
+      "revoke_done": "{count, plural, =0 {Aucun lien n'était encore actif.} one {Lien désactivé.} other {# liens désactivés.}}",
+      "revoke_error": "Les liens n'ont pas pu être désactivés. Réessayez."
     },
     "onboarding": {
       "title": "Préparez votre première facture",
@@ -4079,5 +4103,9 @@
     "conversion_stale": "Le stock a changé pendant votre saisie : vérifiez les nouveaux chiffres.",
     "conversion_open_orders": "Des commandes à préparer ou préparées réservent ces formats : expédiez-les ou annulez-les d'abord.",
     "conversion_unit_unknown": "Unité inconnue."
+  },
+  "public_document": {
+    "title": "{failure, select, throttled {Trop de demandes} unavailable {Document indisponible} other {Lien invalide}}",
+    "body": "{failure, select, throttled {Ce lien a été ouvert trop souvent en peu de temps. Réessayez dans une minute.} unavailable {Le document n'a pas pu être ouvert. Réessayez dans quelques instants.} other {Ce lien n'existe pas, a expiré ou a été désactivé. Demandez un nouveau lien à la personne qui vous l'a envoyé.}}"
   }
 }

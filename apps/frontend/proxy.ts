@@ -39,8 +39,8 @@ const EMAIL_VERIFICATION_PREFIX = '/verify-email';
 // Pages légales publiques : /cgv est aussi le lien des CGV de Stripe Checkout.
 const LEGAL_PAGES = ['/mentions-legales', '/confidentialite', '/cgv'];
 
-// Pages publiques sans auth (vitrines boutiques publiées).
-const PUBLIC_PAGE_PREFIXES = ['/boutique/'];
+// Pages publiques sans auth : vitrines des boutiques publiées, liens de partage d'un document (/d/<jeton>).
+const PUBLIC_PAGE_PREFIXES = ['/boutique/', '/d/'];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

@@ -15,6 +15,6 @@ export interface DetailAction<K extends string = string> {
 export interface DetailMenuActions<K extends string = string> {
   /** Actions ordinaires, dans l'ordre d'affichage. */
   items: DetailAction<K>[];
-  /** Action dangereuse, après un séparateur. */
-  danger: DetailAction<K> | null;
+  /** Action dangereuse, après un séparateur ; plusieurs dans l'ordre donné (devis : refuser, désactiver les liens). */
+  danger: DetailAction<K> | DetailAction<K>[] | null;
 }

@@ -9,6 +9,8 @@ import { useConvertQuote, useQuote, useUpdateQuoteStatus, type Quote } from '@/l
 import { useOnce } from '@/lib/hooks/useOnce';
 import { notify } from '@/lib/notify';
 import { useDocumentEmailSheet } from '@/components/invoices/email/useDocumentEmailSheet';
+import { useDocumentShare } from '@/components/invoices/share/useDocumentShare';
+import { useRevokeLinks } from '@/components/invoices/share/useRevokeLinks';
 
 export type QuoteSheet = 'accept' | 'decline' | null;
 /** Gestes d'écriture d'un devis, réservés à Solo et au-delà. */
@@ -54,6 +56,9 @@ export function useQuoteDetailState(id: string) {
   const lock = useQuoteLock();
   /** Feuille « Envoyer par e-mail » ; sa propre carte de mise à niveau hors formule. */
   const email = useDocumentEmailSheet('quote');
+  /** Partage par lien (WhatsApp, copie) et désactivation des liens ; un devis du détail est toujours envoyé. */
+  const share = useDocumentShare('quote', id);
+  const revoke = useRevokeLinks('quote', id, !!query.data && query.data.status !== 'draft');
 
   /** Signale l'échec ; le devis a changé : la feuille se ferme sur l'état relu (`null`), sinon le message. */
   const fail = async (err: unknown): Promise<string | null> => {
@@ -95,7 +100,7 @@ export function useQuoteDetailState(id: string) {
   const pending = update.isPending || convert.isPending || convert.isSuccess;
   return {
     quote: query.data, isLoading: query.isLoading, sheet, setSheet, open, pending, accept, decline, toInvoice,
-    locked: lock.locked, unlock: lock.unlock, email,
+    locked: lock.locked, unlock: lock.unlock, email, share, revoke,
   };
 }
 export type QuoteDetailState = ReturnType<typeof useQuoteDetailState>;
