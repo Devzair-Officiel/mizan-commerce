@@ -312,6 +312,63 @@ class ConversionTest(_ConversionCase):
             AuditLog.objects.filter(action='stock_pool_converted').exists()
         )  # noqa: E501
 
+    def test_pieces_preview_then_confirm(self):
+        """Œufs à la pièce, en boîte de 6 et de 12 (10, 4 et 3 en stock) : stock
+        commun en pièces 10 + 24 + 36 = 70 ; achat 0,30 (21,00) et vente estimée
+        0,44 la pièce (30,80), sans écart. Une boîte de 12 vendue en retire 12."""
+        product = Product.objects.create(shop=self.shop, name='Œufs')
+        formats = [
+            add_format(
+                self.shop, product, name, stock=stock, price=price, purchase=purchase
+            )
+            for name, stock, price, purchase in (
+                ('Pièce', '10', '0.50', '0.30'),
+                ('Boîte de 6', '4', '2.70', '1.80'),
+                ('Boîte de 12', '3', '5.00', '3.60'),
+            )
+        ]
+        rows = [
+            {'variant_id': str(v.pk), 'unit': 'piece', 'base_quantity': content}
+            for v, content in zip(formats, ('1', '6', '12'), strict=True)
+        ]
+        preview = self.preview(rows, 'piece', product)
+        self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
+        data = preview.data
+        self.assertEqual((data['unit'], data['quantity']), ('piece', '70.000'))
+        self.assertEqual(
+            [(line['quantity'], line['unit_selling_price']) for line in data['lines']],
+            [('10.000', '0.50'), ('24.000', '0.45'), ('36.000', '0.42')],
+        )
+        self.assertEqual(
+            (
+                data['purchase_value_before'],
+                data['sale_value_before'],
+                data['proposed_purchase_price'],
+            ),
+            ('21.00', '30.80', '0.30'),
+        )
+        response = self.confirm(
+            rows,
+            unit='piece',
+            preview=data,
+            product=product,
+            purchase_price='0.30',
+            selling_price='0.44',
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        pool = self.pool(product)
+        self.assertEqual(
+            (pool.unit, pool.stock_quantity), ('piece', Decimal('70.000'))
+        )
+        box = formats[2]
+        box.refresh_from_db()
+        self.assertEqual(
+            (box.stock_source_id, box.unit, box.base_quantity),
+            (pool.pk, 'piece', Decimal('12.000')),
+        )
+        create_movement(self.shop, box, 'reservation', 1)
+        self.assertEqual(self.stock(pool), Decimal('58.000'))
+
 
 class ConversionValuesTest(_ConversionCase):
     """Les valeurs « après » de l'aperçu sont celles de la zakat et de la page Stock."""

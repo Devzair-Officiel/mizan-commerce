@@ -2,20 +2,29 @@
  * Audit du passage d'un article existant au stock commun (lot 5), en smoke (1440 fr clair, 360 ar
  * sombre). Articles créés par l'API, formats vendus à la pièce Seau 4 kg, Seau 7 kg (et Seau 23 kg),
  * achat 8,00 €/kg (32, 56 et 184 €), vente 50, 80 et 230 € :
- *  - nominal, miel (5, 1 et 1 seaux : 50 kg) : « ⋯ » › « Passer au stock commun », contenus 4, 7 et
- *    23 kg ; l'aperçu donne 50 kg, achat 400,00 €, vente 560,00 € ; prix de vente estimé 11,20 €/kg
- *    (vide au départ ; « Prix de vente estimé par kg, pour la zakât » et son aide ; « Utiliser » sur
- *    le seau de 7 kg recopie 11.43, arrondi du serveur ; « Comment l'estimer ? » ouvre la fiche par-dessus
- *    la feuille, Échap ne ferme qu'elle et rend le focus) : aucun écart, donc aucune case ; après confirmation, 400,00 € (achat) au
- *    centime sur la page Stock (colonne Valeur, 1440px), la fiche et la zakat, 560,00 € (vente) sur la
- *    zakat ; l'action n'est plus proposée ;
+ *  - nominal, miel (5, 1 et 1 seaux : 50 kg) : « ⋯ » › « Passer au stock commun », kg proposé (lu
+ *    dans le nom des seaux, pourtant vendus à la pièce), contenus 4, 7 et 23 kg ; l'aperçu donne
+ *    50 kg, achat 400,00 €, vente 560,00 € ; prix de vente estimé 11,20 €/kg (vide au départ ;
+ *    « Prix de vente estimé par kg, pour la zakât » et son aide ; « Utiliser » sur le seau de 7 kg
+ *    recopie 11.43, arrondi du serveur ; « Comment l'estimer ? » ouvre la fiche par-dessus la feuille,
+ *    Échap ne ferme qu'elle et rend le focus) : aucun écart, donc aucune case ; l'étape 2 nomme
+ *    l'unité (« … au stock commun en kg : 50 kg ») ; après confirmation, 400,00 € (achat) au centime
+ *    sur la page Stock (colonne Valeur, 1440px), la fiche et la zakat, 560,00 € (vente) sur la zakat ;
+ *    l'action n'est plus proposée ;
  *  - écart (2 et 1 seaux : 15 kg, vente 180,00 €) : à 13,00 €/kg la vente passe à 195,00 € ; la case
  *    « J'ai pris connaissance de l'écart de valeur » est obligatoire, « Passer au stock commun » est
  *    désactivé sans elle, puis la conversion aboutit ;
  *  - refus : une commande à préparer (créée par l'API) réserve un seau : son numéro est listé à
  *    l'étape 1, « Continuer » reste désactivé ;
  *  - stock changé entre l'aperçu et la confirmation (entrée de stock par l'API) : retour à l'étape 1,
- *    « Le stock a changé pendant votre saisie », aperçu relu (22 kg → 26 kg).
+ *    « Le stock a changé pendant votre saisie », aperçu relu (22 kg → 26 kg) ;
+ *  - pièces, œufs à la pièce, en boîte de 6 et de 12 (10, 4 et 3) : la pièce est proposée (tous les
+ *    formats sont à la pièce, aucun nom ne porte de poids ni de volume), avec son exemple
+ *    et « À utiliser quand… », sans menu d'unité de contenu ; contenus 1, 6 et 12 : 70 pièces, sans
+ *    unité (B3), « Vente par pièce », achat 21,00 €, vente 30,80 € ; à 0,44 € la pièce, aucun écart ;
+ *    l'étape 2 dit « … au stock commun en pièces : 70 » ; stock commun de 70 en pièces, la boîte de 12 en contient 12 ;
+ *  - mixte (pièce, boîte de 6, vrac en kg) : kg proposé ; en pièces, le vrac est refusé (case
+ *    désactivée, « … stock commun en pièces »), les deux autres restent cochés.
  * Nettoyage : commande annulée, articles désactivés, fiche de zakat supprimée.
  */
 import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
@@ -55,21 +64,26 @@ async function goto(page, path) {
   await page.waitForLoadState('networkidle');
 }
 
-/** Article à la pièce, un format par seau (`stocks` : nom du seau → stock), chacun avec son stock initial. */
-async function createBuckets(page, name, stocks) {
-  const format = (packaging) => {
-    const [, selling, purchase] = BUCKETS[packaging];
-    return { packaging_name: packaging, unit: 'piece', base_quantity: '1', selling_price: selling, purchase_price: purchase };
-  };
-  const [first, ...others] = Object.keys(stocks);
+/** Article et ses formats (`rows` : [nom, unité, contenu, stock, vente, achat]), chacun avec son stock initial. */
+async function createArticle(page, name, rows) {
+  const format = ([packaging_name, unit, base_quantity, , selling_price, purchase_price]) => (
+    { packaging_name, unit, base_quantity, selling_price, purchase_price }
+  );
+  const [first, ...others] = rows;
   const product = await api(page, 'products/', {
-    method: 'POST', data: { name, type: 'product', description: '', variant: format(first), initial_stock: String(stocks[first]) },
+    method: 'POST', data: { name, type: 'product', description: '', variant: format(first), initial_stock: first[3] },
   });
-  for (const packaging of others) {
-    await api(page, `products/${product.id}/variants/`, { method: 'POST', data: { ...format(packaging), initial_stock: String(stocks[packaging]) } });
+  for (const row of others) {
+    await api(page, `products/${product.id}/variants/`, { method: 'POST', data: { ...format(row), initial_stock: row[3] } });
   }
   return api(page, `products/${product.id}/`);
 }
+
+/** Article à la pièce, un format par seau (`stocks` : nom du seau → stock). */
+const createBuckets = (page, name, stocks) => createArticle(page, name, Object.entries(stocks).map(([packaging, stock]) => {
+  const [, selling, purchase] = BUCKETS[packaging];
+  return [packaging, 'piece', '1', String(stock), selling, purchase];
+}));
 
 /** Fiche de l'article, menu « ⋯ » › « Passer au stock commun » : la feuille ouverte, ou null si l'action manque. */
 async function openSheet(page, ctx, product) {
@@ -87,10 +101,19 @@ async function openSheet(page, ctx, product) {
   return sheet;
 }
 
-/** Étape 1 : contenu de chaque seau, prix de vente estimé ; attend l'aperçu (total affiché). */
-async function fillFormats(sheet, ctx, formats, selling) {
+const unitBox = (sheet, ctx) => sheet.getByRole('combobox', { name: msg(ctx.locale, 'articles.convert.unit'), exact: true });
+
+/** Unité du stock commun choisie dans le menu de la feuille. */
+async function chooseUnit(page, sheet, ctx, unit) {
+  await unitBox(sheet, ctx).click();
+  await page.getByRole('option', { name: fmt(ctx.locale, 'articles.form.unit_short', { unit }), exact: true }).click();
+}
+
+/** Étape 1 : stock commun en kg, contenu de chaque seau, prix de vente estimé ; attend l'aperçu (total affiché). */
+async function fillFormats(page, sheet, ctx, formats, selling) {
+  await chooseUnit(page, sheet, ctx, 'kg');
   for (const packaging of formats) {
-    await sheet.getByLabel(fmt(ctx.locale, 'articles.convert.content', { format: packaging })).fill(BUCKETS[packaging][0]);
+    await sheet.getByLabel(fmt(ctx.locale, 'articles.convert.content', { format: packaging, unit: 'kg' })).fill(BUCKETS[packaging][0]);
   }
   await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_selling_price', { unit: 'kg' })).fill(selling);
   await sheet.getByText(msg(ctx.locale, 'articles.convert.total')).waitFor();
@@ -135,21 +158,24 @@ async function nominal(page, ctx, money, created, stamp) {
   created.products.push(product.id);
   const sheet = await openSheet(page, ctx, product);
   if (!sheet) return report.check(false, `${ctx.label} : « ${msg(ctx.locale, 'articles.convert.menu')} » absent du menu « ⋯ »`);
+  // Seaux vendus à la pièce, « 4 kg » dans le nom : kg est proposé, le prix est vide.
+  const kgProposed = flat(await unitBox(sheet, ctx).innerText()) === fmt(ctx.locale, 'articles.form.unit_short', { unit: 'kg' });
   const sellingEmpty = await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_selling_price', { unit: 'kg' })).inputValue() === '';
-  await fillFormats(sheet, ctx, Object.keys(BUCKETS), '11.20');
+  await fillFormats(page, sheet, ctx, Object.keys(BUCKETS), '11.20');
   const preview = await textOf(sheet);
   const [purchase, sale] = [await money(400), await money(560)];
   const proposed = await sheet.getByLabel(fmt(ctx.locale, 'articles.form.common_purchase_price', { unit: 'kg' })).inputValue();
-  report.check(sellingEmpty && preview.includes(kg(ctx, '50')) && preview.includes(purchase) && preview.includes(sale) && proposed === '8.00',
-    `${ctx.label} : nominal, aperçu — 50 kg, achat ${purchase}, vente ${sale}, prix d'achat proposé 8.00, prix de vente vide au départ ${JSON.stringify({ sellingEmpty, proposed })}`);
+  report.check(kgProposed && sellingEmpty && preview.includes(kg(ctx, '50')) && preview.includes(purchase) && preview.includes(sale) && proposed === '8.00',
+    `${ctx.label} : nominal, aperçu — kg proposé (seaux), 50 kg, achat ${purchase}, vente ${sale}, prix d'achat proposé 8.00, prix de vente vide au départ ${JSON.stringify({ kgProposed, sellingEmpty, proposed })}`);
   await checkUsePrice(page, sheet, ctx, '11.20');
   await until(() => button(sheet, ctx, 'continue').isEnabled());
   await button(sheet, ctx, 'continue').click();
   await button(sheet, ctx, 'confirm').waitFor();
   const step2 = await textOf(sheet);
   const noBox = await sheet.getByLabel(msg(ctx.locale, 'articles.convert.gap_ack')).count() === 0;
-  report.check(noBox && step2.includes(purchase) && step2.includes(sale) && step2.includes(msg(ctx.locale, 'articles.convert.definitive')),
-    `${ctx.label} : nominal, étape 2 — après : achat ${purchase}, vente ${sale}, aucune case d'écart, texte « définitif »`);
+  const summary = flat(fmt(ctx.locale, 'articles.convert.summary', { formats: 3, unit: 'kg', quantity: kg(ctx, '50') }));
+  report.check(noBox && step2.includes(summary) && step2.includes(purchase) && step2.includes(sale) && step2.includes(msg(ctx.locale, 'articles.convert.definitive')),
+    `${ctx.label} : nominal, étape 2 — « ${summary} », après : achat ${purchase}, vente ${sale}, aucune case d'écart, texte « définitif »`);
   await shot(page, ctx, 'confirmer');
   await button(sheet, ctx, 'confirm').click();
   const closed = await until(async () => await sheet.count() === 0);
@@ -187,7 +213,7 @@ async function gap(page, ctx, money, created, stamp) {
   const product = await createBuckets(page, `Conversion écart ${stamp}`, { 'Seau 4 kg': 2, 'Seau 7 kg': 1 });
   created.products.push(product.id);
   const sheet = await openSheet(page, ctx, product);
-  await fillFormats(sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '13.00');
+  await fillFormats(page, sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '13.00');
   await until(() => button(sheet, ctx, 'continue').isEnabled());
   await button(sheet, ctx, 'continue').click();
   const box = sheet.getByLabel(msg(ctx.locale, 'articles.convert.gap_ack'));
@@ -212,7 +238,7 @@ async function openOrders(page, ctx, created, stamp) {
   const order = await api(page, 'orders/', { method: 'POST', data: { items: [{ variant: seau.id, quantity: 1 }] } });
   created.orders.push(order.id);
   const sheet = await openSheet(page, ctx, product);
-  await fillFormats(sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '12.00');
+  await fillFormats(page, sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '12.00');
   const listed = await until(async () => (await textOf(sheet)).includes(order.order_number));
   await shot(page, ctx, 'commandes');
   const text = await textOf(sheet);
@@ -226,7 +252,7 @@ async function stale(page, ctx, created, stamp) {
   const product = await createBuckets(page, `Conversion relue ${stamp}`, { 'Seau 4 kg': 2, 'Seau 7 kg': 2 });
   created.products.push(product.id);
   const sheet = await openSheet(page, ctx, product);
-  await fillFormats(sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '12.00');
+  await fillFormats(page, sheet, ctx, ['Seau 4 kg', 'Seau 7 kg'], '12.00');
   const before = (await textOf(sheet)).includes(kg(ctx, '22'));
   await until(() => button(sheet, ctx, 'continue').isEnabled());
   await button(sheet, ctx, 'continue').click();
@@ -243,6 +269,74 @@ async function stale(page, ctx, created, stamp) {
   await button(sheet, ctx, 'cancel').click();
 }
 
+const EGGS = [['Pièce', '1', '10', '0.50', '0.30'], ['Boîte de 6', '6', '4', '2.70', '1.80'], ['Boîte de 12', '12', '3', '5.00', '3.60']];
+const dd = (sheet, ctx, key) => sheet.locator('dt').filter({ hasText: msg(ctx.locale, `articles.convert.${key}`) }).locator('xpath=following-sibling::dd[1]');
+
+/** Œufs : pièce proposée, contenus en pièces sans menu d'unité, 70 pièces sans unité (B3), aucun écart à 0,44 €. */
+async function pieces(page, ctx, money, created, stamp) {
+  const f = (key, values) => fmt(ctx.locale, key, values);
+  const product = await createArticle(page, `Conversion œufs ${stamp}`, EGGS.map(([name, , stock, selling, purchase]) => [name, 'piece', '1', stock, selling, purchase]));
+  created.products.push(product.id);
+  const sheet = await openSheet(page, ctx, product);
+  const intro = {
+    unit: flat(await unitBox(sheet, ctx).innerText()) === f('articles.form.unit_short', { unit: 'piece' }),
+    help: await sheet.getByText(f('articles.convert.unit_help', { unit: 'piece' }), { exact: true }).count() === 1,
+    when: await sheet.getByText(msg(ctx.locale, 'articles.convert.piece_when'), { exact: true }).count() === 1,
+    noContentUnit: await sheet.getByRole('combobox', { name: msg(ctx.locale, 'articles.convert.content_unit'), exact: true }).count() === 0,
+  };
+  for (const [name, content] of EGGS) await sheet.getByLabel(f('articles.convert.content', { format: name, unit: 'piece' })).fill(content);
+  await sheet.getByLabel(f('articles.form.common_selling_price', { unit: 'piece' })).fill('0.44');
+  await sheet.getByText(msg(ctx.locale, 'articles.convert.total')).waitFor();
+  const text = await textOf(sheet);
+  const [purchase, sale] = [await money(21), await money(30.8)];
+  const preview = {
+    total: flat(await dd(sheet, ctx, 'total').innerText()) === '70',
+    values: text.includes(purchase) && text.includes(sale),
+    proposed: await sheet.getByLabel(f('articles.form.common_purchase_price', { unit: 'piece' })).inputValue() === '0.30',
+    perPiece: await sheet.getByText(f('articles.convert.unit_price', { unit: 'piece' }), { exact: true }).count() === 3,
+    raw: !/\bpiece\b/.test(text),
+  };
+  report.check(Object.values(intro).every(Boolean) && Object.values(preview).every(Boolean),
+    `${ctx.label} : pièces — pièce proposée, exemple et « À utiliser quand… », pas de menu d'unité de contenu ; 1, 6 et 12 : 70 sans unité, achat ${purchase}, vente ${sale}, achat proposé 0.30 ${JSON.stringify({ ...intro, ...preview })}`);
+  await shot(page, ctx, 'pieces');
+  await until(() => button(sheet, ctx, 'continue').isEnabled());
+  await button(sheet, ctx, 'continue').click();
+  await button(sheet, ctx, 'confirm').waitFor();
+  const summary = flat(fmt(ctx.locale, 'articles.convert.summary', { formats: 3, unit: 'piece', quantity: '70' }));
+  const named = (await textOf(sheet)).includes(summary);
+  const noBox = await sheet.getByLabel(msg(ctx.locale, 'articles.convert.gap_ack')).count() === 0;
+  await shot(page, ctx, 'pieces-confirmer');
+  await button(sheet, ctx, 'confirm').click();
+  const closed = await until(async () => await sheet.count() === 0);
+  const detail = await api(page, `products/${product.id}/`);
+  const box = detail.variants.find((v) => v.packaging_name === 'Boîte de 12');
+  report.check(named && noBox && closed && detail.stock_pool?.unit === 'piece' && detail.stock_pool?.stock_quantity === '70.000' && box?.base_quantity === '12.000',
+    `${ctx.label} : pièces, conversion — étape 2 « ${summary} », aucun écart, stock commun de 70 en pièces, boîte de 12 = 12 ${JSON.stringify({ named, noBox, closed, pool: detail.stock_pool, box: box?.base_quantity })}`);
+}
+
+/** Pièce, boîte de 6 et vrac en kg : kg proposé ; en pièces, le vrac est refusé, les deux autres restent cochés. */
+async function mixed(page, ctx, created, stamp) {
+  const product = await createArticle(page, `Conversion mixte ${stamp}`, [
+    ['Pièce', 'piece', '1', '10', '0.50', '0.30'], ['Boîte de 6', 'piece', '1', '4', '2.70', '1.80'], ['Vrac', 'kg', '1', '5', '8.00', '5.00'],
+  ]);
+  created.products.push(product.id);
+  const sheet = await openSheet(page, ctx, product);
+  const kgFirst = flat(await unitBox(sheet, ctx).innerText()) === fmt(ctx.locale, 'articles.form.unit_short', { unit: 'kg' });
+  await chooseUnit(page, sheet, ctx, 'piece');
+  // Par le nom du format seul : « Nombre de pièces dans… » contient aussi « pièce ».
+  const row = (name) => sheet.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
+  const message = fmt(ctx.locale, 'articles.convert.other_family', { unit: 'kg', pool: 'piece' });
+  const state = {
+    kgFirst,
+    refused: await row('Vrac').getByRole('checkbox').isDisabled() && await row('Vrac').getByText(message, { exact: true }).count() === 1,
+    others: await row('Pièce').getByRole('checkbox').isChecked() && await row('Boîte de 6').getByRole('checkbox').isChecked(),
+  };
+  report.check(Object.values(state).every(Boolean),
+    `${ctx.label} : mixte — kg proposé ; en pièces, le vrac est refusé (« ${message} »), les autres restent cochés ${JSON.stringify(state)}`);
+  await row('Vrac').screenshot({ path: `results/common-stock-convert-mixte-${ctx.viewport.name}-${ctx.locale}-${ctx.theme}.png` });
+  await button(sheet, ctx, 'cancel').click();
+}
+
 async function run(page, ctx, created) {
   const money = moneyIn(page, ctx.locale);
   const stamp = String(Date.now()).slice(-6);
@@ -250,6 +344,8 @@ async function run(page, ctx, created) {
   await gap(page, ctx, money, created, stamp);
   await openOrders(page, ctx, created, stamp);
   await stale(page, ctx, created, stamp);
+  await pieces(page, ctx, money, created, stamp);
+  await mixed(page, ctx, created, stamp);
 }
 
 const browser = await launch();

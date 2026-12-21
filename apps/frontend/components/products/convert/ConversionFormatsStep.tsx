@@ -2,7 +2,7 @@
 
 import { Controller } from 'react-hook-form';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle, Info, Loader2 } from 'lucide-react';
 import { FormField } from '@/components/form/FormField';
 import { FormSelect } from '@/components/form/FormSelect';
 import type { ConversionPlan, useConversionPreview } from '@/lib/hooks/useCommonStockConversion';
@@ -40,12 +40,17 @@ export function ConversionFormatsStep({ conversion, preview, plan, stale, curren
       <AlertTriangle size={18} aria-hidden className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />{t('stale')}
     </p>}
     <p className="text-sm text-muted-foreground">{t('intro')}</p>
-    <FormField label={t('unit')} required help={t('unit_help')}>
-      {(c) => <Controller control={form.control} name="unit" render={({ field }) => (
-        <FormSelect control={c} value={field.value} onChange={changeUnit} triggerRef={field.ref}
-          options={POOL_UNITS.map((u) => ({ value: u, label: tf('unit_short', { unit: u }) }))} />
-      )} />}
-    </FormField>
+    <div className="flex flex-col gap-2">
+      <FormField label={t('unit')} required help={t('unit_help', { unit })}>
+        {(c) => <Controller control={form.control} name="unit" render={({ field }) => (
+          <FormSelect control={c} value={field.value} onChange={changeUnit} triggerRef={field.ref}
+            options={POOL_UNITS.map((u) => ({ value: u, label: tf('unit_short', { unit: u }) }))} />
+        )} />}
+      </FormField>
+      {unit === 'piece' && <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <Info size={14} aria-hidden className="mt-0.5 shrink-0" />{t('piece_when')}
+      </p>}
+    </div>
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 text-[0.8125rem] font-medium text-foreground">{t('formats')}</legend>
       <ul className="flex flex-col gap-2">

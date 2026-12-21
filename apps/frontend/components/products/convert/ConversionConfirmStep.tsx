@@ -44,7 +44,7 @@ export function ConversionConfirmStep({ snapshot, currency, form, blocked, error
   </div>;
 
   return <div className="flex flex-col gap-5">
-    <p className="text-sm">{t('summary', { quantity: withUnit(plan.quantity, plan.unit), formats: snapshot.input.formats.length })}</p>
+    <p className="text-sm">{t('summary', { quantity: withUnit(plan.quantity, plan.unit), unit: plan.unit, formats: snapshot.input.formats.length })}</p>
     <dl className="grid gap-3 rounded-2xl bg-muted/60 px-4 py-3">
       {row(t('purchase_value'), values.purchase)}
       {row(t('sale_value'), values.sale)}
