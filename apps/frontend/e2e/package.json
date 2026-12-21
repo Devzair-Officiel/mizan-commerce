@@ -37,6 +37,7 @@
     "audit:invoice-preview": "node audit-invoice-preview.mjs",
     "audit:quotes": "node audit-quotes.mjs",
     "audit:document-email": "node audit-document-email.mjs",
+    "audit:document-link": "node audit-document-link.mjs",
     "audit:scroll-lock": "node audit-scroll-lock.mjs",
     "audit:header-bands": "node audit-header-bands.mjs",
     "audit:show-more": "node audit-show-more.mjs",

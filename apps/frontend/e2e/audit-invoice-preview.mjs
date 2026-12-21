@@ -7,6 +7,7 @@ import { mkdir } from 'node:fs/promises';
 import { BASE, INVOICE_PREVIEW_EMAIL, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
 import { allResults, api } from './lib/products.mjs';
+import { issuedActions } from './lib/issued.mjs';
 import { nestedInteractive } from './lib/watch.mjs';
 
 const report = createReport();
@@ -187,7 +188,7 @@ async function checkBlocking(page, locale, label) {
 /**
  * Écran « Facture émise » : numéro et total affichés, PDF préparé (téléchargement actif, une seule requête),
  * « E-mail » actif qui ouvre la feuille d'envoi (quotas, aucun pied ; refermée sans envoyer),
- * partage seulement sur téléphone, aucun envoi au client annoncé.
+ * partage seulement sur téléphone, boutons dans l'ordre du lot 11b (lib/issued.mjs), aucun envoi au client annoncé.
  */
 async function checkIssuedScreen(page, locale, label, issued) {
   const screen = page.locator('[data-issued-screen="invoice"]');
@@ -197,9 +198,11 @@ async function checkIssuedScreen(page, locale, label, issued) {
   const mobile = page.viewportSize().width < 1024;
   const content = await screen.innerText();
   const email = visible(page.locator('[data-issued-email]'));
+  const actions = await issuedActions(page);
   report.check(content.includes(issued.number) && await email.isEnabled()
     && await download.isEnabled() && await page.locator('[data-issued-share]').count() <= (mobile ? 1 : 0),
   `${label} : écran émis, numéro affiché, PDF prêt, « E-mail » actif`);
+  report.check(actions.ok, `${label} : boutons de l'écran émis dans l'ordre (${actions.order.join(', ')})`);
   await email.click();
   const sheet = page.getByRole('dialog', { name: text(locale, 'email.title'), exact: true });
   const opened = await sheet.locator('[data-email-form]').waitFor({ timeout: 10000 }).then(() => true, () => false);
