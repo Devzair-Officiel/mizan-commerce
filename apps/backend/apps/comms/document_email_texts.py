@@ -1,11 +1,12 @@
-"""Textes de l'e-mail d'une facture ou d'un devis, dans la langue du document.
+"""Textes de l'e-mail d'une facture ou d'un devis, et du message qui accompagne
+son lien de partage (`share.*`, lot 11), dans la langue du document.
 
 Le PDF n'existe qu'en français et en anglais (`presentation['language']`) :
 l'e-mail suit. Texte brut seulement. L'objet et le message sont proposés au
 commerçant, qui peut les modifier ; le corps envoyé est exactement le message
 saisi, sans pied ajouté. Aucune phrase n'affirme une conformité.
 
-Variables : {number}, {shop}, {client}, {total}, {date}.
+Variables : {number}, {shop}, {client}, {total}, {date}, {url}.
 """
 
 from __future__ import annotations
@@ -27,6 +28,9 @@ TEXTS: dict[str, dict[str, str]] = {
         'closing': 'Cordialement,',
         # Nom d'expéditeur quand ni le commerce ni le compte n'ont de nom.
         'sender.fallback': 'Facturation',
+        # Message WhatsApp du lien de partage, après la salutation.
+        'share.invoice': 'voici votre facture {number} de {total} ({shop}) : {url}',
+        'share.quote': 'voici votre devis {number} de {total} ({shop}) : {url}',
     },
     'en': {
         'subject.invoice': 'Invoice {number} — {shop}',
@@ -39,6 +43,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'due.quote': ', valid until {date}',
         'closing': 'Kind regards,',
         'sender.fallback': 'Billing',
+        'share.invoice': 'here is your invoice {number} for {total} ({shop}): {url}',
+        'share.quote': 'here is your quote {number} for {total} ({shop}): {url}',
     },
 }
 

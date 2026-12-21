@@ -15,6 +15,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.utils import formataddr, parseaddr
+from uuid import UUID
 
 from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
@@ -28,6 +29,7 @@ from apps.invoices.models import Invoice
 from apps.invoices.pdf import build_invoice_pdf, invoice_pdf_filename
 from apps.quotes.models import Quote
 from apps.quotes.pdf import build_quote_pdf, quote_pdf_filename
+from apps.shops.models import Shop
 
 from .document_email import (
     INTERRUPTED,
@@ -94,9 +96,15 @@ def from_address(name: str) -> str:
 def load_document(email: DocumentEmail) -> Document | None:
     """Le document dans son état actuel ; `None` s'il n'existe plus dans la
     boutique."""
-    rows = {'shop_id': email.shop_id, 'pk': email.document_id}
-    if email.document_kind == INVOICE:
-        qs = with_relations(Invoice.objects.select_related('shop'), email.shop)
+    return current_document(email.shop, email.document_kind, email.document_id)
+
+
+def current_document(shop: Shop, kind: str, document_id: UUID) -> Document | None:
+    """Document de `shop`, relations du PDF chargées ; `None` sinon. Sert aussi
+    au lien de partage (`document_link`)."""
+    rows = {'shop_id': shop.pk, 'pk': document_id}
+    if kind == INVOICE:
+        qs = with_relations(Invoice.objects.select_related('shop'), shop)
         return qs.filter(**rows).first()
     qs = Quote.objects.select_related('shop', 'customer', 'invoice')
     return qs.filter(**rows).first()

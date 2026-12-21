@@ -1,5 +1,7 @@
 from celery import shared_task
 
+from . import document_link
+
 from .document_email_delivery import (
     RETRY,
     RETRY_DELAYS,
@@ -38,3 +40,10 @@ def fail_stalled_document_emails() -> int:
 def purge_document_emails() -> int:
     """Tâche quotidienne : supprime les envois de plus de 12 mois."""
     return purge()
+
+
+@shared_task
+def purge_document_links() -> int:
+    """Tâche quotidienne : supprime les liens de partage expirés ou désactivés
+    depuis plus de 30 jours."""
+    return document_link.purge()

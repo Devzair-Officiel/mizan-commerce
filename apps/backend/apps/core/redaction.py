@@ -24,6 +24,9 @@ _URL_PARAM = re.compile(r'([?&#]([^=&#\s]+)=)([^&#\s]*)')
 _EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 # Format international (E.164, espaces tolérés) et national à 10 chiffres.
 _PHONE = re.compile(r'\+\d(?:[ .-]?\d){7,14}|\b0\d(?:[ .-]?\d{2}){4}\b')
+# Jeton d'un lien de partage de document dans un chemin (`comms.document_link`) :
+# `/d/<jeton>` (frontend) et `/api/public/documents/<jeton>/pdf/` (backend).
+_SHARE_TOKEN = re.compile(r'(/(?:api/public/documents|d)/)[A-Za-z0-9_-]{16,}')
 
 
 def is_sensitive(key: object) -> bool:
@@ -32,7 +35,8 @@ def is_sensitive(key: object) -> bool:
 
 
 def mask(text: str) -> str:
-    """Remplace e-mails et téléphones par un marqueur."""
+    """Remplace jetons de liens de partage, e-mails et téléphones par un marqueur."""
+    text = _SHARE_TOKEN.sub(rf'\1{FILTERED}', text)
     return _PHONE.sub('[phone]', _EMAIL.sub('[email]', text))
 
 
