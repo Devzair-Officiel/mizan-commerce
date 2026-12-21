@@ -6,7 +6,6 @@ import type { UseFormReturn } from 'react-hook-form';
 import { FormField } from '@/components/form/FormField';
 import { FIELD_CONTROL, FIELD_TEXTAREA } from '@/components/form/fieldStyles';
 import type { DocumentEmailPrepare } from '@/lib/hooks/useDocumentEmails';
-import { cn } from '@/lib/utils';
 import { DocumentEmailQuota } from './DocumentEmailQuota';
 import { SUBJECT_MAX, useDocumentEmailForm, type DocumentEmailValues } from './useDocumentEmailForm';
 import type { DocumentEmailPrefill } from './useDocumentEmailSheet';
@@ -21,7 +20,8 @@ interface DocumentEmailFormProps {
 
 /**
  * Champs de la feuille « Envoyer par e-mail » : quotas restants, destinataire, adresse de réponse, objet,
- * message, pied fixe en lecture seule (ajouté par le serveur, dans la langue du document), copie à soi.
+ * message (envoyé tel quel, sans pied ajouté), copie à soi et rappel de l'expéditeur (adresse de Mizan,
+ * absent des messages envoyés du commerçant).
  */
 export function DocumentEmailForm({ id, prepare, prefill, pending, onSubmit }: DocumentEmailFormProps) {
   const t = useTranslations('invoices.email');
@@ -42,16 +42,13 @@ export function DocumentEmailForm({ id, prepare, prefill, pending, onSubmit }: D
       <FormField label={t('message')} help={t('message_help')} error={errors.message?.message}>
         {(c) => <textarea {...c} {...register('message')} dir="auto" rows={8} className={FIELD_TEXTAREA} />}
       </FormField>
-      <FormField label={t('footer')} help={t('footer_help')}>
-        {(c) => <output {...c} dir="auto" data-email-footer
-          className={cn(FIELD_TEXTAREA, 'block min-h-0 resize-none whitespace-pre-wrap bg-muted text-[0.8125rem] text-muted-foreground')}>{prepare.footer}</output>}
-      </FormField>
       <div className="flex flex-col gap-1">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
           <input type="checkbox" {...register('copy_to_self')} className="size-5 shrink-0 accent-primary" data-email-copy />
           <span>{t('copy_to_self')}</span>
         </label>
         <p className="ps-8 text-xs text-muted-foreground">{t('copy_to_self_help')}</p>
+        <p className="ps-8 text-xs text-muted-foreground" data-email-sender-help>{t('sender_help')}</p>
       </div>
     </fieldset>
   </form>;

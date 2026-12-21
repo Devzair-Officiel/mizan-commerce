@@ -118,7 +118,7 @@ class PrepareTest(DocumentEmailApiCase):
         )
         self.assertTrue(data['message'].startswith('Bonjour Jean Dupont,'))
         self.assertIn(self.invoice.number, data['message'])
-        self.assertIn('Signaler un abus : support@', data['footer'])
+        self.assertNotIn('footer', data)
         self.assertEqual(data['quota']['daily']['limit'], 20)
         self.assertEqual(data['quota']['daily']['used'], 0)
         self.assertEqual(data['quota']['monthly']['limit'], 200)
@@ -129,7 +129,6 @@ class PrepareTest(DocumentEmailApiCase):
         self.assertEqual(data['language'], 'en')
         self.assertTrue(data['subject'].startswith(f'Invoice {invoice.number}'))
         self.assertTrue(data['message'].startswith('Hello Jean Dupont,'))
-        self.assertIn('Report abuse', data['footer'])
 
     def test_quote(self) -> None:
         quote = QuoteFactory(shop=self.shop, sent=True, buyer_email='q@example.com')

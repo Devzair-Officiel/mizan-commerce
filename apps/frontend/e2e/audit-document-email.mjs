@@ -5,7 +5,7 @@
  *   envoi interrompu, en file) ; relu toutes les 5 s tant qu'un envoi est en file, plus ensuite ;
  *   « Renvoyer » rouvre la feuille préremplie, copie à soi décochée ;
  * - feuille ouverte depuis le menu « ⋯ » : destinataire et objet du serveur, adresse de réponse du
- *   compte, copie décochée, pied en lecture seule, envois restants ; une adresse invalide bloque l'envoi ;
+ *   compte, copie décochée, aucun pied, envois restants ; une adresse invalide bloque l'envoi ;
  * - refus simulés : quota du jour (429 `email_quota_daily`, limite et heure de remise à zéro), limite
  *   par minute (429 sans code), puis mise en file (202) ; la même clé d'idempotence à chaque essai ;
  *   feuille rouverte : nouvelle clé, envoi déjà enregistré (409 `idempotency_key_reused`) annoncé, feuille refermée ;
@@ -110,19 +110,18 @@ async function checkHistory(page, locale, label, invoice, state) {
   await close(page, sheet);
 }
 
-/** Champs préremplis, pied en lecture seule, quotas ; une adresse invalide n'envoie rien. */
+/** Champs préremplis, aucun pied ajouté, quotas ; une adresse invalide n'envoie rien. */
 async function checkFields(page, locale, label, invoice, state) {
   const prepare = await api(page, `document-emails/prepare/?document_kind=invoice&document_id=${invoice.id}`);
   const sheet = await fromMenu(page, locale);
   await ready(sheet);
   const left = w => Math.max(w.limit - w.used, 0);
-  const footer = sheet.locator('[data-email-footer]');
   report.check(await field(sheet, 'to').inputValue() === prepare.to && await field(sheet, 'subject').inputValue() === prepare.subject
     && await field(sheet, 'reply_to').inputValue() === EMAIL && await field(sheet, 'reply_to').isEditable()
     && !await field(sheet, 'copy_to_self').isChecked()
-    && await footer.evaluate(el => el.tagName) === 'OUTPUT' && (await footer.innerText()).trim() === prepare.footer.trim()
+    && !('footer' in prepare) && await sheet.locator('[data-email-footer]').count() === 0
     && (await sheet.locator('[data-email-quota="left"]').innerText()).trim() === t(locale, 'quota.left', { daily: left(prepare.quota.daily), monthly: left(prepare.quota.monthly) }),
-  `${label} : feuille depuis « ⋯ », destinataire et objet du serveur, réponse à ${EMAIL} modifiable, copie décochée, pied en lecture seule, envois restants`);
+  `${label} : feuille depuis « ⋯ », destinataire et objet du serveur, réponse à ${EMAIL} modifiable, copie décochée, aucun pied, envois restants`);
   await field(sheet, 'to').fill('pas-une-adresse');
   await page.locator('[data-email-submit]').click();
   const blocked = await sheet.getByText(t(locale, 'email_invalid'), { exact: true }).waitFor({ timeout: 3000 }).then(() => true, () => false);
