@@ -11,6 +11,7 @@ import { MESSAGE_TEMPLATES, useComposedMessage, type ComposeRequest } from '@/li
 import { usePlanGating } from '@/lib/hooks/usePlanGating';
 import { useCreatePreparedMessage, type PreparedMessageContext } from '@/lib/hooks/usePreparedMessages';
 import { notify } from '@/lib/notify';
+import { openWhatsApp } from '@/lib/whatsapp';
 
 interface PreparedMessageDialogProps {
   onClose: () => void;
@@ -52,7 +53,7 @@ export function PreparedMessageDialog({
   // la fenêtre) ; le message est enregistré en même temps, directement comme envoyé.
   function handleSend() {
     if (!canSend) return;
-    window.open(`https://wa.me/${phoneDigits}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+    openWhatsApp(phoneDigits, message);
     record.mutate({
       template_type: template, context_type: contextType, context_id: contextId,
       customer_id: customerId, custom_message: message, sent: true,
@@ -86,7 +87,7 @@ export function PreparedMessageDialog({
           )}
           {composed.isError && <p className="text-xs text-muted-foreground">{t('compose_failed')}</p>}
         </div>
-        <div className="flex flex-col gap-2 pt-1">
+        <div className="flex flex-col gap-3 pt-1">
           <Button type="button" onClick={handleSend} disabled={!canSend} className="w-full h-12 rounded-full gap-2">
             <WhatsAppIcon size={16} />
             {t('send_cta')}

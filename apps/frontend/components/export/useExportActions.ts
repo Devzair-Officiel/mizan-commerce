@@ -8,6 +8,7 @@ import {
 import { useIsDesktop } from '@/lib/hooks/useMediaQuery';
 import { notify } from '@/lib/notify';
 import { canShareFiles, isAbort, saveBlob, saveFile } from '@/lib/shareFile';
+import { openWhatsApp } from '@/lib/whatsapp';
 
 /**
  * Étape du pied : préparer (requête), puis partager ou ouvrir WhatsApp avec le résultat prêt.
@@ -38,9 +39,9 @@ function useHandoff(file: File | null, sharedText: string | null, text: string |
     }
   }
 
-  function openWhatsApp(): void {
+  function openChat(): void {
     if (text === null) return;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    openWhatsApp(phone, text);
     onDone();
   }
 
@@ -54,7 +55,7 @@ function useHandoff(file: File | null, sharedText: string | null, text: string |
     }
   }
 
-  return { share, openWhatsApp, copy };
+  return { share, openWhatsApp: openChat, copy };
 }
 
 interface ExportActionsOptions {
@@ -129,7 +130,7 @@ export function useExportActions({ target, format, query, phone, onDone }: Expor
     if (text === null) prepareMessage();
   }
 
-  const handoff = useHandoff(file, step === 'share_bundle' ? text : null, text, phone?.replace(/\D/g, '') ?? '', onDone);
+  const handoff = useHandoff(file, step === 'share_bundle' ? text : null, text, phone ?? '', onDone);
   const pending = pdfExport.isPending || whatsapp.isPending;
   return { step, text, pending, canShareBundle: sharePdf, run, prepareBundle, ...handoff };
 }
