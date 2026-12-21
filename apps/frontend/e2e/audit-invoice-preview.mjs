@@ -186,7 +186,7 @@ async function checkBlocking(page, locale, label) {
 
 /**
  * Écran « Facture émise » : numéro et total affichés, PDF préparé (téléchargement actif, une seule requête),
- * « E-mail » actif qui ouvre la feuille d'envoi (quotas, pied fixe ; refermée sans envoyer),
+ * « E-mail » actif qui ouvre la feuille d'envoi (quotas, aucun pied ; refermée sans envoyer),
  * partage seulement sur téléphone, aucun envoi au client annoncé.
  */
 async function checkIssuedScreen(page, locale, label, issued) {
@@ -203,8 +203,8 @@ async function checkIssuedScreen(page, locale, label, issued) {
   await email.click();
   const sheet = page.getByRole('dialog', { name: text(locale, 'email.title'), exact: true });
   const opened = await sheet.locator('[data-email-form]').waitFor({ timeout: 10000 }).then(() => true, () => false);
-  report.check(opened && await sheet.locator('[data-email-quota]').count() === 1 && await sheet.locator('[data-email-footer]').count() === 1,
-    `${label} : « E-mail » ouvre la feuille « ${text(locale, 'email.title')} », quotas et pied affichés`);
+  report.check(opened && await sheet.locator('[data-email-quota]').count() === 1 && await sheet.locator('[data-email-footer]').count() === 0,
+    `${label} : « E-mail » ouvre la feuille « ${text(locale, 'email.title')} », quotas affichés, aucun pied`);
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'detached' });
   await visible(page.locator('[data-issued-open]')).click();
