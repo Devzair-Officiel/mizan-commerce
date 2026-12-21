@@ -195,6 +195,10 @@ REST_FRAMEWORK = {
         # Envoi d'une facture ou d'un devis par e-mail, en plus des quotas
         # par boutique (apps.comms.document_email).
         'document_email': os.environ.get('DOCUMENT_EMAIL_RATE', '10/minute'),
+        # Lien de partage d'un document (lot 11) : création par utilisateur ;
+        # ouverture par adresse IP, chacune rend le PDF.
+        'document_link': os.environ.get('DOCUMENT_LINK_RATE', '20/minute'),
+        'public_document': os.environ.get('PUBLIC_DOCUMENT_RATE', '30/minute'),
         # Facturation Stripe : chaque appel interroge Stripe (sessions, liste).
         'billing_checkout': '10/hour',
         'billing_portal': '10/hour',
@@ -374,6 +378,11 @@ CELERY_BEAT_SCHEDULE = {
     'comms-purge-document-emails-daily': {
         'task': 'apps.comms.tasks.purge_document_emails',
         'schedule': crontab(hour=3, minute=30),
+    },
+    # Liens de partage expirés ou désactivés depuis plus de 30 jours.
+    'comms-purge-document-links-daily': {
+        'task': 'apps.comms.tasks.purge_document_links',
+        'schedule': crontab(hour=3, minute=45),
     },
 }
 

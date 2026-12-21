@@ -64,6 +64,10 @@ class AuditLog(models.Model):
         # l'adresse ni le contenu.
         ('document_email_sent', 'E-mail de document remis'),
         ('document_email_failed', "Échec d'e-mail de document"),
+        # Lien de partage d'un document (lot 11) : type, numéro, échéance ou
+        # nombre de liens ; jamais le jeton ni l'adresse du lien.
+        ('document_link_created', 'Lien de partage de document créé'),
+        ('document_link_revoked', 'Liens de partage de document désactivés'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

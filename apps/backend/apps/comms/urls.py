@@ -1,6 +1,11 @@
 from django.urls import path
 
 from .document_email_views import DocumentEmailListCreateView, DocumentEmailPrepareView
+from .document_link_views import (
+    DocumentLinkListCreateView,
+    DocumentLinkRevokeView,
+    PublicDocumentPdfView,
+)
 from .views import (
     MessageComposeView,
     MessagePreviewView,
@@ -20,6 +25,22 @@ urlpatterns = [
         'document-emails/',
         DocumentEmailListCreateView.as_view(),
         name='document-email-list',
+    ),
+    path(
+        'document-links/',
+        DocumentLinkListCreateView.as_view(),
+        name='document-link-list',
+    ),
+    path(
+        'document-links/revoke/',
+        DocumentLinkRevokeView.as_view(),
+        name='document-link-revoke',
+    ),
+    # Sans authentification : le jeton est la seule clé (lot 11).
+    path(
+        'public/documents/<str:token>/pdf/',
+        PublicDocumentPdfView.as_view(),
+        name='public-document-pdf',
     ),
     path('messages/settings/', MessageSettingsView.as_view(), name='message-settings'),
     path('messages/preview/', MessagePreviewView.as_view(), name='message-preview'),

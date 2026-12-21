@@ -169,3 +169,41 @@ class DocumentEmail(models.Model):
 
     def __str__(self) -> str:
         return f'{self.get_document_kind_display()} {self.document_number} ({self.status})'  # noqa: E501
+
+
+class DocumentShareLink(models.Model):
+    """Lien de partage du PDF d'une facture ou d'un devis émis (lot 11), ouvert
+    sans connexion par `/d/<jeton>` (`comms.document_link`).
+
+    Seule l'empreinte SHA-256 du jeton est gardée : le jeton n'est rendu qu'une
+    fois, à la création. Aucune trace des ouvertures. `document_id` sans clé
+    étrangère, comme `DocumentEmail` : le document est relu par `shop`.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name='document_share_links')  # noqa: E501
+    document_kind = models.CharField(
+        max_length=10, choices=DocumentEmail.DocumentKind.choices
+    )
+    document_id = models.UUIDField()
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='document_share_links',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'document_share_links'
+        indexes = [
+            models.Index(fields=['shop', 'document_kind', 'document_id']),
+        ]
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        return f'{self.get_document_kind_display()} {self.document_id}'
