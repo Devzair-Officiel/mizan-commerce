@@ -32,7 +32,6 @@ export interface DocumentEmailPrepare {
   subject: string;
   message: string;
   language: 'fr' | 'en';
-  footer: string;
   quota: { daily: QuotaWindow; monthly: QuotaWindow };
 }
 
