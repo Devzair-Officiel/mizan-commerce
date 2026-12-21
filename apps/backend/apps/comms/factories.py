@@ -1,3 +1,5 @@
+import secrets
+
 import factory
 from django.utils import timezone
 from factory.django import DjangoModelFactory
@@ -6,7 +8,8 @@ from apps.customers.factories import CustomerFactory
 from apps.invoices.factories import InvoiceFactory
 from apps.shops.factories import ShopFactory
 
-from .models import DocumentEmail, MessageSettings, PreparedMessage
+from .document_link import VALIDITY, hash_token
+from .models import DocumentEmail, DocumentShareLink, MessageSettings, PreparedMessage
 
 
 class PreparedMessageFactory(DjangoModelFactory):
@@ -57,3 +60,24 @@ class DocumentEmailFactory(DjangoModelFactory):
     status = DocumentEmail.Status.SENT
     attempts = 1
     sent_at = factory.LazyFunction(timezone.now)
+
+
+class DocumentShareLinkFactory(DjangoModelFactory):
+    """Lien actif vers une facture émise de la même boutique ; `token` (paramètre)
+    est le jeton en clair, seule son empreinte est enregistrée."""
+
+    class Meta:
+        model = DocumentShareLink
+
+    class Params:
+        document = factory.SubFactory(
+            InvoiceFactory, shop=factory.SelfAttribute('..shop'), issued=True
+        )
+        token = factory.LazyFunction(lambda: secrets.token_urlsafe(32))
+
+    shop = factory.SubFactory(ShopFactory)
+    document_kind = DocumentEmail.DocumentKind.INVOICE
+    document_id = factory.SelfAttribute('document.pk')
+    token_hash = factory.LazyAttribute(lambda o: hash_token(o.token))
+    created_by = None
+    expires_at = factory.LazyFunction(lambda: timezone.now() + VALIDITY)
