@@ -3659,7 +3659,7 @@
       "number": "Number",
       "customer": "Customer",
       "total": "Total incl. tax",
-      "share": "Share (WhatsApp, Messages…)",
+      "share": "Share the PDF",
       "download": "Download the PDF",
       "email": "Send by email",
       "preparing": "Preparing the PDF…",
@@ -3668,7 +3668,9 @@
       "open": "{doc, select, invoice {View the invoice} quote {View the quote} other {View the invoice}}",
       "still_draft": "{doc, select, invoice {This invoice has not been issued yet.} quote {This quote has not been sent yet.} other {This invoice has not been issued yet.}}",
       "resume": "{doc, select, invoice {Resume the invoice} quote {Resume the quote} other {Resume the invoice}}",
-      "not_found": "{doc, select, invoice {Invoice not found.} quote {Quote not found.} other {Invoice not found.}}"
+      "not_found": "{doc, select, invoice {Invoice not found.} quote {Quote not found.} other {Invoice not found.}}",
+      "whatsapp": "WhatsApp",
+      "copy_link": "Copy the link"
     },
     "email": {
       "title": "Send by email",
@@ -3710,6 +3712,28 @@
         "error": "The email history could not be loaded.",
         "status": "{status, select, queued {Queued} sending {Sending} sent {Handed over to the sending server} failed {Sending failed} uncertain {Uncertain result: check before sending again} other {Unknown status}}"
       }
+    },
+    "share": {
+      "whatsapp": "Send via WhatsApp",
+      "copy": "Copy the link",
+      "revoke": "Deactivate shared links",
+      "to": "The message will open in WhatsApp, addressed to {phone}.",
+      "no_phone": "The customer's number is unknown: you will choose the contact in WhatsApp.",
+      "message_label": "Message",
+      "open_whatsapp": "Open WhatsApp",
+      "cancel": "Cancel",
+      "help": "{doc, select, invoice {Anyone who receives this link can open the invoice for 90 days. You can deactivate links from the invoice’s “⋯” menu.} quote {Anyone who receives this link can open the quote for 90 days. You can deactivate links from the quote’s “⋯” menu.} other {Anyone who receives this link can open the document for 90 days. You can deactivate links from the document’s “⋯” menu.}}",
+      "copied_title": "{copied, select, yes {Link copied} other {Copy the link}}",
+      "manual": "The clipboard is not available: select the link and copy it.",
+      "done": "Close",
+      "error": "{code, select, not_issued {This document has not been issued: it cannot be shared by link.} throttled {Too many links created in a short time. Wait a minute, then try again.} forbidden {Your plan or your permissions do not allow sharing this document.} other {The link could not be created. Check your connection, then try again.}}",
+      "limit": "{doc, select, invoice {This invoice already has 10 active links: deactivate them from the invoice’s “⋯” menu before creating another one.} quote {This quote already has 10 active links: deactivate them from the quote’s “⋯” menu before creating another one.} other {This document already has 10 active links: deactivate them from the document’s “⋯” menu before creating another one.}}",
+      "revoke_title": "Deactivate shared links?",
+      "revoke_body": "{doc, select, invoice {{count, plural, one {The link already sent will no longer open this invoice. You can create a new one at any time.} other {The # links already sent will no longer open this invoice. You can create a new one at any time.}}} quote {{count, plural, one {The link already sent will no longer open this quote. You can create a new one at any time.} other {The # links already sent will no longer open this quote. You can create a new one at any time.}}} other {{count, plural, one {The link already sent will no longer open this invoice. You can create a new one at any time.} other {The # links already sent will no longer open this invoice. You can create a new one at any time.}}}}",
+      "revoke_confirm": "Deactivate",
+      "revoke_keep": "Keep the links",
+      "revoke_done": "{count, plural, =0 {No link was still active.} one {Link deactivated.} other {# links deactivated.}}",
+      "revoke_error": "The links could not be deactivated. Try again."
     },
     "onboarding": {
       "title": "Get your first invoice ready",
@@ -4079,5 +4103,9 @@
     "conversion_stale": "The stock changed while you were entering data: check the new figures.",
     "conversion_open_orders": "Orders to prepare or prepared reserve these formats: ship or cancel them first.",
     "conversion_unit_unknown": "Unknown unit."
+  },
+  "public_document": {
+    "title": "{failure, select, throttled {Too many requests} unavailable {Document unavailable} other {Invalid link}}",
+    "body": "{failure, select, throttled {This link has been opened too often in a short time. Try again in a minute.} unavailable {The document could not be opened. Try again in a few moments.} other {This link does not exist, has expired or has been deactivated. Ask the person who sent it to you for a new link.}}"
   }
 }

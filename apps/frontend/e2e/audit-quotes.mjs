@@ -7,6 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { BASE, QUOTES_EMAIL, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
 import { api } from './lib/products.mjs';
+import { issuedActions } from './lib/issued.mjs';
 import { nestedInteractive } from './lib/watch.mjs';
 
 const report = createReport();
@@ -114,6 +115,8 @@ async function checkSend(page, locale, label, draft, before) {
   report.check(sent.status === 'sent' && /^devis-\d{6}-\d{4}$/.test(sent.number) && !!sent.valid_until
     && (await screen.innerText()).includes(sent.number) && await visible(page.locator('[data-issued-email]')).isEnabled(),
   `${label} : devis envoyé, numéro ${sent.number}, écran « Devis envoyé » affiché, « E-mail » actif`);
+  const actions = await issuedActions(page);
+  report.check(actions.ok, `${label} : boutons de l'écran « Devis envoyé » dans l'ordre (${actions.order.join(', ')})`);
   await visible(page.getByRole('button', { name: fmt(locale, 'invoices.issued.back', { doc: 'quote' }), exact: true })).click();
   await page.waitForURL(url => url.pathname === '/quotes');
   await page.waitForLoadState('networkidle');

@@ -23,6 +23,7 @@ import { InvoiceCreditNotesCard } from './InvoiceCreditNotesCard';
 import { CreditNoteSheet } from '../credit/CreditNoteSheet';
 import { DocumentEmailLauncher } from '../email/DocumentEmailLauncher';
 import { DocumentEmailsCard } from '../email/DocumentEmailsCard';
+import { DocumentShareLauncher } from '../share/DocumentShareLauncher';
 import { InvoiceDetailDialogs } from './InvoiceDetailDialogs';
 import { InvoiceDocumentPreview } from './InvoiceDocumentPreview';
 import { LinesList } from './LinesList';
@@ -68,6 +69,7 @@ export function InvoiceDetailView({ invoice: i, state }: { invoice: Invoice; sta
     <InvoiceDetailDialogs state={state} />
     {state.crediting && creditAllowed && <CreditNoteSheet invoice={i} onClose={() => state.setCrediting(false)} />}
     <DocumentEmailLauncher sheet={state.email} document={i} />
+    <DocumentShareLauncher share={state.share} revoke={state.revoke} />
     <UpgradeSheet open={state.crediting && !creditAllowed} onClose={() => state.setCrediting(false)} feature="credit_notes" title={tCredit('open')} />
   </>;
 }

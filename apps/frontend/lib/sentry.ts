@@ -30,9 +30,13 @@ const SENSITIVE_PARAM = /([?&#]([^=&#\s]+)=)([^&#\s]*)/g;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 // Format international (E.164, espaces tolérés) et national à 10 chiffres.
 const PHONE = /\+\d(?:[ .-]?\d){7,14}|\b0\d(?:[ .-]?\d{2}){4}\b/g;
+// Jeton d'un lien de partage de document dans un chemin, comme `_SHARE_TOKEN` de
+// apps/backend/apps/core/redaction.py : `/d/<jeton>` et `/api/public/documents/<jeton>/pdf/`.
+const SHARE_TOKEN = /(\/(?:api\/public\/documents|d)\/)[A-Za-z0-9_-]{16,}/g;
 
 function mask(text: string): string {
   return text
+    .replace(SHARE_TOKEN, `$1${FILTERED}`)
     .replace(SENSITIVE_PARAM, (match, prefix: string, name: string) =>
       SENSITIVE_KEY.test(name) ? `${prefix}${FILTERED}` : match,
     )

@@ -57,9 +57,10 @@ const TRIGGER = 'grid size-11 shrink-0 place-items-center rounded-full text-fore
 export function DetailActionsMenu({ actions, variant, label, compact }: DetailActionsMenuProps) {
   const t = useTranslations('ui.detail');
   const [open, setOpen] = useState(false);
-  const { items, danger } = actions;
+  const { items } = actions;
+  const dangers = actions.danger === null ? [] : [actions.danger].flat();
   const name = label ?? t('more_actions');
-  if (items.length === 0 && !danger) return null;
+  if (items.length === 0 && dangers.length === 0) return null;
   const small = compact ? 'size-9 text-muted-foreground' : '';
 
   if (variant === 'sheet') {
@@ -72,8 +73,8 @@ export function DetailActionsMenu({ actions, variant, label, compact }: DetailAc
         <BottomSheet open={open} onClose={close} title={t('actions_title')}>
           <div className="flex flex-col px-2 pb-4">
             {items.map((a) => <SheetEntry key={a.key} action={a} onDone={close} />)}
-            {danger && items.length > 0 && <div role="separator" className="mx-3 my-1.5 h-px bg-border" />}
-            {danger && <SheetEntry action={danger} onDone={close} />}
+            {dangers.length > 0 && items.length > 0 && <div role="separator" className="mx-3 my-1.5 h-px bg-border" />}
+            {dangers.map((a) => <SheetEntry key={a.key} action={a} onDone={close} />)}
           </div>
         </BottomSheet>
       </>
@@ -89,8 +90,8 @@ export function DetailActionsMenu({ actions, variant, label, compact }: DetailAc
         <Menu.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
           <Menu.Popup aria-label={t('actions_title')} className="w-65 rounded-2xl border border-border bg-card p-1.5 shadow-lg outline-none">
             {items.map((a) => <MenuEntry key={a.key} action={a} />)}
-            {danger && items.length > 0 && <Menu.Separator className="my-1 h-px bg-border" />}
-            {danger && <MenuEntry action={danger} />}
+            {dangers.length > 0 && items.length > 0 && <Menu.Separator className="my-1 h-px bg-border" />}
+            {dangers.map((a) => <MenuEntry key={a.key} action={a} />)}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
