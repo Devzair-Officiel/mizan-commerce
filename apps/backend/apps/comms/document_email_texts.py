@@ -2,10 +2,10 @@
 
 Le PDF n'existe qu'en français et en anglais (`presentation['language']`) :
 l'e-mail suit. Texte brut seulement. L'objet et le message sont proposés au
-commerçant, qui peut les modifier ; le pied est ajouté à l'envoi, non
-modifiable. Aucune phrase n'affirme une conformité.
+commerçant, qui peut les modifier ; le corps envoyé est exactement le message
+saisi, sans pied ajouté. Aucune phrase n'affirme une conformité.
 
-Variables : {number}, {shop}, {client}, {total}, {date}, {support}.
+Variables : {number}, {shop}, {client}, {total}, {date}.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'due.invoice': ', à régler avant le {date}',
         'due.quote': ", valable jusqu'au {date}",
         'closing': 'Cordialement,',
-        'footer': 'Envoyé via Mizan pour {shop}. Signaler un abus : {support}',
+        # Nom d'expéditeur quand ni le commerce ni le compte n'ont de nom.
+        'sender.fallback': 'Facturation',
     },
     'en': {
         'subject.invoice': 'Invoice {number} — {shop}',
@@ -37,7 +38,7 @@ TEXTS: dict[str, dict[str, str]] = {
         'due.invoice': ', due by {date}',
         'due.quote': ', valid until {date}',
         'closing': 'Kind regards,',
-        'footer': 'Sent via Mizan for {shop}. Report abuse: {support}',
+        'sender.fallback': 'Billing',
     },
 }
 

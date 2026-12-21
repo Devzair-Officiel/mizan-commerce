@@ -93,15 +93,8 @@ class SuccessTest(DeliveryCase):
             sent.attachments,
             [(invoice_pdf_filename(self.invoice), PDF, 'application/pdf')],
         )  # noqa: E501
-        self.assertTrue(
-            sent.body.startswith('Bonjour,\nCi-joint votre facture.\n\n-- \n')
-        )
-        self.assertTrue(
-            sent.body.endswith(
-                f'Envoyé via Mizan pour {self.shop.name}. '
-                f'Signaler un abus : {settings.SUPPORT_EMAIL}'
-            )
-        )
+        # Exactement le message saisi : aucun pied ajouté.
+        self.assertEqual(sent.body, 'Bonjour,\nCi-joint votre facture.')
         self.assertNotIn('text/html', sent.message().as_string())
 
         email.refresh_from_db()
@@ -131,10 +124,12 @@ class SuccessTest(DeliveryCase):
             message.recipients(), ['client@example.com', 'owner@example.com']
         )
 
-    def test_footer_in_document_language(self) -> None:
-        invoice = issued_invoice(self.shop, presentation={'language': 'en'})
-        self.deliver(self.queued(invoice))
-        self.assertIn('Sent via Mizan for', mail.outbox[0].body)
+    def test_email_id_header_without_personal_data(self) -> None:
+        email = self.queued()
+        self.deliver(email)
+        headers, received = wire_headers(mail.outbox[0])
+        self.assertEqual(received['X-Mizan-Email-Id'], str(email.pk))
+        self.assertEqual(headers.count(b'X-Mizan-Email-Id'), 1)
 
     def download(self, route: str, pk: object):
         client = APIClient()
@@ -174,23 +169,54 @@ class SuccessTest(DeliveryCase):
 
 @override_settings(DEFAULT_FROM_EMAIL='Mizan <noreply@mizan-commerce.com>')
 class SenderTest(DeliveryCase):
-    def test_from_is_always_mizan(self) -> None:
+    def test_from_is_shop_name_at_mizan_address(self) -> None:
         self.deliver(self.queued())
         name, address = parseaddr(mail.outbox[0].from_email)
-        self.assertEqual(name, f'{self.shop.name} via Mizan')
+        self.assertEqual(name, self.shop.name)
         self.assertEqual(address, 'noreply@mizan-commerce.com')
 
     def test_sender_name_cleaned(self) -> None:
         cases = {
-            '<Evil> "Shop"\\': 'Evil Shop via Mizan',
-            'PayPal': 'PayPal via Mizan',
-            'Shop\r\nBcc: victim@example.com': 'ShopBcc: victim@example.com via Mizan',
-            'Shop‮​Name': 'ShopName via Mizan',
-            '<>"': 'Mizan',
-            'x' * 80: f'{"x" * 60} via Mizan',
+            '<Evil> "Shop"\\': 'Evil Shop',
+            'PayPal': 'PayPal',
+            'Shop\r\nBcc: victim@example.com': 'ShopBcc: victim@example.com',
+            'Shop‮​Name': 'ShopName',
+            'x' * 80: 'x' * 60,
         }
         for name, expected in cases.items():
-            self.assertEqual(delivery.sender_name(name), expected, name)
+            self.assertEqual(delivery.sender_name(name, 'Jean', 'fr'), expected, name)
+
+    def test_sender_name_fallbacks(self) -> None:
+        cases = [
+            (('<>"', 'Jean\r\nDupont', 'fr'), 'JeanDupont'),
+            (('', '  ', 'fr'), 'Facturation'),
+            (('<>"', '', 'en'), 'Billing'),
+        ]
+        for args, expected in cases:
+            self.assertEqual(delivery.sender_name(*args), expected, args)
+
+    def test_sender_name_never_mizan_unless_shop_is(self) -> None:
+        for shop_name in ('Épicerie Lin', 'متجر النور', '', '<>"', '\r\n'):
+            for account in ('Jean Dupont', '', '<>'):
+                for language in ('fr', 'en'):
+                    name = delivery.sender_name(shop_name, account, language)
+                    self.assertTrue(name)
+                    self.assertNotIn('mizan', name.lower(), (shop_name, account))
+        self.assertEqual(delivery.sender_name('Mizan', '', 'fr'), 'Mizan')
+
+    def test_account_name_when_shop_name_empty(self) -> None:
+        self.user.full_name = 'Jean Dupont'
+        self.user.save(update_fields=['full_name'])
+        self.shop.name = '<>'
+        self.shop.save(update_fields=['name'])
+        self.deliver(self.queued())
+        self.assertEqual(parseaddr(mail.outbox[0].from_email)[0], 'Jean Dupont')
+
+    def test_fallback_when_sender_deleted(self) -> None:
+        self.shop.name = '<>'
+        self.shop.save(update_fields=['name'])
+        self.deliver(self.queued(sent_by=None))
+        self.assertEqual(parseaddr(mail.outbox[0].from_email)[0], 'Facturation')
 
     def test_injected_name_adds_no_header(self) -> None:
         self.shop.name = 'Shop\r\nBcc: victim@example.com'
@@ -207,7 +233,7 @@ class SenderTest(DeliveryCase):
         headers, received = wire_headers(mail.outbox[0])
         self.assertTrue(headers.isascii())  # RFC 2047
         self.assertEqual(
-            received['From'].addresses[0].display_name, 'متجر النور via Mizan'
+            received['From'].addresses[0].display_name, 'متجر النور'
         )
         self.assertEqual(
             received['From'].addresses[0].addr_spec, 'noreply@mizan-commerce.com'

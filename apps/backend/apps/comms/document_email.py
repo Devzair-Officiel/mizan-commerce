@@ -17,7 +17,6 @@ from zoneinfo import ZoneInfo
 
 from babel.dates import format_date
 from babel.numbers import format_currency
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
@@ -290,11 +289,6 @@ def default_message(document: Document, kind: str) -> str:
     return f'{greeting}\n\n{body}.\n\n{closing}\n{document.seller_name}'
 
 
-def footer(language: str, shop: Shop) -> str:
-    """Pied fixe ajouté à l'envoi, non modifiable."""
-    return text(language, 'footer', shop=shop.name, support=settings.SUPPORT_EMAIL)
-
-
 def _window_data(window: Window) -> dict[str, object]:
     return {
         'limit': window.limit,
@@ -315,7 +309,6 @@ def prepare(shop: Shop, user: User, kind: str, document_id: UUID) -> dict[str, o
         'subject': default_subject(document, kind),
         'message': default_message(document, kind),
         'language': language,
-        'footer': footer(language, shop),
         'quota': {name: _window_data(window) for name, window in windows.items()},
     }
 

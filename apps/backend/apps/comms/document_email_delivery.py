@@ -34,9 +34,9 @@ from .document_email import (
     INVOICE,
     Document,
     document_language,
-    footer,
     is_sendable,
 )
+from .document_email_texts import text
 from .models import DocumentEmail
 
 logger = logging.getLogger(__name__)
@@ -67,18 +67,28 @@ class Attachment:
     pdf: bytes
 
 
-def sender_name(shop_name: str) -> str:
-    """« <commerce> via Mizan » : sans caractère de contrôle ni `<>"\\`, nom
-    limité à 60 caractères, toujours suivi de « via Mizan »."""
-    visible = ''.join(c for c in shop_name if unicodedata.category(c)[0] != 'C')
-    name = ' '.join(_UNSAFE_NAME.sub('', visible).split())[:SENDER_NAME_MAX].strip()
-    return f'{name} via Mizan' if name else 'Mizan'
+def _clean_name(raw: str) -> str:
+    """Sans caractère de contrôle (sauts de ligne compris) ni `<>"\\`, espaces
+    resserrés, 60 caractères au plus."""
+    visible = ''.join(c for c in raw if unicodedata.category(c)[0] != 'C')
+    return ' '.join(_UNSAFE_NAME.sub('', visible).split())[:SENDER_NAME_MAX].strip()
 
 
-def from_address(shop_name: str) -> str:
-    """Toujours l'adresse de Mizan, jamais celle du commerçant (SPF, DKIM)."""
+def sender_name(shop_name: str, account_name: str, language: str) -> str:
+    """Nom du commerce seul ; vide une fois nettoyé : nom du compte qui envoie,
+    puis « Facturation » (« Billing » en anglais). Jamais le nom de Mizan."""
+    return (
+        _clean_name(shop_name)
+        or _clean_name(account_name)
+        or text(language, 'sender.fallback')
+    )
+
+
+def from_address(name: str) -> str:
+    """Toujours l'adresse de Mizan, jamais celle du commerçant (SPF, DKIM) ; nom
+    non ASCII encodé par `formataddr` (RFC 2047)."""
     address = parseaddr(settings.DEFAULT_FROM_EMAIL)[1]
-    return formataddr((sender_name(shop_name), address))
+    return formataddr((name, address))
 
 
 def load_document(email: DocumentEmail) -> Document | None:
@@ -102,18 +112,20 @@ def render_attachment(document: Document) -> Attachment:
 
 
 def build_message(email: DocumentEmail, attachment: Attachment) -> EmailMessage:
-    """Texte brut, pied fixe dans la langue du document ; `Reply-To` validé,
-    copie cachée à cette adresse sur demande."""
-    shop = email.shop
-    language = document_language(attachment.document)
+    """Texte brut, exactement le message saisi ; `Reply-To` validé, copie
+    cachée à cette adresse sur demande. `X-Mizan-Email-Id` : identifiant de la
+    ligne, sans donnée personnelle (retrouver un envoi signalé)."""
+    account = email.sent_by.full_name if email.sent_by else ''
+    name = sender_name(email.shop.name, account, document_language(attachment.document))
     message = EmailMessage(
         subject=email.subject,
-        body=f'{email.message}\n\n-- \n{footer(language, shop)}',
-        from_email=from_address(shop.name),
+        body=email.message,
+        from_email=from_address(name),
         to=[email.to_email],
         bcc=[email.reply_to] if email.copy_to_self else [],
         reply_to=[email.reply_to],
         connection=get_connection(timeout=SMTP_TIMEOUT),
+        headers={'X-Mizan-Email-Id': str(email.pk)},
     )
     message.attach(attachment.filename, attachment.pdf, 'application/pdf')
     return message
@@ -217,7 +229,7 @@ def deliver(email_id: str, *, last_attempt: bool) -> str:
     dernière tentative (`smtp_temporary_exhausted`)."""
     if not _reserve(email_id):
         return SKIPPED
-    email = DocumentEmail.objects.select_related('shop').get(pk=email_id)
+    email = DocumentEmail.objects.select_related('shop', 'sent_by').get(pk=email_id)
     try:
         attachment = _attachment_or_failure(email)
         if not isinstance(attachment, str):
