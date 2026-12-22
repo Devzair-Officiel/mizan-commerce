@@ -9,7 +9,7 @@ from axes.handlers.proxy import AxesProxyHandler
 from axes.helpers import get_cool_off, get_credentials
 from axes.utils import reset as reset_axes_attempts
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.request import Request
@@ -23,6 +23,14 @@ from apps.core.audit import NO_SHOP_ID, log_action
 from apps.shops.models import ShopMember
 
 from .models import User
+
+
+def axes_username_q(email: str) -> Q:
+    """Lignes axes (`username`) d'une adresse : à la casse près, sauf si un autre
+    compte porte la même adresse à la casse près (l'unicité ne l'interdit pas) ;
+    alors l'adresse exacte seule, pour ne jamais toucher aux lignes de l'autre."""
+    twin = User.objects.filter(email__iexact=email).exclude(email=email).exists()
+    return Q(username=email) if twin else Q(username__iexact=email)
 
 
 def revoke_refresh_tokens(user: User) -> int:
