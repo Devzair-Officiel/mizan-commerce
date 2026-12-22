@@ -834,6 +834,10 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       (`drafts._freeze`) et l'imprime ; une facture de commande n'en porte pas, pour ne pas
       y écrire « prestation de services » par défaut.
 
+- [ ] L'API accepte le passage à payée d'une facture liée à une commande (seule l'interface
+      le masque, URS-096) ; avant de fermer cette voie côté serveur, identifier qui appelle
+      ce PATCH (flux commande payée ?).
+
 - [ ] Limites de formule (URS-100) : plusieurs boutons de création n'ont pas de garde côté
       client à la limite (actions rapides, états vides, « Nouvelle vente » depuis une fiche
       client, accueil d'une nouvelle boutique, /orders/new). Le serveur refuse (400), mais
