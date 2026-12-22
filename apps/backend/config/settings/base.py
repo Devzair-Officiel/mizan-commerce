@@ -358,6 +358,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.accounts.tasks.flush_expired_tokens',
         'schedule': crontab(hour=3, minute=0),
     },
+    # Connexions enregistrées par django-axes (IP, navigateur) au-delà de 90 jours.
+    'accounts-purge-access-logs-daily': {
+        'task': 'apps.accounts.tasks.purge_access_logs',
+        'schedule': crontab(hour=3, minute=15),
+    },
     # Toutes les heures : chaque boutique est traitée à son heure locale.
     'notes-automatic-reminders-hourly': {
         'task': 'apps.notes.tasks.run_automatic_reminders',
