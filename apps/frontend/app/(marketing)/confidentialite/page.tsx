@@ -105,6 +105,7 @@ function RetentionAndRights() {
         <li><strong>Adresse IP et navigateur des connexions</strong> : 90 jours.</li>
         <li><strong>Journaux techniques (dont les erreurs)</strong> : rotation automatique par volume, environ 50 Mo par service ; les lignes les plus anciennes sont écrasées.</li>
         <li><strong>Échanges avec le support</strong> : 3 ans après le dernier échange.</li>
+        <li><strong>Registre des demandes liées à vos droits</strong> : 5 ans, pour prouver qu&apos;elles ont été traitées. Il ne garde que la date, le type de demande, l&apos;identifiant du compte ou de la boutique et la suite donnée ; aucun contenu.</li>
       </ul>
 
       <h2>8. Cookies et stockage dans le navigateur</h2>

@@ -68,6 +68,7 @@ Google et OpenAI sont des sociétés américaines. Stripe traite les données de
 - **Adresse IP et navigateur des connexions** : 90 jours.
 - **Journaux techniques (dont les erreurs)** : rotation automatique par volume, environ 50 Mo par service ; les lignes les plus anciennes sont écrasées.
 - **Échanges avec le support** : 3 ans après le dernier échange.
+- **Registre des demandes liées à vos droits** : 5 ans, pour prouver qu'elles ont été traitées. Il ne garde que la date, le type de demande, l'identifiant du compte ou de la boutique et la suite donnée ; aucun contenu.
 
 ## 8. Cookies et stockage dans le navigateur
 
