@@ -430,14 +430,17 @@ async function checkFollowUps(page, locale, label) {
   const doubtful = rowWith(page, 'Audit douteuse');
   await collect(page, locale, doubtful);
   const group = doubtful.getByRole('radiogroup', { name: msg(locale, 'zakat.followup.choice_label'), exact: true });
-  const three = await appears(group) && await group.getByRole('radio').count() === 3
-    && await group.locator('[aria-checked="true"]').count() === 0;
+  const state = {
+    options: await appears(group) && await group.getByRole('radio').count() === 3,
+    unchecked: await group.locator('[aria-checked="true"]').count() === 0,
+  };
   await group.getByRole('radio').filter({ hasText: msg(locale, 'zakat.basis.opinion.doubtful.one_year.title') }).click();
-  const chosen = await appears(group.locator('[aria-checked="true"]').filter({ hasText: msg(locale, 'zakat.basis.opinion.doubtful.one_year.title') }));
+  state.chosen = await appears(group.locator('[aria-checked="true"]').filter({ hasText: msg(locale, 'zakat.basis.opinion.doubtful.one_year.title') }));
   await page.goto(`${BASE}/zakat`);
-  const card = await appears(homeTitle) && await appears(rowWith(page, 'Audit douteuse'));
-  report.check(three && chosen && card && await noOverflow(page),
-    `${label} : créance douteuse encaissée — trois options D4, aucune cochée, choix enregistré, carte « ${msg(locale, 'zakat.followup.home_title')} » à l'accueil`);
+  state.card = await appears(homeTitle) && await appears(rowWith(page, 'Audit douteuse'));
+  state.fits = await noOverflow(page);
+  report.check(Object.values(state).every(Boolean),
+    `${label} : créance douteuse encaissée — trois options D4, aucune cochée, choix enregistré, carte « ${msg(locale, 'zakat.followup.home_title')} » à l'accueil ${JSON.stringify(state)}`);
 }
 
 const browser = await launch();
