@@ -24,7 +24,7 @@ Documents de référence (à consulter selon le besoin, pas à charger systémat
 - `docs/fiche_technique_saas_commercants_ovh.md` — choix d'infra OVH
 - `docs/design_principles.md` — posture UX/UI + patterns canoniques (lire avant tout redesign d'écran)
 - `docs/zakat_referentiel.md` — règles, sources et textes de la zakat ; à lire avant toute modification du module
-- `docs/exploitation/` — déploiement (`deploiement.md`), sauvegardes (`sauvegardes.md`), Stripe (`stripe.md`)
+- `docs/exploitation/` — déploiement (`deploiement.md`), sauvegardes (`sauvegardes.md`), Stripe (`stripe.md`), demandes RGPD (`rgpd.md`)
 
 ## Commands
 

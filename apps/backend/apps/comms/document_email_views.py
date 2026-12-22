@@ -26,7 +26,7 @@ from .document_email_serializers import (
 from .throttles import DocumentEmailRateThrottle
 
 PERMISSIONS = (IsAuthenticated, HasInvoicesModule)
-CONFLICTS = ('not_issued', 'idempotency_key_reused')
+CONFLICTS = ('not_issued', 'customer_erased', 'idempotency_key_reused')
 
 
 def refusal(error: service.DocumentEmailError) -> Response:

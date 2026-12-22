@@ -69,14 +69,36 @@ def download_bytes(object_key: str) -> bytes:
         body.close()
 
 
-def delete_object(object_key: str) -> None:
+def delete_object(object_key: str) -> bool:
     """Supprime un fichier du bucket. Log l'erreur mais ne lève pas — usage
     typique: cleanup d'un fichier remplacé, où on ne veut pas faire échouer
-    l'upload réussi à cause d'un nettoyage qui rate."""
+    l'upload réussi à cause d'un nettoyage qui rate. Renvoie False sur échec."""
     if not object_key:
-        return
+        return True
     try:
         s3 = _get_s3_client()
         s3.delete_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=object_key)
     except Exception:
         logger.exception('Échec de la suppression S3 pour la clé %s', object_key)
+        return False
+    return True
+
+
+class StorageListError(Exception):
+    """Le bucket n'a pas pu être listé (droit de lister absent, réseau…)."""
+
+
+def list_object_keys(prefix: str) -> list[str]:
+    """Clés du bucket sous `prefix` (pagination comprise).
+
+    Lève `StorageListError` sur toute erreur : l'appelant décide de continuer
+    sans le balayage (suppression des données d'une boutique).
+    """
+    try:
+        s3 = _get_s3_client()
+        pages = s3.get_paginator('list_objects_v2').paginate(
+            Bucket=settings.AWS_STORAGE_BUCKET_NAME, Prefix=prefix,
+        )
+        return [item['Key'] for page in pages for item in page.get('Contents', [])]
+    except Exception as exc:
+        raise StorageListError(type(exc).__name__) from exc

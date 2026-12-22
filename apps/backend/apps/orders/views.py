@@ -56,7 +56,9 @@ class OrderListCreateView(generics.ListAPIView):
         customer = None
         if d.get('customer'):
             try:
-                customer = Customer.objects.get(pk=d['customer'], shop=shop)
+                customer = Customer.objects.get(
+                    pk=d['customer'], shop=shop, erased_at__isnull=True
+                )
             except Customer.DoesNotExist:
                 return Response({'customer': 'Client introuvable.'}, status=status.HTTP_400_BAD_REQUEST)  # noqa: E501
 

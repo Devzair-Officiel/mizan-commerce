@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import F
 
 from apps.customers.models import Customer
+from apps.customers.services import lock_active_customer
 from apps.shops.models import Shop
 
 from .models import LoyaltyCard, LoyaltyProgram, LoyaltyTransaction
@@ -15,8 +16,17 @@ def get_or_create_program(shop: Shop) -> LoyaltyProgram:
 
 
 def get_or_create_card(shop: Shop, customer: Customer) -> LoyaltyCard:
+    if customer.shop_id != shop.pk or customer.is_erased:
+        raise ValueError('Client introuvable.')
     card, _ = LoyaltyCard.objects.get_or_create(shop=shop, customer=customer)
     return card
+
+
+def _lock_customer(card: LoyaltyCard) -> None:
+    """Client verrouillé avant la carte (ordre de l'effacement) : la note d'un
+    mouvement n'est jamais écrite pour un client effacé entre-temps."""
+    if not lock_active_customer(card.customer_id, card.shop_id):
+        raise ValueError('Client introuvable.')
 
 
 @transaction.atomic
@@ -30,6 +40,7 @@ def earn_points(
 ) -> LoyaltyTransaction:
     if points <= 0:
         raise ValueError('Le nombre de points à accorder doit être positif.')
+    _lock_customer(card)
     LoyaltyCard.objects.filter(pk=card.pk).update(
         points_balance=F('points_balance') + points,
         total_points_earned=F('total_points_earned') + points,
@@ -83,6 +94,7 @@ def adjust_points(
 ) -> LoyaltyTransaction:
     if delta == 0:
         raise ValueError('Le delta ne peut pas être nul.')
+    _lock_customer(card)
     qs = LoyaltyCard.objects.filter(pk=card.pk)
     if delta < 0:
         qs = qs.filter(points_balance__gte=-delta)

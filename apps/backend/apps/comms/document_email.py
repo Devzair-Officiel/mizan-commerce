@@ -23,6 +23,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied
 
+from apps.customers.services import lock_active_customer
 from apps.invoices.models import Invoice
 from apps.quotes.models import Quote
 from apps.shops.models import Shop
@@ -64,6 +65,7 @@ INTERRUPTED = 'interrupted'
 
 ERRORS = {
     'not_issued': "Ce document n'est pas émis : il ne s'envoie pas par e-mail.",
+    'customer_erased': "Le client de ce document a été effacé : il ne reçoit plus d'e-mail.",  # noqa: E501
     'idempotency_key_reused': (
         'Cette clé a déjà servi à un autre envoi : rechargez la page.'
     ),
@@ -350,8 +352,14 @@ def queue_email(
 
     kind = request['document_kind']
     with transaction.atomic():
-        Shop.objects.select_for_update().only('pk').get(pk=shop.pk)
         document = load_document(shop, kind, request['document_id'])
+        # Client verrouillé en premier (ordre de l'effacement) : un envoi
+        # concurrent passe avant l'effacement, qui le supprime, ou après, refusé.
+        if document.customer_id and not lock_active_customer(
+            document.customer_id, shop.pk
+        ):
+            raise DocumentEmailError('customer_erased')
+        Shop.objects.select_for_update().only('pk').get(pk=shop.pk)
         if key is not None:
             replayed = DocumentEmail.objects.filter(shop=shop, idempotency_key=key)
             if (email := replayed.first()) is not None:

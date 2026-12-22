@@ -30,7 +30,9 @@ class _OrdersPeriodQuery(serializers.Serializer):
 
     def validate_customer(self, value) -> Customer:
         # Client d'une autre boutique : même réponse qu'un identifiant inconnu.
-        customer = Customer.objects.filter(pk=value, shop=self.context['shop']).first()
+        customer = Customer.objects.filter(
+            pk=value, shop=self.context['shop'], erased_at__isnull=True,
+        ).first()
         if customer is None:
             raise serializers.ValidationError('Client introuvable.')
         return customer

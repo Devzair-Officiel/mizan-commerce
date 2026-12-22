@@ -27,6 +27,7 @@ class CustomerSerializer(serializers.ModelSerializer):
     paid_amount = serializers.SerializerMethodField()
     phone_display = serializers.SerializerMethodField()
     display_name = serializers.CharField(read_only=True)
+    is_erased = serializers.BooleanField(read_only=True)
     # Saisie libre (« 123 456 789 ») : normalisée par `validate_siren`.
     siren = serializers.CharField(required=False, allow_blank=True, max_length=20)
 
@@ -47,7 +48,10 @@ class CustomerSerializer(serializers.ModelSerializer):
         shop = self.context.get('shop')
         if shop is None:
             return value
-        qs = Customer.objects.filter(shop=shop, name__iexact=value)
+        # Même portée que la contrainte : les clients effacés n'occupent aucun nom.
+        qs = Customer.objects.filter(
+            shop=shop, name__iexact=value, erased_at__isnull=True
+        )
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
@@ -71,7 +75,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             'id', 'name', 'first_name', 'display_name', 'phone', 'phone_display', 'email',  # noqa: E501
             'address_line', 'city', 'postal_code', 'country',
             'customer_type', 'siren',
-            'notes', 'is_active',
+            'notes', 'is_active', 'is_erased',
             'order_count', 'pending_amount', 'paid_amount', 'last_order_at',
             'created_at', 'updated_at',
         )
@@ -85,6 +89,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
     last_order_at = serializers.DateTimeField(read_only=True)
     phone_display = serializers.SerializerMethodField()
     display_name = serializers.CharField(read_only=True)
+    is_erased = serializers.BooleanField(read_only=True)
 
     def get_phone_display(self, obj: Customer) -> str:
         return format_phone_display(obj.phone)
@@ -99,7 +104,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
         model = Customer
         fields = (
             'id', 'name', 'first_name', 'display_name', 'phone', 'phone_display',
-            'email', 'city', 'customer_type', 'is_active',
+            'email', 'city', 'customer_type', 'is_active', 'is_erased',
             'created_at',
             'order_count', 'pending_amount', 'paid_amount', 'last_order_at',
         )

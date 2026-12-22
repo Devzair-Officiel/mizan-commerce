@@ -1,7 +1,12 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+
+from apps.customers.models import Customer
+
 from .models import Order, OrderItem
+
+CUSTOMER_NOT_FOUND = 'Client introuvable.'
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -50,11 +55,23 @@ class OrderSerializer(serializers.ModelSerializer):
     customer_first_name = serializers.CharField(source='customer.first_name', read_only=True)  # noqa: E501
     customer_phone = serializers.CharField(source='customer.phone', read_only=True)
     customer_city = serializers.CharField(source='customer.city', read_only=True)
+    customer_is_erased = serializers.BooleanField(source='customer.is_erased', read_only=True)  # noqa: E501
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     payment_status_display = serializers.CharField(source='get_payment_status_display', read_only=True)  # noqa: E501
     invoice = OrderInvoiceSummarySerializer(read_only=True)
     created_by_name = serializers.SerializerMethodField()
     updated_by_name = serializers.SerializerMethodField()
+
+    def validate_customer(self, customer: Customer | None) -> Customer | None:
+        # Modification seulement (la création passe par la vue) : un client de
+        # cette boutique, jamais un client effacé.
+        if customer is not None and (
+            self.instance is None
+            or customer.shop_id != self.instance.shop_id
+            or customer.is_erased
+        ):
+            raise serializers.ValidationError(CUSTOMER_NOT_FOUND)
+        return customer
 
     def get_created_by_name(self, obj: Order) -> str | None:
         if obj.created_by_id is None:
@@ -72,6 +89,7 @@ class OrderSerializer(serializers.ModelSerializer):
             'id', 'order_number', 'status', 'status_display',
             'payment_status', 'payment_status_display',
             'customer', 'customer_name', 'customer_first_name', 'customer_phone', 'customer_city',  # noqa: E501
+            'customer_is_erased',
             'subtotal', 'discount_amount', 'shipping_amount', 'total_amount', 'amount_paid',  # noqa: E501
             'stock_reserved', 'created_by_name', 'updated_by_name',
             'items', 'invoice', 'created_at', 'updated_at', 'cancelled_at',
@@ -81,10 +99,15 @@ class OrderSerializer(serializers.ModelSerializer):
             'stock_reserved', 'created_by_name', 'updated_by_name',
             'created_at', 'updated_at', 'cancelled_at',
         )
+        # Même message pour un id inconnu que pour le client d'une autre boutique.
+        extra_kwargs = {
+            'customer': {'error_messages': {'does_not_exist': CUSTOMER_NOT_FOUND}}
+        }
 
 
 class OrderListSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source='customer.display_name', read_only=True)  # noqa: E501
+    customer_is_erased = serializers.BooleanField(source='customer.is_erased', read_only=True)  # noqa: E501
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     payment_status_display = serializers.CharField(source='get_payment_status_display', read_only=True)  # noqa: E501
     item_count = serializers.SerializerMethodField()
@@ -104,7 +127,7 @@ class OrderListSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'order_number', 'status', 'status_display',
             'payment_status', 'payment_status_display',
-            'customer', 'customer_name',
+            'customer', 'customer_name', 'customer_is_erased',
             'total_amount', 'amount_paid',
             'item_count', 'items_preview', 'created_at',
         )

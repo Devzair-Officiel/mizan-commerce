@@ -118,6 +118,10 @@ AXES_LOCKOUT_PARAMETERS = [['username', 'ip_address']]
 # Adresse du visiteur, même clé que la limitation de DRF (dernière entrée de
 # X-Forwarded-For, IPv6 par /64) : REMOTE_ADDR est celle du conteneur Next.js.
 AXES_CLIENT_IP_CALLABLE = 'apps.core.throttling.axes_client_ip'
+# Silencieux : sinon axes journalise au démarrage de chaque commande (sur la sortie
+# standard en production, où passe l'archive d'`export_shop_data`) et, à chaque
+# échec de connexion, l'identifiant, l'adresse IP et le navigateur.
+AXES_VERBOSE = False
 
 # reCAPTCHA v3 — désactivé si la clé secrète est vide (dev / tests).
 RECAPTCHA_SECRET_KEY = os.environ.get('RECAPTCHA_SECRET_KEY', '')
