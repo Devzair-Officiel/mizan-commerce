@@ -127,7 +127,7 @@ export default function CgvPage() {
       <main className="wrap" lang="fr" dir="ltr">
         <article className="legal">
           <h1>Conditions générales de vente et d&apos;utilisation</h1>
-          <p>Dernière mise à jour : 25 octobre 2026</p>
+          <p>Dernière mise à jour : 22 décembre 2026</p>
           <ServiceAndAccount />
           <PricesAndBilling />
           <ServiceCommitments />

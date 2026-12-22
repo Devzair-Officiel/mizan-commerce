@@ -17,7 +17,7 @@ export default function MentionsLegalesPage() {
       <main className="wrap" lang="fr" dir="ltr">
         <article className="legal">
           <h1>Mentions légales</h1>
-          <p>Dernière mise à jour : 25 octobre 2026</p>
+          <p>Dernière mise à jour : 22 décembre 2026</p>
 
           <h2>Éditeur</h2>
           <p>Le site mizan-commerce.com et l&apos;application {LEGAL.product} sont édités par :</p>

@@ -1,13 +1,13 @@
 # Conditions générales de vente et d'utilisation
 
-Dernière mise à jour : 25 octobre 2026
+Dernière mise à jour : 22 décembre 2026
 
 <!-- Source de apps/frontend/app/(marketing)/cgv/page.tsx — modifier les deux ensemble.
      À faire relire par un juriste : articles 14, 16, 17 et 19. -->
 
 ## 1. Éditeur et objet
 
-Mizan est un service en ligne de gestion pour les commerçants : stock, commandes, clients, factures, zakat commerciale, entre autres. Il est édité par Aurélien BOUDON, entrepreneur individuel (EI), exerçant sous le nom commercial HYPEDESIGN. Ses coordonnées complètes figurent dans les [mentions légales](/mentions-legales).
+Mizan est un service en ligne de gestion pour les commerçants : stock, commandes, clients, factures, zakat commerciale, entre autres. Il est édité par Houd Boudounne, entrepreneur individuel (EI), exerçant sous le nom commercial Devzair. Ses coordonnées complètes figurent dans les [mentions légales](/mentions-legales).
 
 Ces conditions encadrent l'utilisation de Mizan et la souscription de ses formules.
 
