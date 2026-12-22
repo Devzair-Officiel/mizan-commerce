@@ -164,6 +164,7 @@ async function checkReopen(page, locale, label, state) {
   state.replies = [[409, { detail: 'reused', code: 'idempotency_key_reused' }]];
   const sheet = await fromMenu(page, locale);
   await ready(sheet);
+  await field(sheet, 'to').fill('client.audit@example.com');
   await page.locator('[data-email-submit]').click();
   const reused = t(locale, 'error', { code: 'idempotency_key_reused' });
   const shown = await page.locator('[data-sonner-toast]').filter({ hasText: reused }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
