@@ -1,7 +1,12 @@
 import uuid
 from django.db import models
+from django.db.models import Q
 from django.db.models.functions import Lower
 from apps.shops.models import Shop
+
+# Nom d'un client effacé (`erase_customer`) et de sa trace dans le journal ;
+# l'interface affiche un libellé traduit d'après `is_erased`.
+ERASED_CUSTOMER_NAME = 'Client supprimé'
 
 
 def format_display_name(first_name: str, name: str) -> str:
@@ -30,6 +35,9 @@ class Customer(models.Model):
     country = models.CharField(max_length=2, blank=True)
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+    # Effacement RGPD (`erase_customer`) : identité vidée, nom remplacé ; le client
+    # reste pour ses commandes et sa fiche de fidélité, hors listes et recherche.
+    erased_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -40,12 +48,20 @@ class Customer(models.Model):
             models.Index(fields=['shop', 'phone']),
         ]
         constraints = [
-            models.UniqueConstraint(Lower('name'), 'shop', name='unique_customer_name_per_shop'),  # noqa: E501
+            # Les clients effacés portent tous le même nom : hors contrainte.
+            models.UniqueConstraint(
+                Lower('name'), 'shop', condition=Q(erased_at__isnull=True),
+                name='unique_customer_name_per_shop',
+            ),
         ]
         ordering = ['name', 'first_name']
 
     def __str__(self):
         return f'{self.display_name} ({self.shop})'
+
+    @property
+    def is_erased(self) -> bool:
+        return self.erased_at is not None
 
     @property
     def display_name(self) -> str:

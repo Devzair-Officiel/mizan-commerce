@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Iterable, TypedDict
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import phonenumbers
@@ -56,6 +57,25 @@ def name_search(query: str, prefix: str = '') -> Q:
     return condition
 
 
+def lock_active_customer(customer_id: UUID, shop_id: UUID) -> bool:
+    """Verrouille le client jusqu'à la fin de la transaction en cours ; False s'il
+    a été effacé entre-temps ou n'est pas un client de la boutique.
+
+    À appeler dans la transaction qui rattache une écriture au client, avant toute
+    autre ligne verrouillée (document, commande…) : l'effacement prend le client
+    en premier, puis ses écritures. L'effacement (FOR UPDATE) attend la fin de
+    l'écriture, ou l'écriture attend la fin de l'effacement et voit `erased_at`.
+    FOR NO KEY UPDATE : n'attend pas les clés étrangères posées par les autres
+    écritures.
+    """
+    erased = (
+        Customer.objects.select_for_update(no_key=True)
+        .filter(pk=customer_id, shop_id=shop_id)
+        .values_list('erased_at', flat=True)
+    )
+    return list(erased) == [None]
+
+
 class InvalidPhoneNumber(ValueError):
     """Numéro qui ne correspond à aucun numéro attribuable."""
 
@@ -100,8 +120,10 @@ def customers_with_stats(shop) -> QuerySet[Customer]:
     """Clients de la boutique annotés de leurs chiffres (commandes annulées exclues).
 
     `has_orders` sert au tri : les clients sans commande restent en fin de liste.
+    Les clients effacés (`erase_customer`) sont exclus : listes, recherche, fiche
+    et réactivation.
     """
-    return Customer.objects.filter(shop=shop).annotate(
+    return Customer.objects.filter(shop=shop, erased_at__isnull=True).annotate(
         order_count=Count('orders', filter=_NOT_CANCELLED, distinct=True),
         pending_amount=Coalesce(
             Sum(
@@ -172,7 +194,7 @@ def build_customer_facets(
 
 def build_customers_summary(shop, now: datetime | None = None) -> dict:
     """Indicateurs de la page Clients : actifs, à encaisser, nouveaux ce mois-ci."""
-    customers = Customer.objects.filter(shop=shop)
+    customers = Customer.objects.filter(shop=shop, erased_at__isnull=True)
     # Somme en Python : un agrégat ne peut pas porter sur l'annotation `pending_amount`.
     pending = list(
         customers_with_stats(shop).filter(pending_amount__gt=0)
@@ -485,7 +507,7 @@ def export_customer_activity(
     AuditLog.objects.create(
         shop_id=shop.id, user=user, action='customer_activity_export',
         model_name='Customer', object_id=str(customer.id),
-        object_repr=customer.display_name[:200],
+        object_repr='Client',
         changes={
             'format': 'csv', 'types': selected, 'pending': pending_only, 'rows': rows,
             'from': date_from.isoformat() if date_from else None,

@@ -110,7 +110,7 @@ class CustomerActivityView(APIView):
     def get(self, request: Request, pk) -> Response:
         shop = get_shop(request.user)
         try:
-            customer = Customer.objects.get(pk=pk, shop=shop)
+            customer = Customer.objects.get(pk=pk, shop=shop, erased_at__isnull=True)
         except Customer.DoesNotExist:
             return Response({'detail': 'Client introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
 
@@ -140,7 +140,9 @@ class CustomerActivityView(APIView):
 
 def _export_filters(request: Request, pk) -> tuple[Customer, dict]:
     """Client de la boutique (404 sinon) et filtres validés de l'export (400 sinon)."""
-    customer = get_object_or_404(Customer, pk=pk, shop=get_shop(request.user))
+    customer = get_object_or_404(
+        Customer, pk=pk, shop=get_shop(request.user), erased_at__isnull=True,
+    )
     query = ActivityExportQuerySerializer(data=request.query_params)
     query.is_valid(raise_exception=True)
     return customer, query.validated_data
