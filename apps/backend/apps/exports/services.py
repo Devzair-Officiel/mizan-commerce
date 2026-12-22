@@ -365,7 +365,7 @@ def log_statement_export(
     return AuditLog.objects.create(
         shop_id=dataset.shop.id, user=user, action='customer_activity_export',
         model_name='Customer', object_id=str(customer.id),
-        object_repr=customer.display_name[:200],
+        object_repr='Client',
         changes={
             'format': export_format,
             'pending': filters.due,

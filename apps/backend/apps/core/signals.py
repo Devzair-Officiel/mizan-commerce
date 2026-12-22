@@ -49,14 +49,16 @@ def log_stock_movement(sender, instance, created: bool, **kwargs) -> None:
 
 @receiver(post_delete, sender='customers.Customer')
 def log_customer_delete(sender, instance, **kwargs) -> None:
+    # Jamais le nom : la trace d'un client supprimé ne doit pas le garder.
+    from apps.customers.models import ERASED_CUSTOMER_NAME
     _log(
         shop_id=instance.shop_id,
         user=None,
         action='customer_delete',
         model_name='Customer',
         obj_id=instance.pk,
-        obj_repr=str(instance),
-        changes={'name': instance.name},
+        obj_repr=ERASED_CUSTOMER_NAME,
+        changes={},
     )
 
 
