@@ -6,12 +6,14 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q, QuerySet, Sum
 from django.utils import timezone
 from django.http import QueryDict
 from rest_framework.exceptions import ValidationError
 
 from apps.core.permissions import MODULE_REMINDERS
+from apps.customers.services import lock_active_customer
 from apps.orders.models import Order
 from apps.shops.models import Shop, ShopMember
 from apps.subscriptions.permissions import shop_has_feature
@@ -188,7 +190,9 @@ def create_unpaid_followups(
 ) -> int:
     """Une relance par commande non annulée, avec un client, non soldée depuis
     `unpaid_followup_days` jours, sans relance en attente pour cette commande.
-    Une seule fois par commande : terminée ou supprimée, elle n'est pas recréée."""
+    Une seule fois par commande : terminée ou supprimée, elle n'est pas recréée.
+    Jamais pour un client effacé : l'effacement a supprimé ses relances, la
+    commande n'en a plus aucune trace."""
     if not config.unpaid_followup_enabled:
         return 0
     pending_followup = Reminder.objects.filter(
@@ -199,6 +203,7 @@ def create_unpaid_followups(
         Order.objects.filter(
             shop=shop,
             customer__isnull=False,
+            customer__erased_at__isnull=True,
             payment_status__in=('unpaid', 'partial'),
             created_at__lte=now - timedelta(days=config.unpaid_followup_days),
         )
@@ -209,20 +214,24 @@ def create_unpaid_followups(
     )
     created = 0
     for order in orders:
-        _, is_new = Reminder.objects.get_or_create(
-            shop=shop,
-            auto_key=f'unpaid:{order.pk}',
-            defaults={
-                'title': text(
-                    language, 'unpaid_title', name=order.customer.display_name,
-                ),
-                'category': 'customer_followup',
-                'due_at': now,
-                'customer': order.customer,
-                'order': order,
-                'is_automatic': True,
-            },
-        )
+        with transaction.atomic():
+            # Client effacé depuis la lecture : rien n'est créé.
+            if not lock_active_customer(order.customer_id, shop.pk):
+                continue
+            _, is_new = Reminder.objects.get_or_create(
+                shop=shop,
+                auto_key=f'unpaid:{order.pk}',
+                defaults={
+                    'title': text(
+                        language, 'unpaid_title', name=order.customer.display_name,
+                    ),
+                    'category': 'customer_followup',
+                    'due_at': now,
+                    'customer': order.customer,
+                    'order': order,
+                    'is_automatic': True,
+                },
+            )
         created += is_new
     return created
 

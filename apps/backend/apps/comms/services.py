@@ -24,6 +24,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.customers.models import Customer
+from apps.customers.services import lock_active_customer
 from apps.orders.models import Order
 from apps.orders.services import filter_due
 
@@ -295,6 +296,19 @@ def update_message_settings(
     return settings
 
 
+def update_prepared_message(prepared: PreparedMessage, message: str) -> bool:
+    """Texte d'un message encore « préparé », par mise à jour conditionnelle :
+    False si la ligne a changé de statut ou a disparu (effacement du client), et
+    un message supprimé n'est jamais recréé."""
+    return bool(
+        PreparedMessage.objects.filter(
+            pk=prepared.pk,
+            shop_id=prepared.shop_id,
+            status=PreparedMessage.Status.PREPARED,
+        ).update(message=message, updated_at=timezone.now())
+    )
+
+
 @transaction.atomic
 def prepare_message(
     *,
@@ -325,11 +339,18 @@ def prepare_message(
         if customer is None:
             customer = order.customer
     elif context_type == PreparedMessage.ContextType.CUSTOMER and context_id and customer is None:  # noqa: E501
-        customer = Customer.objects.filter(shop=shop, id=context_id).first()
+        customer = Customer.objects.filter(
+            shop=shop, id=context_id, erased_at__isnull=True
+        ).first()
         if customer is None:
             raise ValueError('Client introuvable.')
 
-    if customer is not None and customer.shop_id != shop.id:
+    # Verrou du client : un effacement en cours termine avant l'écriture.
+    if customer is not None and (
+        customer.shop_id != shop.id
+        or customer.is_erased
+        or not lock_active_customer(customer.pk, shop.id)
+    ):
         raise ValueError('Client introuvable.')
 
     if custom_message and custom_message.strip():

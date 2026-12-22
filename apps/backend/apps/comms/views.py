@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import filters, generics, status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -34,6 +36,7 @@ from .services import (  # noqa: E402
     preview,
     resolve_language,
     update_message_settings,
+    update_prepared_message,
 )
 
 
@@ -72,7 +75,9 @@ class PreparedMessageListCreateView(generics.ListCreateAPIView):
 
         customer = None
         if customer_id := data.get('customer_id'):
-            customer = Customer.objects.filter(shop=shop, id=customer_id).first()
+            customer = Customer.objects.filter(
+                shop=shop, id=customer_id, erased_at__isnull=True
+            ).first()
             if customer is None:
                 return Response(
                     {'detail': 'Client introuvable.'},
@@ -126,7 +131,13 @@ class PreparedMessageDetailView(generics.RetrieveUpdateDestroyAPIView):
             )
         serializer = self.get_serializer(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        message = serializer.validated_data.get('message', instance.message)
+        # Pas de save() : sur une ligne supprimée entre-temps, il la recréerait.
+        # Relecture dans la même transaction : la ligne ne peut plus disparaître.
+        with transaction.atomic():
+            if not update_prepared_message(instance, message):
+                raise NotFound()
+            instance.refresh_from_db()
         return Response(PreparedMessageSerializer(instance).data)
 
 
@@ -225,7 +236,9 @@ class MessageComposeView(APIView):
             if order is None:
                 return Response({'detail': 'Commande introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
         if data.get('customer_id'):
-            customer = Customer.objects.filter(shop=shop, id=data['customer_id']).first()  # noqa: E501
+            customer = Customer.objects.filter(
+                shop=shop, id=data['customer_id'], erased_at__isnull=True
+            ).first()
             if customer is None:
                 return Response({'detail': 'Client introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
         template_type, message = compose(

@@ -18,12 +18,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.core.audit import log_action
+from apps.customers.models import Customer
 from apps.invoices.drafts import (
     BUYER_FIELDS,
     OPERATION_BY_CATALOG,
     SELLER_FIELDS,
     DraftConflictError,
-    _customer,
+    _locked_customer,
     _refresh_totals,
     _set_buyer,
     create_draft_invoice,
@@ -72,12 +73,13 @@ class QuoteStateError(Exception):
     """Le devis n'est pas dans le statut qu'exige l'opération (réponse 409)."""
 
 
-def _apply(quote: Quote, data: Mapping[str, Any]) -> None:
+def _apply(quote: Quote, data: Mapping[str, Any], customer: Customer | None) -> None:
+    """`customer` : résolu et verrouillé avant par `_locked_customer`."""
     for field in DRAFT_FIELDS:
         if field in data:
             setattr(quote, field, data[field])
     if 'customer' in data:
-        _set_buyer(quote, _customer(quote.shop, data['customer']))
+        _set_buyer(quote, customer)
 
 
 def _build_lines(quote: Quote, rows: Sequence[Mapping[str, Any]]) -> list[QuoteLine]:
@@ -100,6 +102,7 @@ def _build_lines(quote: Quote, rows: Sequence[Mapping[str, Any]]) -> list[QuoteL
 @transaction.atomic
 def create_draft_quote(shop: Shop, data: Mapping[str, Any]) -> Quote:
     """Brouillon sans numéro ; délai de paiement et nature pris sur la boutique."""
+    customer = _locked_customer(shop, data)
     quote = Quote(
         shop=shop,
         status=Quote.STATUS_DRAFT,
@@ -109,7 +112,7 @@ def create_draft_quote(shop: Shop, data: Mapping[str, Any]) -> Quote:
         operation_category=OPERATION_BY_CATALOG.get(shop.catalog_kind, 'services'),
         payment_terms_days=shop.default_payment_terms_days,
     )
-    _apply(quote, data)
+    _apply(quote, data, customer)
     lines = _build_lines(quote, data.get('lines', []))
     _refresh_totals(quote, lines)
     quote.save()
@@ -129,7 +132,9 @@ def update_draft_quote(
     quote: Quote, data: Mapping[str, Any], expected_updated_at: datetime
 ) -> Quote:
     """Concurrence optimiste, comme un brouillon de facture : la mise à jour
-    conditionnelle verrouille la ligne ; `lines`, si présent, remplace tout."""
+    conditionnelle verrouille la ligne ; `lines`, si présent, remplace tout. Le
+    nouveau client est verrouillé avant la ligne du devis."""
+    customer = _locked_customer(quote.shop, data)
     claimed = Quote.objects.filter(
         pk=quote.pk,
         shop_id=quote.shop_id,
@@ -139,7 +144,7 @@ def update_draft_quote(
     if not claimed:
         _raise_stale(quote)
     quote = Quote.objects.select_related('shop').get(pk=quote.pk)
-    _apply(quote, data)
+    _apply(quote, data, customer)
     if 'lines' in data:
         QuoteLine.objects.filter(quote=quote).delete()
         lines = _build_lines(quote, data['lines'])
@@ -343,7 +348,9 @@ def convert_quote_to_invoice(quote: Quote, user: Any) -> Invoice:
     Le brouillon est créé, puis la transition le rattache au devis par une mise à
     jour conditionnelle (`accepted`, sans facture). Si elle ne touche aucune ligne
     (devis déjà converti, conversion concurrente, autre statut), l'exception annule
-    la transaction : aucun brouillon orphelin, jamais deux factures.
+    la transaction : aucun brouillon orphelin, jamais deux factures. Le client
+    est verrouillé en premier, par `create_draft_invoice`, avant la facture puis
+    le devis : un client effacé entre-temps est refusé.
     """
     quote = Quote.objects.select_related('shop').get(pk=quote.pk, shop_id=quote.shop_id)
     invoice = create_draft_invoice(quote.shop, _invoice_data(quote))

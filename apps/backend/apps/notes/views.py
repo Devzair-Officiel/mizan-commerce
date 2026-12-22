@@ -1,14 +1,19 @@
+from uuid import UUID
+
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import generics, filters, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.permissions import HasModulePermission, IsShopAdmin, get_member, get_shop
+from apps.customers.services import lock_active_customer
 from .models import Note, Reminder
 from .serializers import (
-    AssigneeSerializer, NoteSerializer, ReminderSerializer, ReminderSettingsSerializer,
+    ORDER_CUSTOMER_ERASED, AssigneeSerializer, NoteSerializer, ReminderSerializer,
+    ReminderSettingsSerializer,
 )
 from .services import (
     REMINDER_SCOPES, assignable_members, delete_reminder, filter_reminders,
@@ -17,6 +22,54 @@ from .services import (
 
 # Rappels : propriétaire et administrateurs, employés à qui le module est accordé.
 HasRemindersModule = HasModulePermission.for_module('reminders')
+
+
+def _linked_customers(serializer) -> set[UUID]:
+    """Clients de la ligne, avant et après : directs ou par la commande."""
+    instance, data = serializer.instance, serializer.validated_data
+    ids = set()
+    if (customer := data.get('customer')) is not None:
+        ids.add(customer.pk)
+    if (order := data.get('order')) is not None:
+        ids.add(order.customer_id)
+    if instance is not None:
+        ids.add(instance.customer_id)
+        if instance.order_id:
+            ids.add(instance.order.customer_id)
+    return ids - {None}
+
+
+def _save_attached(serializer, **kwargs) -> None:
+    """Enregistre une note ou un rappel sous le verrou de ses clients (ancien et
+    nouveau, directs ou par la commande), pris avant la ligne comme le fait
+    l'effacement. Une ligne supprimée entre-temps répond 404 : `save()` ne la
+    recrée jamais. Puis un client effacé entre la validation et l'écriture est
+    refusé, direct ou par la commande à laquelle la ligne reste rattachée."""
+    instance, data = serializer.instance, serializer.validated_data
+    shop_id = instance.shop_id if instance is not None else kwargs['shop'].pk
+    customer = data.get('customer', getattr(instance, 'customer', None))
+    order = data.get('order', getattr(instance, 'order', None))
+    with transaction.atomic():
+        erased = {
+            customer_id
+            for customer_id in sorted(_linked_customers(serializer))
+            if not lock_active_customer(customer_id, shop_id)
+        }
+        if instance is not None:
+            rows = type(instance).objects.select_for_update().filter(pk=instance.pk, shop_id=shop_id)  # noqa: E501
+            if not rows.values_list('pk', flat=True):
+                raise NotFound()
+        if customer is not None and customer.pk in erased:
+            raise ValidationError({'customer': ['Client introuvable.']})
+        if order is not None and order.customer_id in erased:
+            raise ValidationError({'order': [ORDER_CUSTOMER_ERASED]})
+        serializer.save(**kwargs)
+
+
+def _locked_reminder(shop_id, pk) -> Reminder | None:
+    """Rappel relu sous verrou, dans la transaction de l'appelant ; None s'il a
+    disparu entre-temps (effacement du client) : 404, jamais d'écriture."""
+    return Reminder.objects.select_for_update().exclude(status='dismissed').filter(pk=pk, shop_id=shop_id).first()  # noqa: E501
 
 
 class NoteListCreateView(generics.ListCreateAPIView):
@@ -41,7 +94,7 @@ class NoteListCreateView(generics.ListCreateAPIView):
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(shop=get_shop(self.request.user), author=self.request.user)
+        _save_attached(serializer, shop=get_shop(self.request.user), author=self.request.user)  # noqa: E501
 
 
 class NoteDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -55,6 +108,9 @@ class NoteDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return Note.objects.filter(shop=get_shop(self.request.user))
+
+    def perform_update(self, serializer):
+        _save_attached(serializer)
 
 
 class ReminderListCreateView(generics.ListCreateAPIView):
@@ -83,7 +139,7 @@ class ReminderListCreateView(generics.ListCreateAPIView):
         return qs.select_related('author', 'customer', 'order', 'assigned_to__user')
 
     def perform_create(self, serializer):
-        serializer.save(shop=get_shop(self.request.user), author=self.request.user)
+        _save_attached(serializer, shop=get_shop(self.request.user), author=self.request.user)  # noqa: E501
 
 
 class ReminderSummaryView(APIView):
@@ -111,19 +167,24 @@ class ReminderDetailView(generics.RetrieveUpdateDestroyAPIView):
         # Un rappel automatique supprimé reste en base (`dismissed`) : introuvable.
         return Reminder.objects.filter(shop=get_shop(self.request.user)).exclude(status='dismissed')  # noqa: E501
 
+    def perform_update(self, serializer):
+        _save_attached(serializer)
+
+    @transaction.atomic
     def perform_destroy(self, instance):
-        delete_reminder(instance)
+        if (reminder := _locked_reminder(instance.shop_id, instance.pk)) is None:
+            raise NotFound()
+        delete_reminder(reminder)
 
 
 class ReminderDoneView(APIView):
     """Marque un rappel comme terminé."""
     permission_classes = (IsAuthenticated, HasRemindersModule)
 
+    @transaction.atomic
     def post(self, request, pk):
         shop = get_shop(request.user)
-        try:
-            reminder = Reminder.objects.exclude(status='dismissed').get(pk=pk, shop=shop)  # noqa: E501
-        except Reminder.DoesNotExist:
+        if (reminder := _locked_reminder(shop.pk, pk)) is None:
             return Response({'detail': 'Rappel introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
         reminder.status = 'done'
         reminder.done_at = timezone.now()
@@ -135,11 +196,10 @@ class ReminderReopenView(APIView):
     """Remet un rappel en attente."""
     permission_classes = (IsAuthenticated, HasRemindersModule)
 
+    @transaction.atomic
     def post(self, request, pk):
         shop = get_shop(request.user)
-        try:
-            reminder = Reminder.objects.exclude(status='dismissed').get(pk=pk, shop=shop)  # noqa: E501
-        except Reminder.DoesNotExist:
+        if (reminder := _locked_reminder(shop.pk, pk)) is None:
             return Response({'detail': 'Rappel introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
         reminder.status = 'pending'
         reminder.done_at = None

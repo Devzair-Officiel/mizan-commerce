@@ -10,6 +10,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.customers.erasure import erase_customer
 from apps.orders.factories import OrderFactory
 from apps.orders.models import Order
 from apps.shops.models import Shop
@@ -102,6 +103,14 @@ class UnpaidFollowupTest(TestCase):
         self.assertEqual((listed, detail.status_code), (0, status.HTTP_404_NOT_FOUND))
         reopen = client.post(reverse('reminder-reopen', kwargs={'pk': reminder.pk}))
         self.assertEqual(reopen.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_not_recreated_after_the_customer_is_erased(self):
+        run_automatic_reminders(NOW)
+        # L'effacement supprime la relance : la tâche suivante ne la recrée pas.
+        erase_customer(self.shop.pk, self.customer.pk)
+        self.assertFalse(self.followups().exists())
+        run_automatic_reminders(NOW + timedelta(hours=1))
+        self.assertFalse(self.followups().exists())
 
     def test_not_recreated_after_done(self):
         run_automatic_reminders(NOW)

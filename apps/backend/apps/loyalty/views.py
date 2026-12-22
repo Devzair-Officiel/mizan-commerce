@@ -79,10 +79,14 @@ class LoyaltyCardTransactionListView(APIView):
 
 
 def _get_card_or_404(shop, pk) -> tuple[LoyaltyCard | None, Response | None]:
+    """Carte d'un mouvement de points : jamais celle d'un client effacé."""
     try:
-        return LoyaltyCard.objects.get(pk=pk, shop=shop), None
+        card = LoyaltyCard.objects.select_related('customer').get(pk=pk, shop=shop)
     except LoyaltyCard.DoesNotExist:
         return None, Response({'detail': 'Carte introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
+    if card.customer.is_erased:
+        return None, Response({'customer': 'Client introuvable.'}, status=status.HTTP_400_BAD_REQUEST)  # noqa: E501
+    return card, None
 
 
 def _resolve_order(shop, customer, order_id: object | None):

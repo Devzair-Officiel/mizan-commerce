@@ -23,7 +23,11 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.core.models import AuditLog
-from apps.customers.services import InvalidPhoneNumber, normalize_phone
+from apps.customers.services import (
+    InvalidPhoneNumber,
+    lock_active_customer,
+    normalize_phone,
+)
 from apps.shops.models import Shop
 
 from .document_email import (
@@ -50,6 +54,9 @@ PUBLIC_PATH = '/d/'
 
 ERRORS = {
     'not_issued': "Ce document n'est pas émis : il ne se partage pas par lien.",
+    'customer_erased': (
+        'Le client de ce document a été effacé : le document ne se partage plus.'
+    ),
     'share_link_limit': (
         f'Ce document a déjà {MAX_ACTIVE_LINKS} liens actifs : désactivez '
         "les anciens liens avant d'en créer un autre."
@@ -163,8 +170,14 @@ def create_link(shop: Shop, user: User, kind: str, document_id: UUID) -> Created
     créations simultanées ne dépassent pas `MAX_ACTIVE_LINKS`.
     """
     with transaction.atomic():
-        Shop.objects.select_for_update().only('pk').get(pk=shop.pk)
         document = load_document(shop, kind, document_id)
+        # Client verrouillé en premier (ordre de l'effacement) : un lien créé
+        # pendant l'effacement est désactivé par lui, ou refusé après.
+        if document.customer_id and not lock_active_customer(
+            document.customer_id, shop.pk
+        ):
+            raise DocumentLinkError('customer_erased')
+        Shop.objects.select_for_update().only('pk').get(pk=shop.pk)
         if not is_sendable(document):
             raise DocumentLinkError('not_issued')
         now = timezone.now()

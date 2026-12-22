@@ -18,6 +18,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.core.audit import log_action
 from apps.customers.models import Customer
+from apps.customers.services import lock_active_customer
 from apps.products.models import ProductVariant
 from apps.shops.models import Shop
 
@@ -104,12 +105,17 @@ def _tax_rate(shop: Shop) -> Decimal:
 
 
 def _customer(shop: Shop, customer_id: Any) -> Customer | None:
+    """Client verrouillé jusqu'à la fin de la transaction. À appeler en tête, avant
+    la ligne du document : l'effacement verrouille le client, puis ses documents."""
     if customer_id is None:
         return None
-    customer = Customer.objects.filter(shop=shop, pk=customer_id).first()
-    if customer is None:
+    if not lock_active_customer(customer_id, shop.pk):
         raise ValidationError({'customer': 'Client introuvable.'})
-    return customer
+    return Customer.objects.get(pk=customer_id, shop=shop)
+
+
+def _locked_customer(shop: Shop, data: Mapping[str, Any]) -> Customer | None:
+    return _customer(shop, data['customer']) if 'customer' in data else None
 
 
 def _set_buyer(invoice: BillingDocument, customer: Customer | None) -> None:
@@ -119,12 +125,15 @@ def _set_buyer(invoice: BillingDocument, customer: Customer | None) -> None:
     snapshot_buyer(invoice, customer)
 
 
-def _apply(invoice: Invoice, data: Mapping[str, Any]) -> None:
+def _apply(
+    invoice: Invoice, data: Mapping[str, Any], customer: Customer | None
+) -> None:
+    """`customer` : résolu et verrouillé avant par `_locked_customer`."""
     for field in DRAFT_FIELDS:
         if field in data:
             setattr(invoice, field, data[field])
     if 'customer' in data:
-        _set_buyer(invoice, _customer(invoice.shop, data['customer']))
+        _set_buyer(invoice, customer)
 
 
 def _build_lines(
@@ -156,6 +165,7 @@ def _refresh_totals(invoice: BillingDocument, lines: Sequence[BillingLine]) -> N
 @transaction.atomic
 def create_draft_invoice(shop: Shop, data: Mapping[str, Any]) -> Invoice:
     """Brouillon sans numéro ; délai et nature de l'opération pris sur la boutique."""
+    customer = _locked_customer(shop, data)
     invoice = Invoice(
         shop=shop,
         status=Invoice.STATUS_DRAFT,
@@ -165,7 +175,7 @@ def create_draft_invoice(shop: Shop, data: Mapping[str, Any]) -> Invoice:
         operation_category=OPERATION_BY_CATALOG.get(shop.catalog_kind, 'services'),
         payment_terms_days=shop.default_payment_terms_days,
     )
-    _apply(invoice, data)
+    _apply(invoice, data, customer)
     lines = _build_lines(invoice, data.get('lines', []))
     _refresh_totals(invoice, lines)
     invoice.save()
@@ -189,8 +199,10 @@ def update_draft_invoice(
     """Concurrence optimiste : la version lue doit être la version enregistrée.
 
     La mise à jour conditionnelle verrouille la ligne jusqu'à la fin de la
-    transaction ; `lines`, si présent, remplace toutes les lignes.
+    transaction ; `lines`, si présent, remplace toutes les lignes. Le nouveau
+    client est verrouillé avant la ligne du brouillon.
     """
+    customer = _locked_customer(invoice.shop, data)
     claimed = Invoice.objects.filter(
         pk=invoice.pk,
         shop_id=invoice.shop_id,
@@ -200,7 +212,7 @@ def update_draft_invoice(
     if not claimed:
         _raise_stale(invoice)
     invoice = Invoice.objects.select_related('shop').get(pk=invoice.pk)
-    _apply(invoice, data)
+    _apply(invoice, data, customer)
     if 'lines' in data:
         InvoiceLine.objects.filter(invoice=invoice).delete()
         lines = _build_lines(invoice, data['lines'])
@@ -230,7 +242,7 @@ def delete_draft_invoice(invoice: Invoice, user: Any) -> None:
         action='invoice_draft_deleted',
         model_name='Invoice',
         obj_id=invoice.pk,
-        obj_repr=f'Brouillon {draft.buyer_name}'.strip()[:200],
+        obj_repr='Brouillon',
         changes={'total_ttc': str(draft.total_ttc)},
     )
 

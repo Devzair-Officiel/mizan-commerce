@@ -510,7 +510,8 @@ class QuotaConcurrencyTest(TransactionTestCase):
     def test_only_one_send_at_the_cap(self) -> None:
         with mock.patch(DELAY):
             results = race_on_lock(
-                (document_email, 'load_document'),
+                # Ligne `shops` déjà verrouillée (après le client du document).
+                (document_email, 'check_sendable'),
                 self.send('a@example.com'),
                 self.send('b@example.com'),
             )
