@@ -18,18 +18,19 @@ function DataProcessing() {
       <p>Pour toute question ou demande : <strong>{LEGAL.email}</strong>.</p>
 
       <h2>2. Deux situations différentes</h2>
-      <p><strong>Les données de votre compte</strong> (vous, commerçant, et les membres de votre équipe) : Mizan en est responsable. C&apos;est l&apos;objet de cette politique.</p>
-      <p><strong>Les données que vous enregistrez sur vos propres clients</strong> (nom, téléphone, adresse, notes, commandes, factures) : c&apos;est vous, commerçant, qui en êtes responsable. Mizan les traite uniquement pour votre compte, pour faire fonctionner le service, et ne les utilise à aucune autre fin.</p>
-      <p>Si vous êtes client d&apos;un commerçant qui utilise Mizan, adressez vos demandes concernant vos données à ce commerçant.</p>
+      <p><strong>Les données de votre compte</strong> (vous, commerçant, et les membres de votre équipe) : Mizan en est le responsable de traitement. C&apos;est l&apos;objet de cette politique.</p>
+      <p><strong>Les données que vous enregistrez sur vos propres clients</strong> (nom, téléphone, e-mail, adresse, SIREN, notes, commandes, devis, factures, avoirs, fidélité) : c&apos;est vous, commerçant, qui en êtes responsable. Mizan est votre sous-traitant : il les traite uniquement pour votre compte, pour faire fonctionner le service, et ne les utilise à aucune autre fin.</p>
+      <p>Si vous êtes client d&apos;un commerçant qui utilise Mizan, adressez-vous d&apos;abord à ce commerçant pour toute demande concernant vos données.</p>
 
       <h2>3. Données traitées</h2>
       <ul>
         <li><strong>Compte</strong> : adresse e-mail, mot de passe (enregistré sous forme hachée, jamais lisible), nom et téléphone si vous les renseignez, langue et préférences d&apos;affichage.</li>
         <li><strong>Boutique</strong> : nom, pays, devise ; pour vos factures, si vous les ajoutez : adresse, SIRET, numéro de TVA, mentions légales, IBAN et BIC, logo.</li>
-        <li><strong>Activité</strong> : articles, stock, commandes, factures, rappels, notes, calculs de zakat, messages préparés, factures fournisseurs importées.</li>
+        <li><strong>Activité</strong> : articles, stock, commandes, devis, factures, avoirs, fidélité, rappels, notes, calculs de zakat, messages préparés, factures fournisseurs importées.</li>
+        <li><strong>Documents envoyés à vos clients</strong> : pour un devis ou une facture envoyé par e-mail depuis Mizan, l&apos;adresse du destinataire, votre adresse de réponse, l&apos;objet, la date et le résultat de l&apos;envoi ; le texte du message n&apos;est pas conservé une fois l&apos;envoi terminé. Pour un lien de partage, le document auquel il donne accès et ses dates de validité.</li>
         <li><strong>Journal d&apos;activité</strong> : qui a fait quelle action importante, et quand (modification de stock, changement de statut d&apos;une commande, export…).</li>
         <li><strong>Abonnement</strong> : formule choisie, dates de l&apos;essai et de l&apos;abonnement ; pour une formule payante, nom ou raison sociale, adresse de facturation, e-mail et factures. Mizan ne voit ni ne conserve les numéros de carte.</li>
-        <li><strong>Données techniques</strong> : adresse IP (pour limiter les tentatives de connexion) et rapports d&apos;erreurs.</li>
+        <li><strong>Données techniques</strong> : adresse IP et navigateur de chaque connexion (sécurité du compte, limitation des tentatives) et journaux techniques du serveur (dont les erreurs).</li>
       </ul>
 
       <h2 id="finalites">4. Pourquoi nous les utilisons</h2>
@@ -41,6 +42,10 @@ function DataProcessing() {
           <tbody>
             <tr>
               <td>Créer et gérer votre compte, fournir le service, envoyer les e-mails nécessaires (vérification de l&apos;adresse, nouveau mot de passe, résumé du jour si vous l&apos;activez)</td>
+              <td>Exécution du contrat</td>
+            </tr>
+            <tr>
+              <td>Envoyer vos devis et factures à vos clients, à votre demande, par e-mail ou par lien de partage</td>
               <td>Exécution du contrat</td>
             </tr>
             <tr>
@@ -74,15 +79,15 @@ function DataProcessing() {
             <li><strong>OVHcloud</strong> (France) : hébergement de l&apos;application, de la base de données, des fichiers et des sauvegardes ; envoi des e-mails.</li>
             <li><strong>Stripe</strong> (Stripe Payments Europe, Ltd, Irlande, et les sociétés du groupe Stripe, dont celles des États-Unis) : paiement et facturation des abonnements. Les numéros de carte sont saisis chez Stripe : Mizan ne les voit ni ne les conserve. Si vous choisissez de payer avec PayPal, PayPal traite aussi ce paiement.</li>
             <li><strong>Google</strong> (reCAPTCHA) : vérification anti-robots, sur la page d&apos;inscription uniquement.</li>
-            <li><strong>OpenAI</strong> : lecture automatique des factures fournisseurs que vous importez, pour en extraire les lignes.</li>
-            <li><strong>Sentry</strong> : suivi des erreurs techniques, configuré pour ne transmettre aucune donnée personnelle.</li>
+            <li><strong>OpenAI</strong> : lecture automatique des factures fournisseurs que vous importez, pour en extraire les lignes ; scan d&apos;emballage, pour reconnaître un article : le texte lu sur la photo peut lui être transmis, la photo elle-même seulement si une option dédiée est activée, ce qui n&apos;est pas le cas aujourd&apos;hui.</li>
+            <li><strong>Healthchecks</strong> (surveillance des sauvegardes) et <strong>UptimeRobot</strong> (disponibilité du site, qu&apos;il vérifie en appelant <code>/healthz</code>) : ils ne reçoivent que des informations techniques, aucune donnée de commerçant ni de client.</li>
           </ul>
         </li>
       </ul>
       <p>Aucune donnée n&apos;est vendue ni cédée.</p>
 
       <h2>6. Transferts hors de l&apos;Union européenne</h2>
-      <p>Google, OpenAI et Sentry sont des sociétés américaines. Stripe traite les données depuis l&apos;Irlande et peut les transmettre aux sociétés de son groupe, dont celles des États-Unis. Lorsque des données leur sont transmises, ce transfert est encadré par les garanties prévues par le RGPD : décision d&apos;adéquation de la Commission européenne (Data Privacy Framework) pour les entreprises certifiées, ou clauses contractuelles types.</p>
+      <p>Google et OpenAI sont des sociétés américaines. Stripe traite les données depuis l&apos;Irlande et peut les transmettre aux sociétés de son groupe, dont celles des États-Unis. Lorsque des données leur sont transmises, ce transfert est encadré par les garanties prévues par le RGPD : décision d&apos;adéquation de la Commission européenne (Data Privacy Framework) pour les entreprises certifiées, ou clauses contractuelles types.</p>
     </>
   );
 }
@@ -93,10 +98,12 @@ function RetentionAndRights() {
       <h2>7. Durées de conservation</h2>
       <ul>
         <li><strong>Compte, boutique et activité</strong> : tant que votre compte existe. Après une demande de suppression, les données sont effacées dans un délai d&apos;un mois au plus, puis disparaissent des sauvegardes chiffrées au bout de 30 jours.</li>
-        <li><strong>Journal d&apos;activité</strong> : tant que la boutique existe.</li>
+        <li><strong>Journal d&apos;activité</strong> : conservé tant que la boutique existe, supprimé avec elle.</li>
+        <li><strong>E-mails de documents envoyés à vos clients</strong> : 12 mois, puis suppression automatique. Le texte du message est effacé dès la fin de l&apos;envoi.</li>
+        <li><strong>Liens de partage</strong> : valables 90 jours, puis supprimés 30 jours après leur expiration ou leur désactivation.</li>
         <li><strong>Factures d&apos;abonnement</strong> : 10 ans, pour les obligations comptables.</li>
-        <li><strong>Adresse IP utilisée pour limiter les tentatives</strong> : une heure au plus.</li>
-        <li><strong>Journaux techniques et rapports d&apos;erreurs</strong> : durée limitée, puis effacement automatique.</li>
+        <li><strong>Adresse IP et navigateur des connexions</strong> : 90 jours.</li>
+        <li><strong>Journaux techniques (dont les erreurs)</strong> : rotation automatique par volume, environ 50 Mo par service ; les lignes les plus anciennes sont écrasées.</li>
         <li><strong>Échanges avec le support</strong> : 3 ans après le dernier échange.</li>
       </ul>
 
@@ -132,7 +139,7 @@ export default function ConfidentialitePage() {
       <main className="wrap" lang="fr" dir="ltr">
         <article className="legal">
           <h1>Politique de confidentialité</h1>
-          <p>Dernière mise à jour : 25 octobre 2026</p>
+          <p>Dernière mise à jour : 22 décembre 2026</p>
           <p>Mizan est une application de gestion pour les commerçants. Cette page explique quelles données personnelles nous traitons, pourquoi, combien de temps, avec qui, et comment exercer vos droits.</p>
           <DataProcessing />
           <RetentionAndRights />

@@ -1,14 +1,14 @@
 # Mentions légales
 
-Dernière mise à jour : 25 octobre 2026
+Dernière mise à jour : 22 décembre 2026
 
 ## Éditeur
 
 Le site mizan-commerce.com et l'application Mizan sont édités par :
 
-**Aurélien BOUDON, entrepreneur individuel (EI)**, exerçant sous le nom commercial HYPEDESIGN
+**Houd Boudounne, entrepreneur individuel (EI)**, exerçant sous le nom commercial Devzair
 
-- Adresse : 4 B rue Saint Leger, 78100 Saint Germain en Laye
+- Adresse : 25 avenue d'Orgemont, 92700 Colombes
 - E-mail : support@mizan-commerce.com
 - SIREN : 835 317 413 — SIRET : 835 317 413 00036
 - Code APE : 6201Z (programmation informatique)
@@ -16,7 +16,7 @@ Le site mizan-commerce.com et l'application Mizan sont édités par :
 
 ## Directeur de la publication
 
-Aurélien Boudon.
+Houd Boudounne.
 
 ## Hébergement
 

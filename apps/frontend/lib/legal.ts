@@ -22,16 +22,16 @@ interface LegalPublisher {
 }
 
 export const LEGAL = {
-  name: 'Aurélien BOUDON',
+  name: 'Houd Boudounne',
   legalForm: 'entrepreneur individuel (EI)',
-  tradeName: 'HYPEDESIGN',
+  tradeName: 'Devzair',
   product: 'Mizan',
   siren: '835 317 413',
   siret: '835 317 413 00036',
   apeCode: '6201Z',
   apeLabel: 'programmation informatique',
-  address: '4 bis rue Saint-Léger, 78100 Saint-Germain-en-Laye',
+  address: '25 avenue d\'Orgemont, 92700 Colombes',
   email: 'support@mizan-commerce.com',
   vatNotice: 'TVA non applicable, art. 293 B du CGI',
-  publicationDirector: 'Aurélien Boudon',
+  publicationDirector: 'Houd Boudounne',
 } as const satisfies LegalPublisher;

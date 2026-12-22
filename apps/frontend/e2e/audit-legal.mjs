@@ -10,7 +10,7 @@
 import { BASE, VIEWPORTS, createReport, launch } from './lib/session.mjs';
 import { nestedInteractive, watchConsole } from './lib/watch.mjs';
 
-const PUBLISHER = 'Aurélien BOUDON';
+const PUBLISHER = 'Houd Boudounne';
 const VAT_NOTICE = 'TVA non applicable, art. 293 B du CGI';
 const PAGES = [
   { path: '/mentions-legales', title: 'Mentions légales', vatNotice: true },
@@ -18,7 +18,7 @@ const PAGES = [
   { path: '/cgv', title: 'Conditions générales de vente et d\'utilisation', vatNotice: true },
 ];
 // Ancien éditeur, ancienne adresse, numéro de TVA intracommunautaire (FR + 11 chiffres).
-const FORBIDDEN = [/Sarahoui/i, /Bovet/i, /intracommunautaire/i, /\bFR\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{3}\b/];
+const FORBIDDEN = [/Sarahoui/i, /Bovet/i, /Aur[ée]lien/i, /\bBoudon\b/i, /HYPEDESIGN/i, /Saint[- ]L[ée]ger/i, /intracommunautaire/i, /\bFR\s?\d{2}\s?\d{3}\s?\d{3}\s?\d{3}\b/];
 
 const report = createReport();
 const browser = await launch();
