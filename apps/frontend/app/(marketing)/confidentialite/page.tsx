@@ -26,7 +26,7 @@ function DataProcessing() {
       <ul>
         <li><strong>Compte</strong> : adresse e-mail, mot de passe (enregistré sous forme hachée, jamais lisible), nom et téléphone si vous les renseignez, langue et préférences d&apos;affichage.</li>
         <li><strong>Boutique</strong> : nom, pays, devise ; pour vos factures, si vous les ajoutez : adresse, SIRET, numéro de TVA, mentions légales, IBAN et BIC, logo.</li>
-        <li><strong>Activité</strong> : articles, stock, commandes, devis, factures, avoirs, fidélité, rappels, notes, calculs de zakat, messages préparés, factures fournisseurs importées.</li>
+        <li><strong>Activité</strong> : articles, stock, commandes, devis, factures, avoirs, fidélité, rappels, notes, calculs de zakat (voir § 5), messages préparés, factures fournisseurs importées.</li>
         <li><strong>Documents envoyés à vos clients</strong> : pour un devis ou une facture envoyé par e-mail depuis Mizan, l&apos;adresse du destinataire, votre adresse de réponse, l&apos;objet, la date et le résultat de l&apos;envoi ; le texte du message n&apos;est pas conservé une fois l&apos;envoi terminé. Pour un lien de partage, le document auquel il donne accès et ses dates de validité.</li>
         <li><strong>Journal d&apos;activité</strong> : qui a fait quelle action importante, et quand (modification de stock, changement de statut d&apos;une commande, export…).</li>
         <li><strong>Abonnement</strong> : formule choisie, dates de l&apos;essai et de l&apos;abonnement ; pour une formule payante, nom ou raison sociale, adresse de facturation, e-mail et factures. Mizan ne voit ni ne conserve les numéros de carte.</li>
@@ -64,14 +64,29 @@ function DataProcessing() {
               <td>Répondre à vos demandes au support</td>
               <td>Intérêt légitime</td>
             </tr>
+            <tr>
+              <td>Calculer votre zakat, rappel par e-mail si vous l&apos;activez</td>
+              <td>Consentement explicite (art. 9.2.a), voir § 5</td>
+            </tr>
           </tbody>
         </table>
       </div>
       <p>Pas de publicité, pas de revente de données, pas de profilage. Mizan n&apos;envoie aujourd&apos;hui aucun e-mail promotionnel ; si cela change, votre accord vous sera demandé au préalable.</p>
+    </>
+  );
+}
 
-      <h2>5. Qui a accès à vos données</h2>
+function ZakatAndAccess() {
+  return (
+    <>
+      <h2 id="zakat">5. Zakat : une donnée sensible, traitée avec votre accord</h2>
+      <p>Le module zakat est facultatif. Les données que vous y saisissez (jour J, choix d&apos;avis, fiches, versements, lignes personnelles) peuvent révéler vos convictions religieuses : ce sont des données sensibles (art. 9 RGPD). Nous ne les traitons qu&apos;avec votre consentement explicite (art. 9.2.a), donné avant toute saisie et daté. Elles servent uniquement à vos calculs et, si vous l&apos;activez, à un rappel par e-mail avant votre jour J. Les autres membres de la boutique n&apos;y ont pas accès.</p>
+      <p>Vous pouvez retirer votre consentement à tout moment dans les réglages de la zakat : vos données zakat sont alors effacées immédiatement, sans conséquence sur le reste du service.</p>
+      <p>Si vous aviez commencé à utiliser la zakat avant que ce consentement ne soit demandé, vos données restent inaccessibles jusqu&apos;à votre réponse : vous pouvez les accepter ou les effacer. Sans réponse, elles sont effacées 90 jours après la mise en place de cette demande.</p>
+
+      <h2>6. Qui a accès à vos données</h2>
       <ul>
-        <li><strong>Les membres de votre boutique</strong>, selon les droits que vous leur donnez.</li>
+        <li><strong>Les membres de votre boutique</strong>, selon les droits que vous leur donnez ; vos données zakat restent visibles de vous seul (voir § 5). La zakat est réservée aux administrateurs : si vous passez au rôle d&apos;employé, vos données zakat dans cette boutique sont effacées.</li>
         <li><strong>L&apos;éditeur de Mizan</strong>, uniquement pour le support, la maintenance et la sécurité.</li>
         <li>
           <strong>Nos prestataires</strong>, chacun pour sa seule mission :
@@ -86,7 +101,7 @@ function DataProcessing() {
       </ul>
       <p>Aucune donnée n&apos;est vendue ni cédée.</p>
 
-      <h2>6. Transferts hors de l&apos;Union européenne</h2>
+      <h2>7. Transferts hors de l&apos;Union européenne</h2>
       <p>Google et OpenAI sont des sociétés américaines. Stripe traite les données depuis l&apos;Irlande et peut les transmettre aux sociétés de son groupe, dont celles des États-Unis. Lorsque des données leur sont transmises, ce transfert est encadré par les garanties prévues par le RGPD : décision d&apos;adéquation de la Commission européenne (Data Privacy Framework) pour les entreprises certifiées, ou clauses contractuelles types.</p>
     </>
   );
@@ -95,10 +110,11 @@ function DataProcessing() {
 function RetentionAndRights() {
   return (
     <>
-      <h2>7. Durées de conservation</h2>
+      <h2>8. Durées de conservation</h2>
       <ul>
         <li><strong>Compte, boutique et activité</strong> : tant que votre compte existe. Après une demande de suppression, les données sont effacées dans un délai d&apos;un mois au plus, puis disparaissent des sauvegardes chiffrées au bout de 30 jours.</li>
         <li><strong>Journal d&apos;activité</strong> : conservé tant que la boutique existe, supprimé avec elle.</li>
+        <li><strong>Données zakat</strong>, y compris leurs lignes du journal d&apos;activité : jusqu&apos;au retrait de votre consentement, votre départ de la boutique, votre passage au rôle d&apos;employé, ou la suppression de votre compte ou de la boutique ; puis 30 jours dans les sauvegardes chiffrées.</li>
         <li><strong>E-mails de documents envoyés à vos clients</strong> : 12 mois, puis suppression automatique. Le texte du message est effacé dès la fin de l&apos;envoi.</li>
         <li><strong>Liens de partage</strong> : valables 90 jours, puis supprimés 30 jours après leur expiration ou leur désactivation.</li>
         <li><strong>Factures d&apos;abonnement</strong> : 10 ans, pour les obligations comptables.</li>
@@ -108,7 +124,7 @@ function RetentionAndRights() {
         <li><strong>Registre des demandes liées à vos droits</strong> : 5 ans, pour prouver qu&apos;elles ont été traitées. Il ne garde que la date, le type de demande, l&apos;identifiant du compte ou de la boutique et la suite donnée ; aucun contenu.</li>
       </ul>
 
-      <h2>8. Cookies et stockage dans le navigateur</h2>
+      <h2>9. Cookies et stockage dans le navigateur</h2>
       <p>Mizan utilise uniquement ce qui est nécessaire à son fonctionnement :</p>
       <ul>
         <li><code>access_token</code> et <code>refresh_token</code> : vous garder connecté (1 heure et 30 jours). Ces cookies sont inaccessibles aux scripts de la page.</li>
@@ -119,15 +135,15 @@ function RetentionAndRights() {
       </ul>
       <p>Aucun cookie publicitaire, aucun outil de mesure d&apos;audience.</p>
 
-      <h2>9. Sécurité</h2>
+      <h2>10. Sécurité</h2>
       <p>Connexion chiffrée (HTTPS), mots de passe hachés, jetons de connexion inaccessibles aux scripts, données de chaque boutique séparées, fichiers dans un stockage privé à accès temporaire, sauvegardes chiffrées.</p>
 
-      <h2>10. Vos droits</h2>
+      <h2>11. Vos droits</h2>
       <p>Vous pouvez demander l&apos;accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation de leur traitement, ou vous opposer à un traitement fondé sur l&apos;intérêt légitime. Vous pouvez aussi définir des directives sur le sort de vos données après votre décès.</p>
       <p>Une grande partie de vos informations se modifie directement dans <strong>Mon profil</strong> et <strong>Paramètres</strong>. Pour le reste, écrivez à <strong>{LEGAL.email}</strong> depuis l&apos;adresse de votre compte ; nous répondons dans un délai d&apos;un mois.</p>
       <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL (cnil.fr).</p>
 
-      <h2>11. Modifications</h2>
+      <h2>12. Modifications</h2>
       <p>Cette politique peut évoluer. La date de dernière mise à jour figure en haut de la page ; en cas de changement important, vous serez prévenu par e-mail ou dans l&apos;application.</p>
     </>
   );
@@ -140,9 +156,10 @@ export default function ConfidentialitePage() {
       <main className="wrap" lang="fr" dir="ltr">
         <article className="legal">
           <h1>Politique de confidentialité</h1>
-          <p>Dernière mise à jour : 22 décembre 2026</p>
+          <p>Dernière mise à jour : 23 décembre 2026</p>
           <p>Mizan est une application de gestion pour les commerçants. Cette page explique quelles données personnelles nous traitons, pourquoi, combien de temps, avec qui, et comment exercer vos droits.</p>
           <DataProcessing />
+          <ZakatAndAccess />
           <RetentionAndRights />
         </article>
       </main>

@@ -1,6 +1,6 @@
 # Politique de confidentialité
 
-Dernière mise à jour : 22 décembre 2026
+Dernière mise à jour : 23 décembre 2026
 
 Mizan est une application de gestion pour les commerçants. Cette page explique quelles données personnelles nous traitons, pourquoi, combien de temps, avec qui, et comment exercer vos droits.
 
@@ -22,7 +22,7 @@ Si vous êtes client d'un commerçant qui utilise Mizan, adressez-vous d'abord �
 
 - **Compte** : adresse e-mail, mot de passe (enregistré sous forme hachée, jamais lisible), nom et téléphone si vous les renseignez, langue et préférences d'affichage.
 - **Boutique** : nom, pays, devise ; pour vos factures, si vous les ajoutez : adresse, SIRET, numéro de TVA, mentions légales, IBAN et BIC, logo.
-- **Activité** : articles, stock, commandes, devis, factures, avoirs, fidélité, rappels, notes, calculs de zakat, messages préparés, factures fournisseurs importées.
+- **Activité** : articles, stock, commandes, devis, factures, avoirs, fidélité, rappels, notes, calculs de zakat (voir § 5), messages préparés, factures fournisseurs importées.
 - **Documents envoyés à vos clients** : pour un devis ou une facture envoyé par e-mail depuis Mizan, l'adresse du destinataire, votre adresse de réponse, l'objet, la date et le résultat de l'envoi ; le texte du message n'est pas conservé une fois l'envoi terminé. Pour un lien de partage, le document auquel il donne accès et ses dates de validité.
 - **Journal d'activité** : qui a fait quelle action importante, et quand (modification de stock, changement de statut d'une commande, export…).
 - **Abonnement** : formule choisie, dates de l'essai et de l'abonnement ; pour une formule payante, nom ou raison sociale, adresse de facturation, e-mail et factures. Mizan ne voit ni ne conserve les numéros de carte.
@@ -38,12 +38,21 @@ Si vous êtes client d'un commerçant qui utilise Mizan, adressez-vous d'abord �
 | Tenir la comptabilité et conserver les factures | Obligations légales |
 | Protéger le service : vérification anti-robots à l'inscription, limitation des tentatives de connexion, journal d'activité, suivi des erreurs | Intérêt légitime : la sécurité du service et de vos données |
 | Répondre à vos demandes au support | Intérêt légitime |
+| Calculer votre zakat, rappel par e-mail si vous l'activez | Consentement explicite (art. 9.2.a), voir § 5 |
 
 Pas de publicité, pas de revente de données, pas de profilage. Mizan n'envoie aujourd'hui aucun e-mail promotionnel ; si cela change, votre accord vous sera demandé au préalable.
 
-## 5. Qui a accès à vos données
+## 5. Zakat : une donnée sensible, traitée avec votre accord
 
-- **Les membres de votre boutique**, selon les droits que vous leur donnez.
+Le module zakat est facultatif. Les données que vous y saisissez (jour J, choix d'avis, fiches, versements, lignes personnelles) peuvent révéler vos convictions religieuses : ce sont des données sensibles (art. 9 RGPD). Nous ne les traitons qu'avec votre consentement explicite (art. 9.2.a), donné avant toute saisie et daté. Elles servent uniquement à vos calculs et, si vous l'activez, à un rappel par e-mail avant votre jour J. Les autres membres de la boutique n'y ont pas accès.
+
+Vous pouvez retirer votre consentement à tout moment dans les réglages de la zakat : vos données zakat sont alors effacées immédiatement, sans conséquence sur le reste du service.
+
+Si vous aviez commencé à utiliser la zakat avant que ce consentement ne soit demandé, vos données restent inaccessibles jusqu'à votre réponse : vous pouvez les accepter ou les effacer. Sans réponse, elles sont effacées 90 jours après la mise en place de cette demande.
+
+## 6. Qui a accès à vos données
+
+- **Les membres de votre boutique**, selon les droits que vous leur donnez ; vos données zakat restent visibles de vous seul (voir § 5). La zakat est réservée aux administrateurs : si vous passez au rôle d'employé, vos données zakat dans cette boutique sont effacées.
 - **L'éditeur de Mizan**, uniquement pour le support, la maintenance et la sécurité.
 - **Nos prestataires**, chacun pour sa seule mission :
   - **OVHcloud** (France) : hébergement de l'application, de la base de données, des fichiers et des sauvegardes ; envoi des e-mails.
@@ -54,14 +63,15 @@ Pas de publicité, pas de revente de données, pas de profilage. Mizan n'envoie 
 
 Aucune donnée n'est vendue ni cédée.
 
-## 6. Transferts hors de l'Union européenne
+## 7. Transferts hors de l'Union européenne
 
 Google et OpenAI sont des sociétés américaines. Stripe traite les données depuis l'Irlande et peut les transmettre aux sociétés de son groupe, dont celles des États-Unis. Lorsque des données leur sont transmises, ce transfert est encadré par les garanties prévues par le RGPD : décision d'adéquation de la Commission européenne (Data Privacy Framework) pour les entreprises certifiées, ou clauses contractuelles types.
 
-## 7. Durées de conservation
+## 8. Durées de conservation
 
 - **Compte, boutique et activité** : tant que votre compte existe. Après une demande de suppression, les données sont effacées dans un délai d'un mois au plus, puis disparaissent des sauvegardes chiffrées au bout de 30 jours.
 - **Journal d'activité** : conservé tant que la boutique existe, supprimé avec elle.
+- **Données zakat**, y compris leurs lignes du journal d'activité : jusqu'au retrait de votre consentement, votre départ de la boutique, votre passage au rôle d'employé, ou la suppression de votre compte ou de la boutique ; puis 30 jours dans les sauvegardes chiffrées.
 - **E-mails de documents envoyés à vos clients** : 12 mois, puis suppression automatique. Le texte du message est effacé dès la fin de l'envoi.
 - **Liens de partage** : valables 90 jours, puis supprimés 30 jours après leur expiration ou leur désactivation.
 - **Factures d'abonnement** : 10 ans, pour les obligations comptables.
@@ -70,7 +80,7 @@ Google et OpenAI sont des sociétés américaines. Stripe traite les données de
 - **Échanges avec le support** : 3 ans après le dernier échange.
 - **Registre des demandes liées à vos droits** : 5 ans, pour prouver qu'elles ont été traitées. Il ne garde que la date, le type de demande, l'identifiant du compte ou de la boutique et la suite donnée ; aucun contenu.
 
-## 8. Cookies et stockage dans le navigateur
+## 9. Cookies et stockage dans le navigateur
 
 Mizan utilise uniquement ce qui est nécessaire à son fonctionnement :
 
@@ -82,11 +92,11 @@ Mizan utilise uniquement ce qui est nécessaire à son fonctionnement :
 
 Aucun cookie publicitaire, aucun outil de mesure d'audience.
 
-## 9. Sécurité
+## 10. Sécurité
 
 Connexion chiffrée (HTTPS), mots de passe hachés, jetons de connexion inaccessibles aux scripts, données de chaque boutique séparées, fichiers dans un stockage privé à accès temporaire, sauvegardes chiffrées.
 
-## 10. Vos droits
+## 11. Vos droits
 
 Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation de leur traitement, ou vous opposer à un traitement fondé sur l'intérêt légitime. Vous pouvez aussi définir des directives sur le sort de vos données après votre décès.
 
@@ -94,6 +104,6 @@ Une grande partie de vos informations se modifie directement dans **Mon profil**
 
 Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL (cnil.fr).
 
-## 11. Modifications
+## 12. Modifications
 
 Cette politique peut évoluer. La date de dernière mise à jour figure en haut de la page ; en cas de changement important, vous serez prévenu par e-mail ou dans l'application.
