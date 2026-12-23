@@ -295,6 +295,48 @@ export function useZakatCalculation(id: string) {
   });
 }
 
+/** Accord daté par le serveur ; `pending` : données d'avant l'écran d'accord, bloquées jusqu'à l'accord ou l'effacement. */
+export interface ZakatConsent {
+  consented_at: string | null;
+  pending: boolean;
+}
+
+/** Lecture seule : ne crée rien côté serveur. */
+export function useZakatConsent(enabled = true) {
+  return useQuery({
+    queryKey: qk.zakat.consent,
+    queryFn: () => apiFetch<ZakatConsent>('/zakat/consent/'),
+    enabled,
+  });
+}
+
+export function useGiveZakatConsent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reminder_email_enabled }: { reminder_email_enabled: boolean }) =>
+      apiFetch<ZakatConsent>('/zakat/consent/', {
+        method: 'POST',
+        body: JSON.stringify({ accept: true, reminder_email_enabled }),
+      }),
+    onSuccess: (consent) => qc.setQueryData(qk.zakat.consent, consent),
+  });
+}
+
+/**
+ * Retrait de l'accord, ou effacement des données d'avant l'accord : tout est effacé côté serveur.
+ * Le cache zakat (données sensibles) est vidé, sauf l'accord, remis à zéro : l'écran d'accord revient.
+ */
+export function useWithdrawZakatConsent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<void>('/zakat/consent/', { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: qk.zakat.all, predicate: (q) => q.queryKey[1] !== qk.zakat.consent[1] });
+      qc.setQueryData<ZakatConsent>(qk.zakat.consent, { consented_at: null, pending: false });
+    },
+  });
+}
+
 export function useZakatProfile(enabled = true) {
   return useQuery({
     queryKey: qk.zakat.profile,

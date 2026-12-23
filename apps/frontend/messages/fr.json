@@ -1752,6 +1752,11 @@
       "confirm_delete": "Retirer",
       "cancel": "Annuler"
     },
+    "demote": {
+      "title": "Passer {name} en employé ?",
+      "body": "Si {name} utilise la zakat, ses données de zakat dans cette boutique (jour J, choix, calculs, versements) seront effacées définitivement : un employé n'y a pas accès. Proposez-lui de télécharger d'abord ses justificatifs.",
+      "confirm": "Passer en employé"
+    },
     "errors": {
       "create_error": "Impossible de créer ce membre. Vérifiez l'email et le mot de passe.",
       "update_error": "Impossible d'enregistrer ces changements.",
@@ -2792,7 +2797,15 @@
       "choices_hint": "Là où les avis divergent, c'est vous qui choisissez.",
       "rejected": "Cette valeur n'a pas été acceptée. Les réglages ont été rechargés.",
       "reminder": "Me prévenir par e-mail 7 jours avant",
-      "reminder_help": "Un e-mail avec la date de votre jour J, sans aucun montant."
+      "reminder_help": "Un e-mail avec la date de votre jour J, sans aucun montant.",
+      "consent_title": "Votre accord",
+      "consent_since": "Accord donné le {date}. Le retirer efface toutes vos données zakat.",
+      "withdraw": "Retirer mon accord",
+      "withdraw_title": "Retirer votre accord ?",
+      "withdraw_body": "{count, plural, =0 {Votre jour J et vos choix seront effacés définitivement.} one {Votre jour J, vos choix et votre calcul seront effacés définitivement. Téléchargez d'abord son justificatif si vous voulez le garder.} other {Votre jour J, vos choix et vos # calculs seront effacés définitivement. Téléchargez d'abord les justificatifs que vous voulez garder.}}",
+      "withdraw_confirm": "Retirer et effacer",
+      "withdraw_done": "Accord retiré : vos données zakat ont été effacées.",
+      "withdraw_error": "L'effacement n'a pas abouti. Vérifiez votre connexion puis réessayez."
     },
     "basis": {
       "index_title": "Les règles et leurs sources",
@@ -3149,6 +3162,24 @@
       "done_reverted": "Versement retiré.",
       "conflict": "Ce calcul a été modifié ailleurs. La dernière version vient d'être chargée.",
       "failed": "Enregistrement impossible. Vérifiez votre connexion puis réessayez."
+    },
+    "consent": {
+      "title": "Votre accord avant de commencer",
+      "lead": "La zakat touche à votre pratique religieuse : la loi en fait une donnée sensible. Mizan ne l'enregistre qu'avec votre accord.",
+      "what": "Ce que Mizan enregistre : votre jour J, vos choix d'avis, vos calculs, vos versements et les lignes personnelles que vous ajoutez.",
+      "who": "Ces données ne sont visibles que par vous : les autres membres de la boutique, quel que soit leur rôle, n'y ont pas accès.",
+      "use": "Elles servent uniquement à vos calculs et, si vous l'activez, à un rappel par e-mail avant votre jour J.",
+      "withdraw_hint": "Vous pouvez retirer votre accord à tout moment dans les réglages de la zakat : tout est alors effacé.",
+      "accept": "J'accepte que Mizan enregistre ces données pour calculer ma zakat.",
+      "submit": "Continuer",
+      "policy": "Pour en savoir plus, consultez notre <link>politique de confidentialité</link>.",
+      "error": "Votre accord n'a pas pu être enregistré. Vérifiez votre connexion puis réessayez.",
+      "pending_title": "Des données zakat existent déjà",
+      "pending_body": "Vous avez commencé à utiliser la zakat avant que Mizan demande votre accord. Donnez-le pour retrouver vos calculs, ou effacez ces données.",
+      "erase": "Effacer mes données zakat",
+      "erase_title": "Effacer vos données zakat ?",
+      "erase_body": "Votre jour J, vos choix et vos calculs seront supprimés définitivement.",
+      "erase_done": "Vos données zakat ont été effacées."
     }
   },
   "public_page_admin": {

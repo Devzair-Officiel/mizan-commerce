@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { Eye, EyeOff } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { FloatingInput } from '@/components/ui/floating-fields';
 import { PhoneCountrySelect } from '@/components/form/PhoneCountrySelect';
 import { TOGGLEABLE_MODULES, type ModuleKey } from '@/lib/hooks/useMe';
@@ -16,6 +17,7 @@ import {
   useCreateShopMember,
   useUpdateShopMember,
   type ShopMember,
+  type UpdateMemberPayload,
 } from '@/lib/hooks/useShopMembers';
 import { ApiError } from '@/lib/api-client';
 import { useShop } from '@/lib/hooks/useShop';
@@ -42,20 +44,52 @@ type CreateValues = z.infer<typeof createSchema>;
 
 export function MemberFormSheet(props: MemberFormSheetProps) {
   const t = useTranslations('team');
+  // Admin passé employé : la fiche laisse place à la confirmation (données zakat, 12e).
+  const [demotion, setDemotion] = useState<UpdateMemberPayload | null>(null);
   const title =
     props.mode.kind === 'create'
       ? t('form.create_title')
       : t('form.edit_for', { name: props.mode.member.user_full_name });
 
   return (
-    <BottomSheet open={props.open} onClose={props.onClose} title={title}>
-      {props.open &&
-        (props.mode.kind === 'create' ? (
-          <CreateForm onClose={props.onClose} />
-        ) : (
-          <EditForm member={props.mode.member} onClose={props.onClose} />
-        ))}
-    </BottomSheet>
+    <>
+      <BottomSheet open={props.open && !demotion} onClose={props.onClose} title={title}>
+        {props.open &&
+          (props.mode.kind === 'create' ? (
+            <CreateForm onClose={props.onClose} />
+          ) : (
+            <EditForm member={props.mode.member} onClose={props.onClose} onDemote={setDemotion} />
+          ))}
+      </BottomSheet>
+      {props.mode.kind === 'edit' && (
+        <DemotionDialog member={props.mode.member} payload={demotion} onClose={props.onClose} />
+      )}
+    </>
+  );
+}
+
+/** Admin → employé : le serveur efface ses données zakat dans cette boutique. Annuler ferme sans rien envoyer. */
+function DemotionDialog({ member, payload, onClose }: {
+  member: ShopMember; payload: UpdateMemberPayload | null; onClose: () => void;
+}) {
+  const t = useTranslations('team');
+  const { mutateAsync } = useUpdateShopMember(member.id);
+  return (
+    <ConfirmDialog
+      open={payload !== null}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      variant="destructive"
+      title={t('demote.title', { name: member.user_full_name })}
+      description={t('demote.body', { name: member.user_full_name })}
+      confirmLabel={t('demote.confirm')}
+      cancelLabel={t('actions.cancel')}
+      onConfirm={async () => {
+        if (!payload) return;
+        await mutateAsync(payload).catch((err: unknown) => {
+          throw new Error(updateErrorMessage(err, t('errors.update_error')));
+        });
+      }}
+    />
   );
 }
 
@@ -191,7 +225,9 @@ function CreateForm({ onClose }: { onClose: () => void }) {
 const ROLE_OPTIONS = ['admin', 'staff'] as const;
 type EditableRole = (typeof ROLE_OPTIONS)[number];
 
-function EditForm({ member, onClose }: { member: ShopMember; onClose: () => void }) {
+function EditForm({ member, onClose, onDemote }: {
+  member: ShopMember; onClose: () => void; onDemote: (payload: UpdateMemberPayload) => void;
+}) {
   const t = useTranslations('team');
   const { mutateAsync, isPending } = useUpdateShopMember(member.id);
   const initialRole: EditableRole = member.role === 'owner' ? 'admin' : member.role;
@@ -209,17 +245,17 @@ function EditForm({ member, onClose }: { member: ShopMember; onClose: () => void
         onClose();
         return;
       }
+      if (member.role === 'admin' && role === 'staff') {
+        onDemote({ role, permissions: perms });
+        return;
+      }
       await mutateAsync({
         role,
         permissions: role === 'staff' ? perms : [],
       });
       onClose();
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? extractError(err.data) ?? t('errors.update_error')
-          : t('errors.update_error');
-      setServerError(message);
+      setServerError(updateErrorMessage(err, t('errors.update_error')));
     }
   }
 
@@ -375,6 +411,10 @@ function SheetFooter({
 }
 
 /* ─────────────── Helpers ─────────────── */
+
+function updateErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? extractError(err.data) ?? fallback : fallback;
+}
 
 function extractError(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null;

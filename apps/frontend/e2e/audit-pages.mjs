@@ -1,9 +1,11 @@
 /**
  * Audit des écrans principaux : console surveillée et éléments interactifs
  * imbriqués, à 1440px et 360px. ONLY=clients,articles limite aux écrans nommés.
+ * Zakat : accord donné par l'API au début, retiré à la fin (l'écran d'accord est vu par l'audit zakat).
  */
 import { BASE, VIEWPORTS, createReport, launch, openSession } from './lib/session.mjs';
 import { nestedInteractive } from './lib/watch.mjs';
+import { api } from './lib/products.mjs';
 
 /** Premier identifiant d'une liste de l'API (via le proxy, avec la session). */
 async function firstId(page, path) {
@@ -28,6 +30,7 @@ function screens({ order, customer, product }) {
   ];
 }
 
+const CONSENT = 'zakat/consent/';
 const only = process.env.ONLY?.split(',');
 const report = createReport();
 const browser = await launch();
@@ -40,6 +43,7 @@ try {
       customer: await firstId(page, 'customers/'),
       product: await firstId(page, 'products/'),
     };
+    await api(page, CONSENT, { method: 'POST', data: { accept: true } });
     for (const [name, path] of screens(ids).filter(([n]) => !only || only.includes(n))) {
       watch.setLabel(`${viewport.name} ${name}`);
       const before = watch.problems.length;
@@ -52,6 +56,7 @@ try {
       const problems = [...watch.problems.slice(before), ...nested.map((n) => `imbriqué : ${n}`)];
       report.check(problems.length === 0, `${name} (${path})${problems.map((p) => `\n      ${p}`).join('')}`);
     }
+    await api(page, CONSENT, { method: 'DELETE' });
     await ctx.close();
   }
 } finally {

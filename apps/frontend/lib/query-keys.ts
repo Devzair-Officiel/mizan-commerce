@@ -285,6 +285,8 @@ export const qk = {
     lists: ['zakat', 'list'] as const,
     details: ['zakat', 'detail'] as const,
     detail: (id: string) => ['zakat', 'detail', id] as const,
+    /** Accord de la personne (RGPD art. 9.2.a) : seule clé gardée au retrait. */
+    consent: ['zakat', 'consent'] as const,
     profile: ['zakat', 'profile'] as const,
     sources: ['zakat', 'sources'] as const,
     /** Suivi à l'encaissement : carte de l'accueil, puis une entrée par fiche (Résultat). */

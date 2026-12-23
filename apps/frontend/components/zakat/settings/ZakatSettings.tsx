@@ -8,6 +8,7 @@ import { useBackOr } from '@/lib/hooks/useBackOr';
 import { useIsDesktop } from '@/lib/hooks/useMediaQuery';
 import { useShop } from '@/lib/hooks/useShop';
 import { useZakatProfile } from '@/lib/hooks/useZakat';
+import { SettingsConsentCard } from './SettingsConsentCard';
 import { SettingsContent } from './SettingsContent';
 import { useProfileAutosave } from './useProfileAutosave';
 
@@ -34,7 +35,10 @@ export function ZakatSettings() {
             <Button type="button" variant="outline" onClick={retry} className="h-11 rounded-full px-5">{t('common.retry')}</Button>
           </div>
         ) : profile.data && shop.data ? (
-          <SettingsContent profile={profile.data} currency={shop.data.currency} autosave={autosave} />
+          <>
+            <SettingsContent profile={profile.data} currency={shop.data.currency} autosave={autosave} />
+            <SettingsConsentCard />
+          </>
         ) : (
           <SectionsSkeleton sections={[2, 3]} />
         )}

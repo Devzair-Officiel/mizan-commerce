@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { NoticeCard } from '@/components/dashboard/NoticeCard';
 import { useMe, useResendEmailVerification } from '@/lib/hooks/useMe';
 import { usePlanGating } from '@/lib/hooks/usePlanGating';
-import { useZakatProfile } from '@/lib/hooks/useZakat';
+import { useZakatConsent, useZakatProfile } from '@/lib/hooks/useZakat';
 
 /** Le bandeau de la zakat apparaît dans le dernier mois avant le jour J. */
 const ZAKAT_NOTICE_DAYS = 30;
@@ -16,12 +16,15 @@ const ZAKAT_NOTICE_DAYS = 30;
 export function DashboardNotice() {
   const { data: me } = useMe();
   const gating = usePlanGating();
-  // Zakat : administrateurs dont la formule la couvre, et seulement si le jour J est réglé.
+  // Zakat : administrateurs dont la formule la couvre, qui ont donné leur accord (le profil n'est lu
+  // qu'après), et seulement si le jour J est réglé.
   const zakatAllowed = me?.membership?.is_admin === true && !gating.isLoading && gating.can('zakat');
-  const { data: zakat } = useZakatProfile(zakatAllowed);
+  const { data: consent } = useZakatConsent(zakatAllowed);
+  const consented = zakatAllowed && !!consent?.consented_at;
+  const { data: zakat } = useZakatProfile(consented);
 
   const needsEmailVerif = me !== undefined && !me.email_verified_at;
-  const next = zakatAllowed ? zakat?.next_hawl ?? null : null;
+  const next = consented ? zakat?.next_hawl ?? null : null;
 
   if (needsEmailVerif) return <EmailNotice />;
   if (next && next.days_remaining <= ZAKAT_NOTICE_DAYS) return <ZakatNotice days={next.days_remaining} />;
