@@ -127,6 +127,8 @@ def test_only_the_requester_zakat_is_exported(shop_data: dict) -> None:
     archive, _ = _export(shop_data['shop'].pk, owner)
     for label in ('zakat.ZakatProfile', 'zakat.ZakatCalculation'):
         assert {row['user_id'] for row in _rows(archive, label)} == {str(owner.pk)}
+    # Date de l'accord (art. 9.2.a) : exportée avec le profil.
+    assert _rows(archive, 'zakat.ZakatProfile')[0]['consented_at']
     zakat_logs = [
         row
         for row in _rows(archive, 'core.AuditLog')

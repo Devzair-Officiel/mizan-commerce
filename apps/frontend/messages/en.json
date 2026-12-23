@@ -1752,6 +1752,11 @@
       "confirm_delete": "Remove",
       "cancel": "Cancel"
     },
+    "demote": {
+      "title": "Make {name} an employee?",
+      "body": "If {name} uses zakat, their zakat data in this shop (calculation day, choices, calculations, payments) will be permanently erased: employees have no access to zakat. Suggest they download their statements first.",
+      "confirm": "Make employee"
+    },
     "errors": {
       "create_error": "Could not create this member. Check the email and password.",
       "update_error": "Could not save these changes.",
@@ -2792,7 +2797,15 @@
       "choices_hint": "Where opinions differ, you are the one who chooses.",
       "rejected": "This value was not accepted. The settings have been reloaded.",
       "reminder": "Email me 7 days before",
-      "reminder_help": "An email with the date of your zakat day, with no amounts."
+      "reminder_help": "An email with the date of your zakat day, with no amounts.",
+      "consent_title": "Your consent",
+      "consent_since": "Consent given on {date}. Withdrawing it erases all your zakat data.",
+      "withdraw": "Withdraw my consent",
+      "withdraw_title": "Withdraw your consent?",
+      "withdraw_body": "{count, plural, =0 {Your zakat day and your choices will be permanently erased.} one {Your zakat day, your choices and your calculation will be permanently erased. Download its statement first if you want to keep it.} other {Your zakat day, your choices and your # calculations will be permanently erased. Download the statements you want to keep first.}}",
+      "withdraw_confirm": "Withdraw and erase",
+      "withdraw_done": "Consent withdrawn: your zakat data has been erased.",
+      "withdraw_error": "The erasure did not go through. Check your connection and try again."
     },
     "basis": {
       "index_title": "The rules and their sources",
@@ -3149,6 +3162,24 @@
       "done_reverted": "Payment removed.",
       "conflict": "This calculation was changed elsewhere. The latest version has been loaded.",
       "failed": "Could not save. Check your connection and try again."
+    },
+    "consent": {
+      "title": "Your consent before you start",
+      "lead": "Zakat relates to your religious practice: the law treats it as sensitive data. Mizan only records it with your consent.",
+      "what": "What Mizan records: your zakat day, your opinion choices, your calculations, your payments and the personal lines you add.",
+      "who": "This data is visible only to you: the other members of the shop, whatever their role, cannot access it.",
+      "use": "It is used only for your calculations and, if you turn it on, for an email reminder before your zakat day.",
+      "withdraw_hint": "You can withdraw your consent at any time in the zakat settings: everything is then erased.",
+      "accept": "I agree that Mizan records this data to calculate my zakat.",
+      "submit": "Continue",
+      "policy": "To find out more, read our <link>privacy policy</link> (in French).",
+      "error": "Your consent could not be saved. Check your connection and try again.",
+      "pending_title": "Zakat data already exists",
+      "pending_body": "You started using zakat before Mizan asked for your consent. Give it to get your calculations back, or erase this data.",
+      "erase": "Erase my zakat data",
+      "erase_title": "Erase your zakat data?",
+      "erase_body": "Your zakat day, your choices and your calculations will be permanently deleted.",
+      "erase_done": "Your zakat data has been erased."
     }
   },
   "public_page_admin": {

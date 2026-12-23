@@ -4,6 +4,8 @@
  * - éditeur de lib/legal.ts, mention « TVA non applicable » ; ni ancien éditeur, ni numéro de TVA, ni crochet ;
  * - aucun débordement horizontal, titre et texte lisibles (contraste ≥ 4,5:1 sur le fond réel) ;
  * - pied de page : « CGV » juste après « Mentions légales » ; inscription : lien vers /cgv ;
+ * - confidentialité : sections numérotées de 1 à N sans trou, section zakat (12e) au § 5 avec l'ancre `#zakat`
+ *   (lien de l'écran d'accord), chaque renvoi « § N » vers une section existante ;
  * - console propre, aucun élément interactif imbriqué.
  * Pages en français seulement : la langue ne change pas, le thème vient du système (`colorScheme`).
  */
@@ -47,6 +49,17 @@ function minContrast(page, selector) {
   }, selector);
 }
 
+/** Numérotation continue, section zakat au § 5 (ancre `#zakat`), renvois « § N » vers une section existante. */
+async function checkSections(page, label, text) {
+  const numbers = await page.locator('article.legal h2').evaluateAll((hs) => hs.map((h) => Number(h.textContent.match(/^(\d+)\./)?.[1])));
+  const continuous = numbers.length > 0 && numbers.every((n, i) => n === i + 1);
+  const zakat = (await page.locator('article.legal h2#zakat').textContent().catch(() => '')) ?? '';
+  const refs = [...text.matchAll(/§\s?(\d+)/g)].map((m) => Number(m[1]));
+  const dangling = refs.filter((n) => n < 1 || n > numbers.length);
+  report.check(continuous && zakat.startsWith('5. Zakat') && refs.length > 0 && dangling.length === 0,
+    `${label} /confidentialite : sections ${numbers.join(', ')}, « ${zakat} » (#zakat), renvois § ${refs.join(', ')}${dangling.length ? ` — sans section : ${dangling.join(', ')}` : ''}`);
+}
+
 try {
   for (const viewport of VIEWPORTS) for (const theme of ['light', 'dark']) {
     const label = `${viewport.name}px ${theme}`;
@@ -73,6 +86,7 @@ try {
         const found = FORBIDDEN.filter((r) => r.test(text)).map(String);
         report.check(found.length === 0, `${label} ${path} : ni ancien éditeur ni numéro de TVA${found.length ? ` (${found.join(', ')})` : ''}`);
         report.check(!/[[\]]/.test(text), `${label} ${path} : aucun crochet dans le texte`);
+        if (path === '/confidentialite') await checkSections(page, label, text);
 
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         report.check(overflow <= 0, `${label} ${path} : aucun débordement horizontal (${overflow}px)`);

@@ -1,4 +1,4 @@
-"""Migrations de données des lots Z1 (0007 → 0012), Z2a (0013) et Z4 (0017).
+"""Migrations de données des lots Z1 (0007 → 0012), Z2a (0013), Z4 (0017) et 12e (0019).
 
 Chaque test repart de la migration qui précède le lot, insère des lignes avec les
 modèles historiques, puis migre jusqu'à la fin du lot ; `tearDown` ramène la base à la
@@ -221,3 +221,49 @@ class ZakatZ4MigrationTest(TransactionTestCase):
         self.assertNotEqual(migrated.debt_items[0]['id'], first['id'])
         self.assertEqual(Calc.objects.get(pk=empty.pk).receivable_items, [])
         self.assertEqual(dict(Calc.objects.values_list('pk', 'updated_at')), stamps)
+
+
+class ConsentMigrationTest(TransactionTestCase):
+    """0019 : les profils vierges, créés par une simple lecture avant l'écran d'accord
+    (rappel resté au défaut d'alors, aucune fiche), sont supprimés ; un profil qui
+    porte un seul choix ou une fiche est gardé. Retour arrière sans effet."""
+    serialized_rollback = True
+    before = [('zakat', '0018_zakatprofile_consent')]
+    after = [('zakat', '0019_delete_blank_profiles')]
+
+    def tearDown(self):
+        executor = _executor()
+        executor.migrate(executor.loader.graph.leaf_nodes())
+        super().tearDown()
+
+    def test_blank_profiles_deleted_others_kept(self):
+        old = _migrate_to(self.before)
+        shop = old.get_model('shops', 'Shop').objects.create(name='Boutique', currency='EUR')  # noqa: E501
+        User = old.get_model('accounts', 'User')
+        Profile = old.get_model('zakat', 'ZakatProfile')
+
+        def profile(n: int, **fields):
+            user = User.objects.create(email=f'c{n}@example.com', password='!')
+            return Profile.objects.create(
+                shop=shop, user=user, **{'reminder_email_enabled': True, **fields},
+            )
+
+        blank = profile(1)
+        hawl_only = profile(2, hawl_date=datetime.date(2025, 3, 1))
+        reminder_off = profile(3, reminder_email_enabled=False)
+        share = profile(4, ownership_share=Decimal('50'))
+        with_calc = profile(5)
+        old.get_model('zakat', 'ZakatCalculation').objects.create(
+            shop=shop, user=with_calc.user, reference_date=datetime.date(2025, 3, 1),
+            hawl_calendar='gregorian', hawl_year=2025, currency='EUR',
+        )
+
+        Profile = _migrate_to(self.after).get_model('zakat', 'ZakatProfile')
+        self.assertEqual(
+            set(Profile.objects.values_list('pk', flat=True)),
+            {hawl_only.pk, reminder_off.pk, share.pk, with_calc.pk},
+        )
+        self.assertFalse(Profile.objects.filter(pk=blank.pk).exists())
+        # Retour arrière : rien n'est recréé ni supprimé.
+        Profile = _migrate_to(self.before).get_model('zakat', 'ZakatProfile')
+        self.assertEqual(Profile.objects.count(), 4)

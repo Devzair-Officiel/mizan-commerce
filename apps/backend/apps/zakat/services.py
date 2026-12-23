@@ -21,7 +21,8 @@ from django.db.models import (
 )
 from django.utils import timezone
 
-from apps.core.audit import log_action
+from apps.core.audit import ZAKAT_LOGS, log_action
+from apps.core.models import AuditLog
 from apps.orders.models import Order
 from apps.products.models import ProductVariant
 from apps.shops.models import Shop, ShopMember
@@ -42,6 +43,11 @@ class DuplicateHawlYearError(Exception):
         self.hawl_calendar = hawl_calendar
         self.hawl_year = hawl_year
         super().__init__(f'Un calcul existe déjà pour {hawl_label(hawl_calendar, hawl_year)}.')  # noqa: E501
+
+
+class ZakatConsentRequired(Exception):
+    """Pas de consentement daté (RGPD art. 9.2.a) : rien de zakat ne se lit ni ne
+    s'écrit (→ 403 `zakat_consent_required`)."""
 
 
 class VersionConflictError(Exception):
@@ -135,28 +141,69 @@ def shop_today(shop: Shop) -> date:
 
 # ── Profil ────────────────────────────────────────────────────────────────────
 
-def get_or_create_profile(shop: Shop, user: Any) -> ZakatProfile:
-    """Profil de la personne dans la boutique, créé vide à la première lecture.
+# ── Consentement (RGPD art. 9.2.a) ────────────────────────────────────────────
+# Ni le consentement ni son retrait ne sont journalisés : la ligne révélerait à
+# elle seule l'usage de la zakat. La preuve est `consented_at`, effacée au retrait.
 
-    `get_or_create` rattrape l'IntegrityError d'une création concurrente.
+def consented_profile(shop_id: Any, user_id: Any, *, lock: bool = False) -> ZakatProfile:  # noqa: E501
+    """Profil consenti de la personne ; `ZakatConsentRequired` sinon.
+
+    `lock=True` (dans une transaction) : chaque écriture zakat verrouille d'abord la
+    ligne du profil, puis la fiche ou le suivi — le même ordre que l'effacement.
     """
-    profile, _ = ZakatProfile.objects.get_or_create(shop=shop, user=user)
+    profiles = ZakatProfile.objects.filter(
+        shop_id=shop_id, user_id=user_id, consented_at__isnull=False,
+    )
+    profile = (profiles.select_for_update() if lock else profiles).first()
+    if profile is None:
+        raise ZakatConsentRequired()
     return profile
+
+
+def consent_state(shop: Shop, user: Any) -> dict[str, Any]:
+    """`consented_at` (ou `None`) ; `pending` : profil d'avant le consentement, en
+    attente de l'accord ou de l'effacement. Ne crée rien."""
+    profile = ZakatProfile.objects.filter(shop=shop, user=user).only('consented_at').first()  # noqa: E501
+    consented_at = profile.consented_at if profile else None
+    return {'consented_at': consented_at, 'pending': profile is not None and consented_at is None}  # noqa: E501
+
+
+@transaction.atomic
+def give_consent(shop: Shop, user: Any, *, reminder_email_enabled: bool) -> bool:
+    """Consentement daté par le serveur ; `True` si le profil vient d'être créé.
+
+    Profil d'avant le consentement : daté, ses données gardées. Déjà consenti : rien
+    ne change (date d'origine, rappel tel quel). `get_or_create` rattrape la
+    création concurrente.
+    """
+    now = timezone.now()
+    profile, created = ZakatProfile.objects.select_for_update().get_or_create(
+        shop=shop, user=user,
+        defaults={'consented_at': now, 'reminder_email_enabled': reminder_email_enabled},  # noqa: E501
+    )
+    if not created and profile.consented_at is None:
+        profile.consented_at = now
+        profile.reminder_email_enabled = reminder_email_enabled
+        profile.save(update_fields=['consented_at', 'reminder_email_enabled', 'updated_at'])  # noqa: E501
+    return created
 
 
 def update_profile(profile: ZakatProfile, data: dict[str, Any]) -> ZakatProfile:
     """Applique les champs validés ; date la saisie du prix du gramme quand il change.
 
     `update_fields` limité aux champs reçus : deux onglets qui modifient des champs
-    différents ne s'écrasent pas.
+    différents ne s'écrasent pas. Profil relu sous verrou : un retrait de
+    consentement entre-temps → `ZakatConsentRequired`.
     """
-    fields = set(data)
-    if 'nisab_unit_price' in data and data['nisab_unit_price'] != profile.nisab_unit_price:  # noqa: E501
-        profile.nisab_price_updated_at = timezone.now() if data['nisab_unit_price'] is not None else None  # noqa: E501
-        fields.add('nisab_price_updated_at')
-    for name, value in data.items():
-        setattr(profile, name, value)
-    profile.save(update_fields=[*fields, 'updated_at'])
+    with transaction.atomic():
+        profile = consented_profile(profile.shop_id, profile.user_id, lock=True)
+        fields = set(data)
+        if 'nisab_unit_price' in data and data['nisab_unit_price'] != profile.nisab_unit_price:  # noqa: E501
+            profile.nisab_price_updated_at = timezone.now() if data['nisab_unit_price'] is not None else None  # noqa: E501
+            fields.add('nisab_price_updated_at')
+        for name, value in data.items():
+            setattr(profile, name, value)
+        profile.save(update_fields=[*fields, 'updated_at'])
     return profile
 
 
@@ -755,28 +802,30 @@ def create_calculation(shop: Shop, user: Any, data: dict[str, Any]) -> ZakatCalc
 
     Jour J : celui reçu, sinon le prochain du profil, sinon aujourd'hui. Choix copiés
     du profil. Sans créances reçues, les commandes non réglées sont recopiées.
+    Profil consenti exigé, verrouillé jusqu'à l'enregistrement.
     """
-    profile = get_or_create_profile(shop, user)
-    data = dict(data)
-    changes = data.pop('choices_snapshot', None) or {}
-    if data.get('reference_date') is None:
-        cycle = _cycle(profile, shop_today(shop))
-        data['reference_date'] = cycle[1] if cycle else shop_today(shop)
-    calc = ZakatCalculation(shop=shop, user=user, currency=shop.currency, **data)
-    calc.choices_snapshot = merge_choices(profile_choices(profile), changes)
-    if 'receivable_items' not in data:
-        calc.receivable_items = [_order_receivable(o) for o in _unpaid_orders(shop)[:MAX_LINES]]  # noqa: E501
-    _refresh_derived(calc, refresh_stock=True)
-    try:
-        with transaction.atomic():
-            calc.save(force_insert=True)
-            log_action(
-                shop_id=shop.pk, user=user, action='zakat_created',
-                model_name='ZakatCalculation', obj_id=calc.pk,
-                obj_repr=f'Zakat {hawl_label(calc.hawl_calendar, calc.hawl_year)}',
-            )
-    except IntegrityError as exc:
-        raise _duplicate_error(calc, exc) from exc
+    with transaction.atomic():
+        profile = consented_profile(shop.pk, user.pk, lock=True)
+        data = dict(data)
+        changes = data.pop('choices_snapshot', None) or {}
+        if data.get('reference_date') is None:
+            cycle = _cycle(profile, shop_today(shop))
+            data['reference_date'] = cycle[1] if cycle else shop_today(shop)
+        calc = ZakatCalculation(shop=shop, user=user, currency=shop.currency, **data)
+        calc.choices_snapshot = merge_choices(profile_choices(profile), changes)
+        if 'receivable_items' not in data:
+            calc.receivable_items = [_order_receivable(o) for o in _unpaid_orders(shop)[:MAX_LINES]]  # noqa: E501
+        _refresh_derived(calc, refresh_stock=True)
+        try:
+            with transaction.atomic():
+                calc.save(force_insert=True)
+                log_action(
+                    shop_id=shop.pk, user=user, action='zakat_created',
+                    model_name='ZakatCalculation', obj_id=calc.pk,
+                    obj_repr=f'Zakat {hawl_label(calc.hawl_calendar, calc.hawl_year)}',  # noqa: E501
+                )
+        except IntegrityError as exc:
+            raise _duplicate_error(calc, exc) from exc
     return calc
 
 
@@ -803,6 +852,7 @@ def update_calculation(
     calc.choices_snapshot = merge_choices(calc.choices_snapshot or {}, changes)
     _refresh_derived(calc, refresh_stock=refresh_stock or _is_live(calc))
     with transaction.atomic():
+        consented_profile(calc.shop_id, calc.user_id, lock=True)
         calc = _conditional_write(
             calc, {name: getattr(calc, name) for name in fields},
             expected_version=expected_version,
@@ -814,6 +864,7 @@ def update_calculation(
 
 def delete_calculation(calc: ZakatCalculation, user: Any) -> None:
     with transaction.atomic():
+        consented_profile(calc.shop_id, calc.user_id, lock=True)
         log_action(
             shop_id=calc.shop_id, user=user, action='zakat_deleted',
             model_name='ZakatCalculation', obj_id=calc.pk,
@@ -823,11 +874,14 @@ def delete_calculation(calc: ZakatCalculation, user: Any) -> None:
 
 
 def record_pdf_download(calc: ZakatCalculation, user: Any) -> None:
-    log_action(
-        shop_id=calc.shop_id, user=user, action='zakat_pdf_download',
-        model_name='ZakatCalculation', obj_id=calc.pk,
-        obj_repr=f'Zakat {hawl_label(calc.hawl_calendar, calc.hawl_year)}',
-    )
+    """Journal du téléchargement ; aucune ligne après un retrait de consentement."""
+    with transaction.atomic():
+        consented_profile(calc.shop_id, calc.user_id, lock=True)
+        log_action(
+            shop_id=calc.shop_id, user=user, action='zakat_pdf_download',
+            model_name='ZakatCalculation', obj_id=calc.pk,
+            obj_repr=f'Zakat {hawl_label(calc.hawl_calendar, calc.hawl_year)}',
+        )
 
 
 def _write_payment(
@@ -836,6 +890,7 @@ def _write_payment(
 ) -> ZakatCalculation:
     """Écriture conditionnelle du versement et journal (sans montant) ensemble."""
     with transaction.atomic():
+        consented_profile(calc.shop_id, calc.user_id, lock=True)
         calc = _conditional_write(calc, fields, expected_version=expected_version)
         log_action(
             shop_id=calc.shop_id, user=user, action=action,
@@ -944,14 +999,72 @@ def calculation_review(calc: ZakatCalculation) -> dict[str, Any]:
     }
 
 
+@transaction.atomic
 def delete_member_zakat_data(shop: Shop, user: Any) -> None:
-    """Supprime profil, fiches et suivi zakat d'une personne dans une boutique.
+    """Supprime profil (consentement compris), fiches, suivi et lignes zakat du
+    journal d'une personne dans une boutique.
 
-    Appelé dans la transaction du retrait du membre (`shops.services.remove_member`).
+    Retrait du consentement, retrait du membre (`shops.services.remove_member`, dans
+    sa transaction) et purge des profils jamais consentis. Ligne du profil
+    verrouillée d'abord, comme chaque écriture zakat. Rien n'est journalisé.
     """
+    list(ZakatProfile.objects.select_for_update().filter(shop=shop, user=user))
     ZakatReceivableFollowUp.objects.filter(shop=shop, user=user).delete()
     ZakatCalculation.objects.filter(shop=shop, user=user).delete()
     ZakatProfile.objects.filter(shop=shop, user=user).delete()
+    AuditLog.objects.filter(ZAKAT_LOGS, shop_id=shop.pk, user=user).delete()
+
+
+# Délai laissé aux profils d'avant le consentement (lot 12e) pour accepter ou
+# effacer, compté depuis la mise en production : `purge_unconsented_zakat`.
+PURGE_DELAY_DAYS = 90
+
+
+def unconsented_profiles() -> QuerySet:
+    """Profils d'avant le consentement, jamais acceptés ni effacés."""
+    return ZakatProfile.objects.filter(consented_at__isnull=True).order_by('shop_id', 'user_id')  # noqa: E501
+
+
+def zakat_data_counts(shop_id: Any, user_id: Any) -> dict[str, int]:
+    """Lignes zakat d'une personne dans une boutique, par libellé (`app.Model`)."""
+    scope = {'shop_id': shop_id, 'user_id': user_id}
+    return {
+        'zakat.ZakatCalculation': ZakatCalculation.objects.filter(**scope).count(),
+        'zakat.ZakatReceivableFollowUp': ZakatReceivableFollowUp.objects.filter(**scope).count(),  # noqa: E501
+        'core.AuditLog (zakat)': AuditLog.objects.filter(ZAKAT_LOGS, **scope).count(),
+    }
+
+
+@transaction.atomic
+def purge_unconsented_profile(profile_id: Any) -> bool:
+    """Efface les données zakat d'un profil resté sans accord. False : accepté ou
+    effacé entre-temps, rien n'est touché."""
+    profile = (
+        ZakatProfile.objects.select_for_update(of=('self',)).select_related('shop', 'user')  # noqa: E501
+        .filter(pk=profile_id, consented_at__isnull=True).first()
+    )
+    if profile is None:
+        return False
+    delete_member_zakat_data(profile.shop, profile.user)
+    return True
+
+
+def orphan_zakat_logs() -> QuerySet:
+    """Lignes zakat du journal sans profil pour leur boutique et leur compte, toutes
+    d'avant le lot 12e : profil vierge supprimé par `zakat.0019`, membre retiré ou
+    compte supprimé quand l'effacement n'emportait pas encore le journal. Après le
+    lot, une ligne zakat suppose un profil avec accord, et chaque effacement
+    emporte ses lignes."""
+    profiles = ZakatProfile.objects.filter(
+        shop_id=OuterRef('shop_id'), user_id=OuterRef('user_id'),
+    )
+    return AuditLog.objects.filter(ZAKAT_LOGS).filter(~Exists(profiles))
+
+
+def purge_orphan_zakat_logs() -> int:
+    """Efface les lignes de `orphan_zakat_logs` en une requête ; renvoie leur nombre."""
+    deleted, _ = orphan_zakat_logs().delete()
+    return deleted
 
 
 # ── Rappel du jour J ──────────────────────────────────────────────────────────
@@ -960,16 +1073,16 @@ REMINDER_DAYS_BEFORE = 7
 
 
 def hawl_reminder_profiles() -> QuerySet:
-    """Profils à prévenir : réglage activé, jour J et calendrier choisis, personne
-    active et encore admin (propriétaire ou admin) de la boutique."""
+    """Profils à prévenir : consentement donné, réglage activé, jour J et calendrier
+    choisis, personne active et encore admin (propriétaire ou admin) de la boutique."""
     admin = ShopMember.objects.filter(
         shop_id=OuterRef('shop_id'), user_id=OuterRef('user_id'),
         role__in=(ShopMember.ROLE_OWNER, ShopMember.ROLE_ADMIN),
     )
     return (
         ZakatProfile.objects.filter(
-            Exists(admin), reminder_email_enabled=True, hawl_date__isnull=False,
-            calendar__isnull=False, user__is_active=True,
+            Exists(admin), consented_at__isnull=False, reminder_email_enabled=True,
+            hawl_date__isnull=False, calendar__isnull=False, user__is_active=True,
         )
         .select_related('shop', 'user')
         .order_by('pk')
@@ -1000,7 +1113,9 @@ def send_hawl_reminder(profile: ZakatProfile, today: date) -> bool:
     year = hawl.hawl_year(day, calendar)
     with transaction.atomic():
         claimed = (
-            ZakatProfile.objects.filter(pk=profile.pk, reminder_email_enabled=True)
+            ZakatProfile.objects.filter(
+                pk=profile.pk, consented_at__isnull=False, reminder_email_enabled=True,
+            )
             .exclude(reminder_sent_calendar=calendar, reminder_sent_year=year)
             .update(reminder_sent_calendar=calendar, reminder_sent_year=year)
         )

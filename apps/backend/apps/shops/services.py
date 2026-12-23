@@ -177,6 +177,7 @@ def create_staff_member(
     )
 
 
+@transaction.atomic
 def update_member_permissions(
     *,
     member: ShopMember,
@@ -188,6 +189,10 @@ def update_member_permissions(
     On ne peut **pas** modifier le rôle d'un `owner`. Les permissions sont
     ignorées pour les admins (toujours accès total). Un employé qui perd les
     rappels rend ceux qui lui étaient attribués à toute l'équipe.
+
+    Un admin passé employé perd la zakat, réservée aux admins, et ne pourrait plus
+    retirer son accord : son profil, ses fiches et ses lignes zakat du journal dans
+    cette boutique sont effacés, dans la même transaction (comme `remove_member`).
     """
     if (
         member.role == ShopMember.ROLE_OWNER
@@ -200,6 +205,8 @@ def update_member_permissions(
     if role is not None and role != member.role:
         if role not in {ShopMember.ROLE_ADMIN, ShopMember.ROLE_STAFF}:
             raise ValidationError({'role': 'Rôle invalide pour cette opération.'})
+        if member.role == ShopMember.ROLE_ADMIN and role == ShopMember.ROLE_STAFF:
+            delete_member_zakat_data(member.shop, member.user)
         member.role = role
         fields.append('role')
     if permissions is not None:
@@ -219,8 +226,8 @@ def update_member_permissions(
 def remove_member(member: ShopMember) -> None:
     """Supprime un membre de la boutique. Un `owner` ne peut pas être supprimé.
 
-    Son profil et ses fiches zakat (données personnelles) partent avec lui, dans la
-    même transaction.
+    Son profil, ses fiches zakat (données personnelles) et ses lignes zakat du
+    journal dans cette boutique partent avec lui, dans la même transaction.
     """
     if member.role == ShopMember.ROLE_OWNER:
         raise ValidationError('Impossible de retirer le propriétaire de la boutique.')

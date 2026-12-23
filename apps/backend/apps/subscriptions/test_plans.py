@@ -38,6 +38,7 @@ from apps.subscriptions import limits
 from apps.subscriptions.models import Subscription, SubscriptionPlan
 from apps.subscriptions.permissions import FEATURE_MIN_PLAN
 from apps.subscriptions.services import start_trial_or_default
+from apps.zakat.services import give_consent
 from apps.subscriptions.test_utils import attach_subscription
 
 FREE = SubscriptionPlan.CODE_FREE
@@ -185,7 +186,9 @@ class PlanGatingMatrixTest(TestCase):
     """Un test par formule : chaque fonctionnalité branchée autorisée ou refusée."""
 
     def _assert_plan(self, plan_code: str) -> None:
-        user, _ = make_shop(f'{plan_code}@example.com', plan_code)
+        user, shop = make_shop(f'{plan_code}@example.com', plan_code)
+        # Zakat : accord donné, la sonde ne voit que le contrôle de formule (12e).
+        give_consent(shop, user, reminder_email_enabled=False)
         client = APIClient()
         client.force_authenticate(user=user)
         tier = SubscriptionPlan.TIER_ORDER.index(plan_code)

@@ -13,6 +13,7 @@ class ZakatProfile(models.Model):
 
     Personnel : chaque admin a le sien. Les choix d'avis valent `None` tant que la
     personne ne les a pas faits — jamais de valeur par défaut (référentiel § 1).
+    Créé au consentement explicite (RGPD art. 9.2.a), jamais avant.
     """
 
     NISAB_METHOD_GOLD = 'gold'
@@ -70,9 +71,14 @@ class ZakatProfile(models.Model):
     # montants de la boutique, pas aux autres biens (personnels).
     ownership_share = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('100'))  # noqa: E501
 
-    # E-mail 7 jours avant le jour J. Année de hawl du dernier envoi (calendrier et
-    # année) : posée par un update conditionnel, un seul e-mail par année de hawl.
-    reminder_email_enabled = models.BooleanField(default=True)
+    # Consentement explicite, daté par le serveur. NULL : profil d'avant le
+    # consentement (lot 12e), bloqué jusqu'à l'accord ou l'effacement.
+    consented_at = models.DateTimeField(null=True, blank=True)
+
+    # E-mail 7 jours avant le jour J, choisi à l'accord (case non cochée). Année de
+    # hawl du dernier envoi (calendrier et année) : posée par un update conditionnel,
+    # un seul e-mail par année de hawl.
+    reminder_email_enabled = models.BooleanField(default=False)
     reminder_sent_calendar = models.CharField(max_length=10, choices=CALENDAR_CHOICES, null=True, blank=True)  # noqa: E501
     reminder_sent_year = models.PositiveSmallIntegerField(null=True, blank=True)
 

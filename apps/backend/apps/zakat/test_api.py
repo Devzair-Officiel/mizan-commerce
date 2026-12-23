@@ -35,12 +35,15 @@ def _shop_with_owner(email: str) -> tuple[Shop, User]:
     shop = Shop.objects.create(name=f'Shop {email}', currency='EUR')
     ShopMember.objects.create(shop=shop, user=user, role='owner')
     attach_subscription(shop, plan_code=SubscriptionPlan.CODE_BOUTIQUE)
+    services.give_consent(shop, user, reminder_email_enabled=False)
     return shop, user
 
 
 def _member(shop: Shop, email: str, role: str = 'admin') -> User:
+    """Membre qui a donné son accord (le refus sans accord : test_consent)."""
     user = User.objects.create_user(email=email, password='Pass123!Strong')
     ShopMember.objects.create(shop=shop, user=user, role=role)
+    services.give_consent(shop, user, reminder_email_enabled=False)
     return user
 
 
@@ -70,7 +73,7 @@ class ZakatAPITestCase(TestCase):
 
 
 class ProfileTest(ZakatAPITestCase):
-    def test_first_read_creates_empty_profile(self):
+    def test_profile_after_consent_is_empty(self):
         response = self.client.get(PROFILE_URL)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         for name in ('calendar', 'nisab_method', 'stock_valuation', 'receivables_mode', 'debts_mode', 'hawl_date'):  # noqa: E501
@@ -93,11 +96,11 @@ class ProfileTest(ZakatAPITestCase):
         response = self.client.patch(PROFILE_URL, {'nisab_unit_price': None}, format='json')  # noqa: E501
         self.assertIsNone(response.data['nisab_price_updated_at'])
 
-    def test_reminder_email_on_by_default_and_can_be_turned_off(self):
-        self.assertIs(self.client.get(PROFILE_URL).data['reminder_email_enabled'], True)
-        response = self.client.patch(PROFILE_URL, {'reminder_email_enabled': False}, format='json')  # noqa: E501
+    def test_reminder_email_off_by_default_and_can_be_toggled(self):
+        self.assertIs(self.client.get(PROFILE_URL).data['reminder_email_enabled'], False)  # noqa: E501
+        response = self.client.patch(PROFILE_URL, {'reminder_email_enabled': True}, format='json')  # noqa: E501
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIs(response.data['reminder_email_enabled'], False)
+        self.assertIs(response.data['reminder_email_enabled'], True)
         response = self.client.patch(PROFILE_URL, {'reminder_email_enabled': None}, format='json')  # noqa: E501
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
@@ -379,7 +382,6 @@ class MemberRemovalTest(ZakatAPITestCase):
         super().setUp()
         self.admin = _member(self.shop, 'admin@example.com')
         for user in (self.owner, self.admin):
-            services.get_or_create_profile(self.shop, user)
             services.create_calculation(self.shop, user, {'reference_date': date(2025, 3, 1)})  # noqa: E501
 
     def test_removal_deletes_member_zakat_data_only(self):

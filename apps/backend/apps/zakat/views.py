@@ -16,6 +16,7 @@ from .pdf import build_zakat_pdf  # noqa: E402
 from .serializers import (  # noqa: E402
     ZakatCalculationListSerializer,
     ZakatCalculationSerializer,
+    ZakatConsentSerializer,
     ZakatFollowUpActionSerializer,
     ZakatFollowUpSerializer,
     ZakatPaymentSerializer,
@@ -26,14 +27,29 @@ from .serializers import (  # noqa: E402
 
 
 class ZakatViewMixin:
-    """Module réservé aux admins ; erreurs métier du service → 404 ou 409.
+    """Module réservé aux admins ; erreurs métier du service → 403, 404 ou 409.
 
     Chaque fiche est personnelle : les vues filtrent par boutique ET par personne,
-    une fiche d'un autre admin répond 404.
+    une fiche d'un autre admin répond 404. Consentement exigé après la formule et le
+    rôle (un non-admin n'apprend rien) ; `consent_exempt` : routes du consentement.
     """
     permission_classes = (IsAuthenticated, HasZakatPlan, IsShopAdmin)
+    consent_exempt = False
+
+    def check_permissions(self, request) -> None:
+        super().check_permissions(request)
+        if not self.consent_exempt:
+            self.profile = services.consented_profile(get_shop(request.user).pk, request.user.pk)  # noqa: E501
 
     def handle_exception(self, exc: Exception) -> Response:
+        if isinstance(exc, services.ZakatConsentRequired):
+            return Response(
+                {
+                    'detail': "Votre accord est nécessaire avant d'utiliser la zakat.",
+                    'code': 'zakat_consent_required',
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if isinstance(exc, ZakatCalculation.DoesNotExist):
             return Response({'detail': 'Calcul introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
         if isinstance(exc, services.VersionConflictError):
@@ -71,18 +87,45 @@ def _split_controls(validated: dict[str, Any]) -> tuple[dict[str, Any], int | No
     return data, version, refresh_stock
 
 
-class ZakatProfileView(ZakatViewMixin, APIView):
-    """GET / PATCH — réglages zakat de la personne connectée (créés vides à la première lecture)."""  # noqa: E501
+class ZakatConsentView(ZakatViewMixin, APIView):
+    """GET — état du consentement (ne crée rien) ; POST — accord daté par le serveur
+    (201 à la création du profil, 200 sinon) ; DELETE — retrait : profil, fiches,
+    suivi et journal zakat effacés (204, même sans rien à effacer)."""
+    consent_exempt = True
 
     def get(self, request):
-        profile = services.get_or_create_profile(get_shop(request.user), request.user)
-        return Response(ZakatProfileSerializer(profile).data)
+        state = services.consent_state(get_shop(request.user), request.user)
+        return Response(ZakatConsentSerializer(state).data)
+
+    def post(self, request):
+        shop = get_shop(request.user)
+        serializer = ZakatConsentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        created = services.give_consent(
+            shop, request.user,
+            reminder_email_enabled=serializer.validated_data['reminder_email_enabled'],
+        )
+        state = services.consent_state(shop, request.user)
+        return Response(
+            ZakatConsentSerializer(state).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        services.delete_member_zakat_data(get_shop(request.user), request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ZakatProfileView(ZakatViewMixin, APIView):
+    """GET / PATCH — réglages zakat de la personne connectée (profil consenti)."""
+
+    def get(self, request):
+        return Response(ZakatProfileSerializer(self.profile).data)
 
     def patch(self, request):
-        profile = services.get_or_create_profile(get_shop(request.user), request.user)
-        serializer = ZakatProfileSerializer(profile, data=request.data, partial=True)
+        serializer = ZakatProfileSerializer(self.profile, data=request.data, partial=True)  # noqa: E501
         serializer.is_valid(raise_exception=True)
-        profile = services.update_profile(profile, dict(serializer.validated_data))
+        profile = services.update_profile(self.profile, dict(serializer.validated_data))
         return Response(ZakatProfileSerializer(profile).data)
 
 

@@ -12,6 +12,7 @@ from unittest import mock
 from django.core import mail
 from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.notes.models import Reminder
@@ -33,12 +34,14 @@ def _at(day: date) -> datetime:
 
 
 def _member(shop: Shop, email: str, role: str, **profile) -> ZakatProfile:
+    """Membre au profil consenti, rappel activé (sauf mention contraire)."""
     user = User.objects.create_user(
         email=email, password='Pass123!Strong', full_name='Salma Idrissi',
     )
     ShopMember.objects.create(shop=shop, user=user, role=role)
+    fields = {'consented_at': timezone.now(), 'reminder_email_enabled': True, **profile}
     return ZakatProfile.objects.create(
-        shop=shop, user=user, hawl_date=HAWL_DATE, calendar='hijri', **profile,
+        shop=shop, user=user, hawl_date=HAWL_DATE, calendar='hijri', **fields,
     )
 
 
@@ -118,6 +121,20 @@ class HawlReminderTest(TestCase):
         self.profile.reminder_email_enabled = False
         self.profile.save(update_fields=['reminder_email_enabled'])
         self.assertEqual(self._run(HIJRI_DAY - timedelta(days=7)), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_no_reminder_without_consent(self):
+        # Profil d'avant le consentement (lot 12e), rappel resté activé : rien.
+        self.profile.consented_at = None
+        self.profile.save(update_fields=['consented_at'])
+        self.assertFalse(services.hawl_reminder_profiles().exists())
+        self.assertEqual(self._run(HIJRI_DAY - timedelta(days=7)), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_consent_withdrawn_after_selection_sends_nothing(self):
+        selected = services.hawl_reminder_profiles().get()
+        services.delete_member_zakat_data(self.shop, self.profile.user)
+        self.assertFalse(services.send_hawl_reminder(selected, HIJRI_DAY - timedelta(days=7)))  # noqa: E501
         self.assertEqual(len(mail.outbox), 0)
 
     def test_only_admins_are_reminded(self):

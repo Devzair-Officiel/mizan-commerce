@@ -643,11 +643,13 @@ Spécification : `docs/specs/spec_stock_commun.md`.
     - `delete_member_account <user_id> [--execute --confirm-email "…"]` : simulation par défaut (adhésions, lignes, champs auteur vidés) ; refus propriétaire et staff/superuser ; une transaction : adhésions (`remove_member`), zakat dans toutes les boutiques et son journal, jetons, connexions axes, compte ; champs auteur à NULL ; journal sans donnée personnelle
   - [ ] 12c : écrans libre-service (Paramètres), avec délai de grâce
   - [ ] 12d : article 14 des CGV (clause de sous-traitance), relecture juridique ; après 12b
-  - [ ] 12e : zakat, donnée sensible (art. 9 RGPD)
-    - Consentement explicite, daté, avant la création de tout profil de zakat
-    - Retrait du consentement : efface les données du membre via `delete_member_zakat_data`
-    - Paragraphe de la politique de confidentialité sur la base légale (art. 9.2.a, consentement explicite)
-    - Revoir la valeur par défaut des rappels zakat par e-mail
+  - [x] 12e : zakat, donnée sensible (art. 9 RGPD), traitée avec un consentement explicite et daté (art. 9.2.a), donné avant la création de tout profil ; procédure dans docs/exploitation/rgpd.md (§8) ; testé en local
+    - Migrations `zakat.0018` (`ZakatProfile.consented_at` ; rappel zakat par e-mail désactivé par défaut) et `zakat.0019` (données : profils vierges supprimés, profil avec une seule donnée saisie conservé, retour arrière sans effet) ; seed : accord donné à youssef (rappel activé) et à amira
+    - Route `/zakat/consent/` : GET (état, ne crée rien), POST (accord `accept: true`, rappel facultatif non coché), DELETE (retrait) ; toutes les autres routes zakat répondent 403 `zakat_consent_required` sans accord, contrôle après la formule et le rôle, repris dans les services (ligne du profil verrouillée d'abord) ; aucun profil créé par une lecture ; rappels envoyés aux seuls profils avec accord ; ni l'accord ni le retrait ne sont journalisés
+    - Retrait : `delete_member_zakat_data` efface profil, calculs, suivis et lignes zakat du journal du membre dans la boutique, en une transaction ; `remove_member` et le passage d'un admin au rôle d'employé (`update_member_permissions`) font le même effacement dans leur transaction, sans effet sur un autre membre ni sur une autre boutique
+    - `purge_unconsented_zakat --deployed-on AAAA-MM-JJ [--execute]` : profils d'avant l'accord (`consented_at` NULL) ; simulation par défaut ; refus avant 90 jours après la mise en production (garde-fou) ; profil accepté entre-temps épargné (nouvelle vérification sous verrou) ; sortie limitée aux ids et aux nombres ; même service que le retrait ; puis lignes zakat du journal sans profil (d'avant le lot : profils supprimés par 0019, membres retirés, comptes supprimés), en une requête ; à lancer une fois, à la main (pas de tâche Celery) ; dates de mise en production et d'échéance à remplir dans rgpd.md au déploiement
+    - Écrans : écran d'accord dans le layout zakat (deux cases non cochées, « Continuer » désactivé sans l'accord, lien vers la politique `#zakat`) ; profil d'avant l'accord : accepter ou effacer ; carte « Votre accord » dans les réglages zakat (date de l'accord, retrait avec confirmation destructive) ; le bandeau du tableau de bord lit l'accord avant le profil ; textes fr, en, ar (arabe à relire)
+    - Politique : nouvelle section 5 « Zakat : une donnée sensible, traitée avec votre accord », sections suivantes renumérotées (6 à 12), lignes ajoutées aux finalités (§4) et aux durées de conservation (§8) ; renvois de rgpd.md mis à jour ; audits zakat (accord, retrait), pages et legal (numérotation, ancre `#zakat`)
 - [~] Admin Django interne : navigation par domaine, accès superuser seul, modèles sensibles en lecture seule, thème Sauge/Crème (lots 1a, 1b, 2) — outil interne, aucun URS ne le couvre ; règles d'usage dans docs/exploitation/acces-admin-django.md
   - [~] Lot 1a : site `MizanAdminSite` (superuser actif seul, connexion refusée aux autres comptes staff), navigation par domaine, lecture seule par défaut, IBAN/BIC, jetons, texte OCR, montants zakat et données de formulaire d'axes jamais affichés ; seules écritures (`User.is_active`, nom, téléphone ; `PublicPage.is_active`/`is_published`) tracées dans AuditLog (sans donnée personnelle ; `NO_SHOP_ID` pour un compte sans boutique), jetons de rafraîchissement révoqués à la désactivation — migration `core.0010` (choix d'action seulement) ; testé en local, reste à déployer et valider en staging
   - [~] Lot 1a-bis : action « Changer la formule » sur les abonnements sans lien Stripe (superuser seul, formulaire intermédiaire, motif obligatoire ; refus si lié à Stripe, en retard de paiement ou suspendu, formule désactivée, date passée, date avec Découverte) via `subscriptions.services.set_plan_manually` (garde atomique dans l'UPDATE), date de fin facultative à la fin de la journée dans le fuseau de la boutique, retour silencieux sur Découverte par `expire_trials` ; colonne et filtre « se termine sous 7 jours » ; actions d'audit `subscription_plan_assigned` et `subscription_assignment_ended` — migration `core.0011` (choix d'action seulement) ; badge sur la formule effective ; testé en local, reste à déployer et valider en staging
@@ -1140,3 +1142,13 @@ typecheck, text, deps, i18n, tokens et build. Validation staging non effectuée.
 ## Discipline de mise à jour
 
 Ce fichier doit être modifié **dans le même commit** que la fonctionnalité qu'il décrit, jamais après coup. Un `[x]` coché dans un commit séparé, ou plus tard, est un signal que la discipline a été relâchée.
+
+## Lot 15 : finitions
+
+- [ ] CreditNoteSheet : gap-3.
+- [ ] Composant commun de composition WhatsApp (trois copies : DocumentLinkWhatsAppDialog, PreparedMessageDialog, ReminderFollowUpDialog ; la dernière n'a pas d'audit).
+- [ ] CLAUDE.md : liste des tests (test:sentry, return-path).
+- [ ] Branches Dependabot à fusionner avant la mise en ligne publique.
+- [ ] Liste « À corriger à part » de la passation du stock commun.
+- [ ] Zakat : le frontend ne réagit pas à un 403 zakat_consent_required en cours de session (retrait dans un autre onglet).
+- [ ] MemberFormSheet.tsx (430 lignes) : à découper.

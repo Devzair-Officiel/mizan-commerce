@@ -438,6 +438,22 @@ class ZakatFollowUpActionSerializer(serializers.Serializer):
         return attrs
 
 
+# ── Consentement ─────────────────────────────────────────────────────────────
+
+class ZakatConsentSerializer(serializers.Serializer):
+    """Accord explicite : `accept` vaut exactement `true` ; rappel non coché par
+    défaut. Sortie : `consented_at` (daté par le serveur) et `pending`."""
+    accept = serializers.BooleanField(write_only=True)
+    reminder_email_enabled = serializers.BooleanField(write_only=True, default=False)
+    consented_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    pending = serializers.BooleanField(read_only=True)
+
+    def validate_accept(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError("Cochez la case d'accord pour continuer.")
+        return value
+
+
 # ── Profil ────────────────────────────────────────────────────────────────────
 
 class ZakatProfileSerializer(serializers.ModelSerializer):

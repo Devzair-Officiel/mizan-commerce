@@ -17,9 +17,10 @@ def _line(**fields: object) -> dict[str, object]:
 
 
 class ZakatProfileFactory(DjangoModelFactory):
-    """Profil aux choix tous faits (hégirien, seuil or, prix de vente, créances
-    chaque année, dettes à 12 mois) ; `ZakatProfileFactory(calendar=None, …)` pour
-    un profil incomplet."""
+    """Profil consenti aux choix tous faits (hégirien, seuil or, prix de vente,
+    créances chaque année, dettes à 12 mois) ; `ZakatProfileFactory(calendar=None, …)`
+    pour un profil incomplet, `consented_at=None` pour un profil d'avant le
+    consentement."""
 
     class Meta:
         model = ZakatProfile
@@ -36,6 +37,7 @@ class ZakatProfileFactory(DjangoModelFactory):
     receivables_mode = ZakatProfile.RECEIVABLES_YEARLY
     debts_mode = ZakatProfile.DEBTS_WITHIN_12_MONTHS
     ownership_share = Decimal('100')
+    consented_at = factory.LazyFunction(timezone.now)
 
 
 class ZakatCalculationFactory(DjangoModelFactory):

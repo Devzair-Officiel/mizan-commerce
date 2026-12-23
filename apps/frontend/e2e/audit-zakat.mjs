@@ -1,6 +1,8 @@
 /**
  * Audit de la zakat (Z2a, Z2b) : accueil, réglages et assistant, dans la boutique du compte d'audit.
- * Profil et fiches passent par l'API ; chaque configuration repart sans fiche.
+ * Profil et fiches passent par l'API ; chaque configuration repart sans accord ni fiche.
+ *  - accord (12e) : écran « données existantes » (Effacer) ; puis, sans profil, deux cases non cochées,
+ *    « Continuer » désactivé, aucun profil créé par la visite ; l'accord donné à l'écran ouvre la zakat ;
  *  - accueil : jour J et anneau, une seule action « Préparer », la fiche n'existe qu'après le clic ;
  *  - réglages : le prix du gramme part au serveur sans bouton « Enregistrer » ;
  *  - choix manquant : « Continuer » désactivé tant que le choix de l'étape n'est pas fait ;
@@ -18,7 +20,9 @@
  *    dette, « Boutique / Personnelle » sans rien de coché, obligatoire ;
  *  - suivi à l'encaissement (Z4) : rien sur l'accueil tant que rien n'est encaissé ; « Encaissée », « Marquer
  *    comme versée » (une seule fois), choix D4 sans option cochée, puis la carte « À verser » de l'accueil.
- * Partout : console propre, aucun défilement horizontal. Les fiches sont supprimées à la fin.
+ *  - retrait (12e) : confirmation destructive, focus sur « Annuler » ; l'accord retiré, tout est effacé,
+ *    l'écran d'accord revient et la page défile encore.
+ * Partout : console propre, aucun défilement horizontal. L'accord est retiré à la fin (fiches comprises).
  */
 import { readFile } from 'node:fs/promises';
 import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
@@ -26,9 +30,11 @@ import { fmt, msg } from './lib/messages.mjs';
 import { visibleButton } from './lib/form.mjs';
 import { api } from './lib/products.mjs';
 import { focusReached } from './lib/wait.mjs';
+import { scrollIssues } from './lib/scroll.mjs';
 
 const report = createReport();
 const CALCS = 'zakat/calculations/';
+const CONSENT = 'zakat/consent/';
 /** Choix complets ; le prix du gramme met le seuil (595 g × 1 000) bien au-dessus de la boutique d'audit. */
 const CHOICES = {
   calendar: 'hijri', nisab_method: 'silver', nisab_unit_price: '1000.00',
@@ -41,9 +47,8 @@ const timeout = 5000;
 const appears = (locator) => locator.first().waitFor({ state: 'visible', timeout }).then(() => true, () => false);
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-async function clearCalculations(page) {
-  for (const calc of (await api(page, CALCS)).results) await api(page, `${CALCS}${calc.id}/`, { method: 'DELETE' });
-}
+/** Retrait de l'accord : profil, fiches et suivi effacés ; sans effet s'il n'y a pas d'accord. */
+const withdrawConsent = (page) => api(page, CONSENT, { method: 'DELETE' });
 
 const createCalc = (page, data) => api(page, CALCS, { method: 'POST', data: { choices: CHOICES, ...data } });
 
@@ -443,6 +448,63 @@ async function checkFollowUps(page, locale, label) {
     `${label} : créance douteuse encaissée — trois options D4, aucune cochée, choix enregistré, carte « ${msg(locale, 'zakat.followup.home_title')} » à l'accueil ${JSON.stringify(state)}`);
 }
 
+/**
+ * Accord (12e). Profil d'avant l'accord, simulé (l'API n'en crée plus) : l'écran propose aussi d'effacer.
+ * Sans profil : deux cases non cochées, « Continuer » désactivé, la visite ne crée rien ; la case cochée,
+ * « Continuer » enregistre l'accord et ouvre la zakat.
+ */
+async function checkConsent(page, ctx, locale, label) {
+  const title = page.getByRole('heading', { name: msg(locale, 'zakat.consent.title'), exact: true });
+  const pendingTitle = page.getByText(msg(locale, 'zakat.consent.pending_title'), { exact: true });
+  const pattern = /\/api\/proxy\/zakat\/consent\/?$/;
+  await ctx.route(pattern, (route) => (route.request().method() === 'GET'
+    ? route.fulfill({ json: { consented_at: null, pending: true } }) : route.continue()));
+  await page.goto(`${BASE}/zakat`);
+  const pending = await appears(pendingTitle) && await appears(visibleButton(page, msg(locale, 'zakat.consent.erase')));
+  await ctx.unroute(pattern);
+  await page.reload();
+  const accept = page.locator('[data-zakat-consent]');
+  const submit = visibleButton(page, msg(locale, 'zakat.consent.submit'));
+  const state = {
+    pending,
+    screen: await appears(title) && await pendingTitle.count() === 0,
+    unchecked: await page.locator('main input[type="checkbox"]:checked').count() === 0,
+    disabled: await submit.isDisabled(),
+  };
+  const visited = await api(page, CONSENT);
+  state.nothingCreated = visited.consented_at === null && visited.pending === false;
+  await accept.check();
+  state.enabled = await submit.isEnabled();
+  await submit.click();
+  state.opened = await title.waitFor({ state: 'hidden', timeout }).then(() => true, () => false);
+  state.saved = (await api(page, CONSENT)).consented_at !== null;
+  state.fits = await noOverflow(page);
+  report.check(Object.values(state).every(Boolean),
+    `${label} : accord — écran « données existantes » (Effacer), cases non cochées, « Continuer » désactivé, rien de créé par la visite, accord enregistré ${JSON.stringify(state)}`);
+}
+
+/** Retrait (12e) : confirmation destructive (focus sur « Annuler »), tout effacé, retour à l'écran d'accord, page non verrouillée. */
+async function checkWithdraw(page, locale, label) {
+  await page.goto(`${BASE}/zakat/reglages`);
+  const trigger = page.locator('[data-zakat-withdraw]');
+  await trigger.click();
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'))
+    .filter({ hasText: msg(locale, 'zakat.settings.withdraw_title') });
+  const state = {
+    dialog: await appears(dialog),
+    cancelFocused: await focusReached(dialog.getByRole('button', { name: msg(locale, 'zakat.common.cancel'), exact: true })),
+  };
+  await dialog.getByRole('button', { name: msg(locale, 'zakat.settings.withdraw_confirm'), exact: true }).click();
+  state.toast = await appears(toastWith(page, msg(locale, 'zakat.settings.withdraw_done')));
+  state.consentScreen = await appears(page.getByRole('heading', { name: msg(locale, 'zakat.consent.title'), exact: true }));
+  const after = await api(page, CONSENT);
+  state.erased = after.consented_at === null && after.pending === false;
+  const issues = await scrollIssues(page);
+  state.scrolls = issues.length === 0;
+  report.check(Object.values(state).every(Boolean),
+    `${label} : retrait — confirmation (focus sur « ${msg(locale, 'zakat.common.cancel')} »), données effacées, écran d'accord, page non verrouillée ${JSON.stringify(state)}${issues.map((i) => `\n      ${i}`).join('')}`);
+}
+
 const browser = await launch();
 try {
   for (const viewport of VIEWPORTS) {
@@ -456,7 +518,8 @@ try {
         setTheme(theme);
         watch.setLabel(label);
         const before = watch.problems.length;
-        await clearCalculations(page);
+        await withdrawConsent(page);
+        await checkConsent(page, ctx, locale, label);
         await checkHome(page, locale, label);
         await checkSettings(page, locale, label);
         await checkMissingChoice(page, ctx, viewport, locale, label);
@@ -471,12 +534,13 @@ try {
         await checkPayment(page, locale, label, due);
         await checkScope(page, viewport, locale, label);
         await checkFollowUps(page, locale, label);
+        await checkWithdraw(page, locale, label);
         // Les 409 (version, année) sont provoqués par l'audit lui-même.
         const problems = watch.problems.slice(before).filter((p) => !/status of 409 .*\/zakat\/calculations\//.test(p));
         report.check(problems.length === 0, `${label} : console propre${problems.map((p) => `\n      ${p}`).join('')}`);
       }
     }
-    await clearCalculations(page);
+    await withdrawConsent(page);
     await ctx.close();
   }
 } finally {
