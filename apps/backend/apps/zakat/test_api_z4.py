@@ -260,7 +260,8 @@ def _race(module: ModuleType, name: str, work: Callable[[], Any]) -> list[Any]:
 
 
 class ConcurrentPaymentTest(TransactionTestCase):
-    """Deux « Marquer comme versée » simultanés : un seul passe, l'autre reçoit 409."""
+    """Deux « Marquer comme versée » simultanés : un seul passe, l'autre reçoit 409.
+    Les threads se rejoignent avant le verrou du profil (lot 12e), pris en premier."""
 
     serialized_rollback = True
 
@@ -272,7 +273,7 @@ class ConcurrentPaymentTest(TransactionTestCase):
         line = _line('600.00', order=order)
         calc = _fiche(self.shop, self.owner, [line])
         results = _race(
-            followups, '_target_row',
+            followups, 'consented_profile',
             lambda: followups.mark_paid(self.shop, self.owner, calc.pk, line['id'], D('7.50')),  # noqa: E501
         )
         self.assertEqual(sorted(type(r).__name__ for r in results), ['FollowUpConflictError', 'FollowUpItem'])  # noqa: E501
@@ -289,6 +290,6 @@ class ConcurrentPaymentTest(TransactionTestCase):
                 expected_version=fresh.version,
             )
 
-        results = _race(services, '_conditional_write', work)
+        results = _race(services, 'consented_profile', work)
         self.assertEqual(sorted(type(r).__name__ for r in results), ['VersionConflictError', 'ZakatCalculation'])  # noqa: E501
         self.assertEqual(AuditLog.objects.filter(action__startswith='zakat_paid').count(), 1)  # noqa: E501

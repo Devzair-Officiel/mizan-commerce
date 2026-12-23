@@ -20,6 +20,7 @@ def setup(email: str, currency: str = 'EUR'):
     shop = Shop.objects.create(name=f'Shop {email}', currency=currency)
     ShopMember.objects.create(shop=shop, user=user, role='owner')
     attach_subscription(shop)  # Formule Solo par défaut.
+    services.give_consent(shop, user, reminder_email_enabled=False)
     return user, shop
 
 

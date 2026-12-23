@@ -6,7 +6,9 @@
   Créances « à l'encaissement » sur cette fiche : la commande a été réglée de 200 €
   depuis le jour J (zakat à verser), la créance douteuse encaissée de 100 € attend
   le choix D4 — la carte « À verser à l'encaissement » de l'accueil les montre ;
-- amira : profil créé, aucun choix fait ;
+- youssef et amira ont donné leur accord (consentement daté, lot 12e) ; youssef a
+  activé le rappel par e-mail ;
+- amira : profil consenti, aucun choix fait ;
 - vide@ : rien.
 """
 import datetime
@@ -31,7 +33,8 @@ def _previous_ramadan(shop) -> datetime.date:
 
 
 def _seed_youssef_profile(shop, user, hawl_date: datetime.date) -> None:
-    profile = zakat_services.get_or_create_profile(shop, user)
+    zakat_services.give_consent(shop, user, reminder_email_enabled=True)
+    profile = ZakatProfile.objects.get(shop=shop, user=user)
     if profile.calendar is not None:
         return
     profile.hawl_date = hawl_date
@@ -112,8 +115,8 @@ def seed_zakat(shop_fr, youssef, shop_ma, amira, stdout) -> None:
     reference_date = _previous_ramadan(shop_fr)
     _seed_youssef_profile(shop_fr, youssef, reference_date)
     _seed_youssef_calculation(shop_fr, youssef, reference_date)
-    zakat_services.get_or_create_profile(shop_ma, amira)
+    zakat_services.give_consent(shop_ma, amira, reminder_email_enabled=False)
     stdout.write(
-        f'  ✓ Zakat : profil complet et fiche {reference_date} pour youssef, '
-        'profil sans choix pour amira',
+        f'  ✓ Zakat : accord, profil complet et fiche {reference_date} pour youssef, '
+        'accord et profil sans choix pour amira',
     )

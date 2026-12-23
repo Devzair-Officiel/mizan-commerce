@@ -655,6 +655,8 @@ class SeedDataTest(TestCase):
 
         shop = self._shop('La Boutique de Youssef')
         profile = ZakatProfile.objects.get(shop=shop, user__email='youssef@example.com')
+        self.assertIsNotNone(profile.consented_at)
+        self.assertTrue(profile.reminder_email_enabled)
         for name in zakat_services.CHOICE_FIELDS:
             self.assertIsNotNone(getattr(profile, name), name)
         calc = ZakatCalculation.objects.get(shop=shop, user__email='youssef@example.com')  # noqa: E501
@@ -667,6 +669,8 @@ class SeedDataTest(TestCase):
         from apps.zakat.models import ZakatCalculation, ZakatProfile
 
         profile = ZakatProfile.objects.get(user__email='amira@example.ma')
+        self.assertIsNotNone(profile.consented_at)
+        self.assertFalse(profile.reminder_email_enabled)
         self.assertIsNone(profile.calendar)
         self.assertIsNone(profile.stock_valuation)
         self.assertFalse(ZakatCalculation.objects.filter(user__email='amira@example.ma').exists())  # noqa: E501

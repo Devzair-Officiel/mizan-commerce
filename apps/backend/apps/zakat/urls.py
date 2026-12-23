@@ -1,5 +1,6 @@
 from django.urls import path
 from .views import (
+    ZakatConsentView,
     ZakatProfileView,
     ZakatSourcesView,
     ZakatCalculationListCreateView,
@@ -12,6 +13,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path('zakat/consent/', ZakatConsentView.as_view(), name='zakat-consent'),
     path('zakat/profile/', ZakatProfileView.as_view(), name='zakat-profile'),
     path('zakat/sources/', ZakatSourcesView.as_view(), name='zakat-sources'),
     path('zakat/calculations/', ZakatCalculationListCreateView.as_view(), name='zakat-calculation-list'),  # noqa: E501

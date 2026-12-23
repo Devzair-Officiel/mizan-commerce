@@ -44,11 +44,12 @@ class ZakatProfileAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
         'shop',
         'user',
         'calendar',
+        'consented_at',
         'reminder_email_enabled',
         'created_at',
         'updated_at',
     )
-    readonly_fields = ('id', 'created_at', 'updated_at')
+    readonly_fields = ('id', 'consented_at', 'created_at', 'updated_at')
 
 
 @admin.register(ZakatReceivableFollowUp)

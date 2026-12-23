@@ -40,6 +40,7 @@ from .services import (
     _decimal,
     _round,
     compute_totals,
+    consented_profile,
     hawl_label,
     is_personal,
     shop_today,
@@ -405,8 +406,10 @@ def _target_row(shop: Shop, user: Any, item: FollowUpItem) -> ZakatReceivableFol
 def _write(shop: Shop, user: Any, item: FollowUpItem, action: str, *,
            condition: dict[str, Any] | None = None, **fields: Any) -> FollowUpItem:
     """UPDATE conditionnel de la ligne d'origine et journal (sans montant), dans une
-    transaction ; 0 ligne → 409. Renvoie l'élément relu."""
+    transaction ; 0 ligne → 409. Renvoie l'élément relu. Profil consenti verrouillé
+    d'abord (même ordre que l'effacement)."""
     with transaction.atomic():
+        consented_profile(shop.pk, user.pk, lock=True)
         row = _target_row(shop, user, item)
         updated = (
             ZakatReceivableFollowUp.objects.filter(pk=row.pk, shop=shop, user=user, **(condition or {}))  # noqa: E501
