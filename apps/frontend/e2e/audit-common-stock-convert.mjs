@@ -26,6 +26,7 @@
  *  - mixte (pièce, boîte de 6, vrac en kg) : kg proposé ; en pièces, le vrac est refusé (case
  *    désactivée, « … stock commun en pièces »), les deux autres restent cochés.
  * Nettoyage : commande annulée, articles désactivés, fiche de zakat supprimée.
+ * Zakat (12e) : accord donné par l'API au début, retiré à la fin (le retrait efface profil et fiches).
  */
 import { BASE, VIEWPORTS, createReport, inMatrix, launch, openSession } from './lib/session.mjs';
 import { fmt, msg } from './lib/messages.mjs';
@@ -34,6 +35,7 @@ import { api, deactivate } from './lib/products.mjs';
 
 const report = createReport();
 const CALCS = 'zakat/calculations/';
+const CONSENT = 'zakat/consent/';
 const CHOICES = {
   calendar: 'hijri', nisab_method: 'silver', nisab_unit_price: '1000.00',
   stock_valuation: 'sale', receivables_mode: 'yearly', debts_mode: 'all',
@@ -352,6 +354,7 @@ const browser = await launch();
 try {
   for (const viewport of VIEWPORTS) {
     const { ctx, page, watch, setLocale, setTheme } = await openSession(browser, viewport);
+    await api(page, CONSENT, { method: 'POST', data: { accept: true } });
     for (const locale of ['fr', 'ar']) {
       for (const theme of ['light', 'dark']) {
         if (!inMatrix(viewport, locale, theme)) continue;
@@ -379,6 +382,7 @@ try {
         report.check(problems.length === 0, `${label} : console propre${problems.map((p) => `\n      ${p}`).join('')}`);
       }
     }
+    await api(page, CONSENT, { method: 'DELETE' });
     await ctx.close();
   }
 } finally {
