@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -46,6 +46,14 @@ export function MemberFormSheet(props: MemberFormSheetProps) {
   const t = useTranslations('team');
   // Admin passé employé : la fiche laisse place à la confirmation (données zakat, 12e).
   const [demotion, setDemotion] = useState<UpdateMemberPayload | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  // La fiche rend le focus dans ses effets, à sa fermeture ; ceux du parent passent après.
+  // La confirmation s'ouvre donc une fois le focus rendu, et le prend (Annuler) sans course.
+  useEffect(() => {
+    if (!demotion) return;
+    const id = requestAnimationFrame(() => setConfirming(true));
+    return () => cancelAnimationFrame(id);
+  }, [demotion]);
   const title =
     props.mode.kind === 'create'
       ? t('form.create_title')
@@ -62,7 +70,7 @@ export function MemberFormSheet(props: MemberFormSheetProps) {
           ))}
       </BottomSheet>
       {props.mode.kind === 'edit' && (
-        <DemotionDialog member={props.mode.member} payload={demotion} onClose={props.onClose} />
+        <DemotionDialog member={props.mode.member} payload={confirming ? demotion : null} onClose={props.onClose} />
       )}
     </>
   );
