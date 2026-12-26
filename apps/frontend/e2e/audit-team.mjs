@@ -2,11 +2,12 @@
  * Lot 7c-2 : tableau desktop, cartes mobile, accès résumés et limite lue depuis les API.
  * Lot 12e : passer un admin en employé demande une confirmation (ses données zakat sont effacées) ;
  * un changement de permissions, non. PATCH simulés : aucun membre réel n'est modifié.
+ * Processeur ralenti (×6) pendant la rétrogradation : le focus doit rester sur Annuler sur une machine chargée.
  */
 import { VIEWPORTS, inMatrix, createReport, launch, openSession } from './lib/session.mjs';
 import { msg, fmt } from './lib/messages.mjs';
 import { api } from './lib/products.mjs';
-import { animationsDone } from './lib/wait.mjs';
+import { animationsDone, focusReached } from './lib/wait.mjs';
 import { nestedInteractive } from './lib/watch.mjs';
 import { settingsPlan, settingsGoto, settingsOverflow } from './lib/settings.mjs';
 
@@ -34,17 +35,31 @@ async function demote(page, locale, row, admin) {
   return confirm;
 }
 
+/** Focus arrivé sur `locator` et toujours là deux images plus tard (rien ne le reprend ensuite). */
+async function focusHeld(locator) {
+  return await focusReached(locator) && locator.evaluate((el) => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el === document.activeElement)));
+  }));
+}
+
 /** Rétrogradation confirmée ou annulée ; permissions d'un employé enregistrées sans confirmation. */
 async function checkDemotion({ page, label, locale, rows, fixtures, patches }) {
   const t = (key) => msg(locale, `team.${key}`);
   const [admin, staff] = [fixtures[1], fixtures[2]];
   const adminRow = rows.filter({ hasText: admin.user_email });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   let confirm = await demote(page, locale, adminRow, admin);
   const cancel = confirm.getByRole('button', { name: t('actions.cancel'), exact: true });
   const body = fmt(locale, 'team.demote.body', { name: admin.user_full_name });
-  report.check((await confirm.textContent()).includes(body) && await cancel.evaluate((b) => b === document.activeElement)
-    && await page.getByRole('dialog').count() === 1 && patches.length === 0,
-  `${label} : admin → employé, confirmation seule à l'écran (zakat effacée, justificatifs), Annuler focalisé, aucun appel`);
+  const focus = await focusHeld(cancel);
+  const dialogs = await page.getByRole('dialog').count();
+  report.check(dialogs === 1, `${label} : admin → employé, confirmation seule à l'écran (${dialogs} fenêtre(s))`);
+  report.check((await confirm.textContent()).includes(body), `${label} : texte attendu (nom, zakat effacée, justificatifs)`);
+  report.check(focus, `${label} : focus sur Annuler, gardé (processeur ×6)${focus ? '' : ` — focus sur « ${await page.evaluate(() => document.activeElement?.textContent?.trim() || document.activeElement?.tagName)} »`}`);
+  report.check(patches.length === 0, `${label} : aucun appel à l'ouverture de la confirmation (${patches.length} PATCH)`);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await cdp.detach();
   await cancel.click();
   await confirm.waitFor({ state: 'hidden' });
   report.check(await page.getByRole('dialog').count() === 0 && patches.length === 0, `${label} : Annuler ferme sans PATCH`);
