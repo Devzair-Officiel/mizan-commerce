@@ -769,6 +769,7 @@
       "add_discount": "+ تخفيض",
       "add_shipping": "+ رسوم الشحن",
       "remove_aria": "إزالة {label}",
+      "discount_exceeds": "لا يمكن أن يتجاوز التخفيض مبلغ المنتجات ورسوم الشحن.",
       "discount_label": "تخفيض",
       "shipping_label": "رسوم",
       "items_title": "{kind, select, products {المنتجات} services {الخدمات} other {المنتجات والخدمات}}",

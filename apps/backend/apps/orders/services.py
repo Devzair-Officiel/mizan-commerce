@@ -7,14 +7,16 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Count, Min, Q, QuerySet, Sum
+from django.db.models import Count, F, Min, Q, QuerySet, Sum, Value
 from django.utils import timezone
 
 from apps.core.audit import log_action
 from apps.products.models import ProductVariant
 from apps.stock.errors import POOL_NOT_FOR_SALE_MESSAGE, StockRuleError
 from apps.stock.services import create_movement
+from .errors import NEGATIVE_TOTAL_MESSAGE, OrderTotalError
 from .models import Order, OrderItem
+from .payment import payment_status_expression
 from .timeline import (  # ré-exports pour la rétro-compat des imports `services.*`
     EVENT_CREATED,
     EVENT_NOTE,
@@ -37,6 +39,7 @@ __all__ = [
     'allowed_transitions',
     'build_items_preview_batch',
     'build_orders_summary',
+    'check_total',
     'create_order',
     'current_month_bounds',
     'filter_due',
@@ -47,6 +50,7 @@ __all__ = [
     'reserve_stock',
     'transition_status',
     'update_item_quantity',
+    'update_order_details',
     'update_payment',
 ]
 
@@ -127,12 +131,42 @@ def generate_order_number(shop) -> str:
         return f'{year}-{seq:03d}'
 
 
+def _lock_order(order: Order) -> Order:
+    """Commande relue sous verrou, dans sa boutique."""
+    return Order.objects.select_for_update().get(pk=order.pk, shop_id=order.shop_id)
+
+
 def recalculate_totals(order: Order) -> None:
-    """Recalcule subtotal et total_amount à partir des lignes."""
-    subtotal = sum((item.line_total for item in order.items.all()), Decimal('0'))
-    order.subtotal = subtotal
-    order.total_amount = subtotal - Decimal(str(order.discount_amount)) + Decimal(str(order.shipping_amount))  # noqa: E501
-    order.save(update_fields=['subtotal', 'total_amount', 'updated_at'])
+    """Recalcule totaux et statut de paiement, puis aligne la facture liée.
+
+    À appeler dans une transaction, commande verrouillée. Remise, livraison et
+    montant réglé sont ceux de la base, jamais ceux de l'objet reçu : une seule
+    écriture ne peut pas mêler un total récent et un règlement périmé.
+    """
+    subtotal = order.items.aggregate(sum=Sum('line_total'))['sum'] or Decimal('0')
+    total = Value(subtotal) - F('discount_amount') + F('shipping_amount')
+    Order.objects.filter(pk=order.pk, shop_id=order.shop_id).update(
+        subtotal=subtotal,
+        total_amount=total,
+        payment_status=payment_status_expression(F('amount_paid'), total),
+        updated_at=timezone.now(),
+    )
+    order.refresh_from_db(fields=[
+        'subtotal', 'discount_amount', 'shipping_amount', 'total_amount',
+        'amount_paid', 'payment_status', 'updated_at',
+    ])
+    _sync_invoice(order)
+
+
+def _sync_invoice(order: Order) -> None:
+    from apps.invoices.order_sync import sync_invoice_from_order
+    sync_invoice_from_order(order)
+
+
+def check_total(order: Order) -> None:
+    """Refuse une remise supérieure au montant des lignes et de la livraison."""
+    if order.total_amount < 0:
+        raise OrderTotalError(NEGATIVE_TOTAL_MESSAGE)
 
 
 @transaction.atomic
@@ -172,7 +206,7 @@ def add_item(
     Ajoute une ligne à la commande (autorisé en to_prepare et prepared).
     Si le stock est déjà réservé, crée immédiatement le mouvement delta.
     """
-    order = Order.objects.select_for_update().get(pk=order.pk)
+    order = _lock_order(order)
 
     if order.status not in ('to_prepare', 'prepared'):
         raise StockRuleError("Impossible d'ajouter un article à une commande non modifiable.")  # noqa: E501
@@ -217,7 +251,7 @@ def add_item(
 
 @transaction.atomic
 def update_item_quantity(order: Order, item: OrderItem, quantity: int, user=None) -> OrderItem:  # noqa: E501
-    order = Order.objects.select_for_update().get(pk=order.pk)
+    order = _lock_order(order)
     item = OrderItem.objects.select_related('variant__product').select_for_update(of=('self',)).get(pk=item.pk)  # noqa: E501
 
     if order.status not in ('to_prepare', 'prepared'):
@@ -229,6 +263,7 @@ def update_item_quantity(order: Order, item: OrderItem, quantity: int, user=None
     # line_total est recalculé par OrderItem.save() : à enregistrer avec la quantité.
     item.save(update_fields=['quantity', 'line_total'])
     recalculate_totals(order)
+    check_total(order)
 
     if order.stock_reserved and delta != 0 and item.variant and item.variant.product.type == 'product':  # noqa: E501
         create_movement(
@@ -246,7 +281,7 @@ def update_item_quantity(order: Order, item: OrderItem, quantity: int, user=None
 
 @transaction.atomic
 def remove_item(order: Order, item: OrderItem, user=None) -> None:
-    order = Order.objects.select_for_update().get(pk=order.pk)
+    order = _lock_order(order)
     item = OrderItem.objects.select_related('variant__product').select_for_update(of=('self',)).get(pk=item.pk)  # noqa: E501
 
     if order.status not in ('to_prepare', 'prepared'):
@@ -265,6 +300,22 @@ def remove_item(order: Order, item: OrderItem, user=None) -> None:
 
     item.delete()
     recalculate_totals(order)
+    check_total(order)
+
+
+@transaction.atomic
+def update_order_details(order: Order, changes: Mapping[str, object]) -> Order:
+    """Client, remise et livraison d'une commande en cours (valeurs déjà validées)."""
+    order = _lock_order(order)
+    if order.status not in ('to_prepare', 'prepared'):
+        raise ValueError('Seules les commandes en cours peuvent être modifiées.')
+    # Champs reçus seulement : un paiement enregistré entre-temps n'est pas écrasé.
+    for field, value in changes.items():
+        setattr(order, field, value)
+    order.save(update_fields=[*changes, 'updated_at'])
+    recalculate_totals(order)
+    check_total(order)
+    return order
 
 
 @transaction.atomic
@@ -296,8 +347,7 @@ def transition_status(order: Order, new_status: str, user) -> Order:
 
     # Lors d'une annulation, propager à la facture liée si elle existe.
     if new_status == 'cancelled':
-        from apps.invoices.order_sync import sync_invoice_from_order
-        sync_invoice_from_order(order)
+        _sync_invoice(order)
 
     log_action(
         shop_id=order.shop_id,
@@ -379,24 +429,21 @@ def build_items_preview_batch(order_ids: list) -> dict:
 
 @transaction.atomic
 def update_payment(order: Order, amount_paid: Decimal, user=None) -> Order:
+    """Enregistre le montant réglé ; le statut est comparé au total en base."""
+    _lock_order(order)
+    order.refresh_from_db()  # état sous verrou, dans l'objet reçu
     previous_status = order.payment_status
     previous_amount = order.amount_paid
-    order.amount_paid = amount_paid
-    if amount_paid <= 0:
-        order.payment_status = 'unpaid'
-    elif amount_paid < order.total_amount:
-        order.payment_status = 'partial'
-    else:
-        order.payment_status = 'paid'
-    if user is not None:
-        order.updated_by = user
-        order.save(update_fields=['amount_paid', 'payment_status', 'updated_by', 'updated_at'])  # noqa: E501
-    else:
-        order.save(update_fields=['amount_paid', 'payment_status', 'updated_at'])
-
-    # Propager le statut de paiement à la facture liée (si elle existe et n'est pas annulée).  # noqa: E501
-    from apps.invoices.order_sync import sync_invoice_from_order
-    sync_invoice_from_order(order)
+    received = Value(Decimal(str(amount_paid)))
+    author = {} if user is None else {'updated_by': user}
+    Order.objects.filter(pk=order.pk, shop_id=order.shop_id).update(
+        amount_paid=received,
+        payment_status=payment_status_expression(received, F('total_amount')),
+        updated_at=timezone.now(),
+        **author,
+    )
+    order.refresh_from_db()
+    _sync_invoice(order)
 
     log_action(
         shop_id=order.shop_id,

@@ -101,7 +101,9 @@ class OrderSerializer(serializers.ModelSerializer):
         )
         # Même message pour un id inconnu que pour le client d'une autre boutique.
         extra_kwargs = {
-            'customer': {'error_messages': {'does_not_exist': CUSTOMER_NOT_FOUND}}
+            'customer': {'error_messages': {'does_not_exist': CUSTOMER_NOT_FOUND}},
+            'discount_amount': {'min_value': Decimal('0')},
+            'shipping_amount': {'min_value': Decimal('0')},
         }
 
 
@@ -136,8 +138,12 @@ class OrderListSerializer(serializers.ModelSerializer):
 class OrderCreateSerializer(serializers.Serializer):
     customer = serializers.UUIDField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, default='', allow_blank=True)
-    discount_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)  # noqa: E501
-    shipping_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)  # noqa: E501
+    discount_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, default=0, min_value=Decimal('0'),  # noqa: E501
+    )
+    shipping_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, default=0, min_value=Decimal('0'),  # noqa: E501
+    )
     items = OrderItemCreateSerializer(many=True, required=True)
     status = serializers.ChoiceField(
         choices=['to_prepare', 'shipped'], required=False, default='to_prepare',
