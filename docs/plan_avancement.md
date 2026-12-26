@@ -857,6 +857,40 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       le masque, URS-096) ; avant de fermer cette voie côté serveur, identifier qui appelle
       ce PATCH (flux commande payée ?).
 
+- [x] Statut de paiement après modification du total d'une commande (URS-096) : ajout,
+      quantité, retrait, remise et livraison recalculent `payment_status` et synchronisent
+      la facture liée, sous verrou et dans la même transaction. Commande : règle unique
+      dans `orders/payment.py` ; sans aucune ligne, toujours « non payée ». Facture : le
+      réglé est comparé à son propre net dû (`NET_DUE_ON_ORDER`, `invoices/order_sync.py`),
+      dans l'unité des prix de la commande tant que la dette HT/TTC ci-dessus reste
+      ouverte ; à remplacer par TTC − avoirs une fois celle-ci réglée. Un centime toléré
+      si la facture a un avoir (arrondi de la TVA de l'avoir). Remise supérieure
+      aux articles et à la livraison refusée. Données déjà incohérentes non reprises :
+      les compter avec `docs/exploitation/sql/statut_paiement.sql`.
+
+- [ ] Émission d'un avoir : `issue_credit_note` augmente `credited_total` sans
+      resynchroniser la facture liée. Son statut et son `amount_paid` ne suivent qu'au
+      paiement ou à la modification suivante de la commande : une facture réglée en partie,
+      dont l'avoir ramène le net dû au montant déjà reçu, reste « émise » (affichée
+      « Créditée ») ; une facture payée puis entièrement créditée reste « payée ».
+      À corriger avec l'ordre de verrous boutique → commande → facture de l'émission
+      (l'avoir ne verrouille pas la commande aujourd'hui) et les tests de
+      `test_credit_note_payments.py` qui décrivent le comportement actuel.
+
+- [ ] Facture liée avec au moins 4 avoirs partiels : une facture soldée peut rester
+      « émise ». Chaque avoir arrondit sa TVA et les écarts s'additionnent : 2 à 4 centimes
+      dans certains cas, au-delà du centime toléré par `invoices/order_sync.py` (suffisant
+      jusqu'à 3 avoirs, d'après une simulation). Piste : déduire les montants HT exacts des
+      avoirs au lieu d'une proportion du TTC, ce qui rend la tolérance inutile ; à traiter
+      avec la dette HT/TTC ci-dessus.
+
+- [ ] Prix unitaire négatif accepté par l'API des commandes : `unit_price` n'a pas de
+      `min_value` dans `OrderItemCreateSerializer` (`orders/serializers.py`), à la création
+      d'une commande comme à l'ajout d'une ligne. Une ligne négative agit comme une remise
+      cachée, reprise telle quelle sur la facture ; seul un total négatif est refusé à la
+      création. À corriger par `min_value=0`, après avoir vérifié qu'aucune ligne négative
+      n'existe en base.
+
 - [ ] Limites de formule (URS-100) : plusieurs boutons de création n'ont pas de garde côté
       client à la limite (actions rapides, états vides, « Nouvelle vente » depuis une fiche
       client, accueil d'une nouvelle boutique, /orders/new). Le serveur refuse (400), mais
