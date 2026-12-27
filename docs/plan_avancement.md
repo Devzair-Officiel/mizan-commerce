@@ -575,7 +575,7 @@ Décision du 2026-10-16 : pas de publications automatiques.
       - [x] 10a Backend : modèle `comms.DocumentEmail` (migration `comms.0003`), actions d'audit `document_email_sent` / `document_email_failed` (migration `core.0017`, choix d'action seulement, jamais l'adresse ni le contenu) ; `GET /api/document-emails/prepare/`, `GET` et `POST /api/document-emails/` (202, `Idempotency-Key`) ; quotas par boutique sous verrou (Solo 20/jour et 200/mois, Boutique et au-delà 100 et 1 000 ; première semaine : quotidien divisé par deux, au moins 5, et 5 destinataires distincts par heure), 3 envois par 24 h d'un même document à une même adresse, limite `document_email` 10/minute ; tâche `send_document_email` (réservation atomique, 3 réessais à 1 min, 5 min, 30 min, corps vidé en fin d'envoi, « remis » = accepté par le serveur de messagerie), reprise des envois interrompus (15 min) et purge à 12 mois (quotidienne)
       - [~] 10b Frontend : feuille d'envoi depuis l'écran « Facture émise » / « Devis envoyé » (bouton `data-issued-email`), historique des envois
       - [ ] 10c Expéditeur et corps : nom d'expéditeur = nom du commerce seul (nettoyé ; vide : nom du compte qui envoie, puis « Facturation », « Billing » en anglais ; jamais « Mizan »), adresse `DEFAULT_FROM_EMAIL` ; pied de message supprimé (corps = texte saisi, plus de champ `footer` dans `prepare` ni dans la feuille) ; en-tête `X-Mizan-Email-Id` ; « Partager (WhatsApp, Messages…) » sur l'écran émis
-      - [ ] Exploitation : plafond horaire du SMTP OVH et alerte, DMARC de `p=none` vers `quarantine`, recette de réception Gmail, Outlook et Orange
+      - [ ] Exploitation : plafond horaire du SMTP OVH et alerte, recette de réception Gmail, Outlook et Orange ; DMARC fait : `p=quarantine` (vérifié par dig le 26/12/2026)
         - Note : recréer `celery-beat` en même temps que `celery-default` à chaque déploiement qui change `CELERY_BEAT_SCHEDULE` ; pas de service beat en local
     - [ ] Partage par lien et WhatsApp (8.3) (lot 11 de la passation du 20/12) : lien sécurisé vers le PDF d'une facture émise ou d'un devis envoyé, valable 90 jours, désactivable, sans suivi d'ouverture ; « WhatsApp » et « Copier le lien » ; formule Solo (`invoices` pour une facture, `quotes` pour le partage d'un devis)
       - [x] 11a Backend : modèle `comms.DocumentShareLink` (migration `comms.0004`, empreinte SHA-256 seule, jamais le jeton), actions d'audit `document_link_created` / `document_link_revoked` (migration `core.0018`, sans jeton ni adresse) ; `GET` et `POST /api/document-links/` (201 `{url, expires_at, message, phone}`, 10 liens actifs par document, limite `document_link` 20/minute), `POST /api/document-links/revoke/` (comptage et désactivation quelle que soit la formule) ; `GET`/`HEAD /api/public/documents/<jeton>/pdf/` sans authentification (même 404 pour toute impossibilité, limite `public_document` 30/minute par adresse IP) ; jeton masqué dans les logs et Sentry (`core.redaction`) ; purge quotidienne des liens expirés ou désactivés depuis 30 jours
@@ -853,9 +853,23 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       (`drafts._freeze`) et l'imprime ; une facture de commande n'en porte pas, pour ne pas
       y écrire « prestation de services » par défaut.
 
-- [ ] L'API accepte le passage à payée d'une facture liée à une commande (seule l'interface
-      le masque, URS-096) ; avant de fermer cette voie côté serveur, identifier qui appelle
-      ce PATCH (flux commande payée ?).
+- [x] L'API acceptait le passage à payée d'une facture liée à une commande (seule l'interface
+      le masquait, URS-096). Corrigé (lot 14) : 409 `order_linked`. Seul appelant du PATCH :
+      « Marquer comme payée » du détail de facture ; la synchronisation depuis la commande
+      n'y passe pas. Testé en local le 26/12/2026, non déployé.
+
+- [ ] Total d'une commande modifié après un paiement : `recalculate_totals`
+      (`orders/services.py`) ne recalcule pas `payment_status` et ne synchronise pas la
+      facture. Deux cas confirmés par test le 26/12/2026 (TVA 0), non corrigés :
+      - total réduit au niveau de l'acompte (10 € reçus sur 20 €, puis total ramené à 10 €) :
+        la commande reste « partiel » et sa facture « émise », alors que tout est encaissé.
+        Depuis le lot 14, la facture ne peut plus être marquée payée à la main :
+        réenregistrer le paiement sur la commande.
+      - article ajouté à une commande payée (20 € reçus, total porté à 30 €) : la commande
+        reste « payée », absente de « À encaisser », alors qu'il reste 10 € dus. Facture émise
+        avant l'ajout : reste « payée » à 20 €, sans le nouvel article. Facture émise après :
+        créée « payée » avec 20 € reçus sur 30 €. Réenregistrer 20 € repasse la commande à
+        « partiel » (10 € dus) et la facture à « émise ».
 
 - [ ] Limites de formule (URS-100) : plusieurs boutons de création n'ont pas de garde côté
       client à la limite (actions rapides, états vides, « Nouvelle vente » depuis une fiche
@@ -1151,7 +1165,7 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 
 ## Lot 14 : facture liée à une commande
 
-- [ ] L'API accepte le PATCH « payé » sur une facture liée à une commande (URS-096) : identifier l'appelant avant de décider (voir aussi « Dette technique connue »).
+- [x] L'API refuse le PATCH « payé » sur une facture liée à une commande (URS-096) : 409 `order_linked`, condition vérifiée dans la mise à jour SQL ; factures sans commande inchangées. Testé en local le 26/12/2026, **non déployé** (voir aussi « Dette technique connue »).
 
 ## Lot 15 : finitions
 

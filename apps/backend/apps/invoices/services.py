@@ -56,6 +56,10 @@ class InvoiceCreditedError(InvoiceStateError):
         self.code = code
 
 
+class InvoiceOrderLinkedError(InvoiceStateError):
+    """Paiement refusé : le statut d'une facture liée suit sa commande (URS-096)."""
+
+
 def _next_number(shop: Shop, kind: str, issued_on: date) -> str:
     """Verrouille (ou crée) le compteur de ce type, incrémente, retourne le numéro formaté.
 
@@ -314,6 +318,8 @@ def _transition(
     target: str,
     values: dict,
     credit_guard: tuple[Q, str] | None = None,
+    *,
+    without_order: bool = False,
 ) -> Invoice:
     """Change le statut par une mise à jour conditionnelle, sans lecture préalable.
 
@@ -321,12 +327,18 @@ def _transition(
     autre statut (brouillon, facture annulée) ou sur un avoir (`issued`,
     terminal) : `InvoiceStateError`. `credit_guard` : condition sur les avoirs,
     vérifiée dans la même écriture ; refusée, `InvoiceCreditedError(code)`.
+    `without_order` : réservé aux factures sans commande, condition vérifiée elle
+    aussi dans l'écriture ; liée, `InvoiceOrderLinkedError` quel que soit le statut.
     """
     guard, code = credit_guard or (Q(), '')
+    if without_order:
+        guard &= Q(order__isnull=True)
     updated = Invoice.objects.filter(
         guard, pk=invoice.pk, kind=Invoice.KIND_INVOICE, status__in=sources
     ).update(status=target, **values)
     invoice.refresh_from_db()
+    if without_order and not updated and invoice.order_id is not None:
+        raise InvoiceOrderLinkedError()
     if updated or invoice.status == target:
         return invoice
     if code and invoice.kind == Invoice.KIND_INVOICE and invoice.status in sources:
@@ -335,8 +347,10 @@ def _transition(
 
 
 def mark_paid(invoice: Invoice) -> Invoice:
-    """Bascule une facture émise en `paid`, avec ou sans commande liée.
+    """Bascule une facture émise sans commande en `paid`.
 
+    Liée à une commande, la facture suit le paiement de celle-ci
+    (`order_sync.sync_invoice_from_order`) : `InvoiceOrderLinkedError`.
     Règlement enregistré : le net dû (TTC − avoirs). Entièrement créditée, la
     facture n'a plus rien à payer : `InvoiceCreditedError('fully_credited')`.
     """
@@ -351,6 +365,7 @@ def mark_paid(invoice: Invoice) -> Invoice:
             'updated_at': now,
         },
         (~FULLY_CREDITED, 'fully_credited'),
+        without_order=True,
     )
 
 

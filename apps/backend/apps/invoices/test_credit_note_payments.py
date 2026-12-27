@@ -19,7 +19,7 @@ from .pdf import build_invoice_pdf
 from .preview import reference_invoice
 from .test_credit_notes import _rows
 from .test_pdf import text_pages
-from .tests import _make_order_with_items, _make_shop
+from .tests import _make_free_invoice, _make_order_with_items, _make_shop
 
 
 def _ctx(email: str) -> SimpleNamespace:
@@ -32,6 +32,14 @@ def _ctx(email: str) -> SimpleNamespace:
 @pytest.fixture
 def ctx() -> SimpleNamespace:
     return _ctx('credit-pay@example.com')
+
+
+@pytest.fixture
+def free_ctx() -> SimpleNamespace:
+    """Facture sans commande : la seule qui se marque payée à la main."""
+    user, shop, _, customer = _make_shop('credit-pay-free@example.com')
+    invoice = _make_free_invoice(shop, customer)
+    return SimpleNamespace(user=user, shop=shop, invoice=invoice)
 
 
 def _credit(ctx: SimpleNamespace, *quantities: str) -> Invoice:
@@ -110,22 +118,32 @@ def test_order_cancellation_still_cancels_an_uncredited_invoice(ctx) -> None:
 
 
 @pytest.mark.django_db
-def test_mark_paid_records_the_net_due(ctx) -> None:
-    note = _credit(ctx, '1')
-    invoice = services.mark_paid(_fresh(ctx))
+def test_mark_paid_records_the_net_due(free_ctx) -> None:
+    note = _credit(free_ctx, '1')
+    invoice = services.mark_paid(_fresh(free_ctx))
     assert invoice.status == 'paid'
     assert invoice.amount_paid == invoice.total_ttc - note.total_ttc
 
 
 @pytest.mark.django_db
-def test_mark_paid_is_refused_once_fully_credited(ctx) -> None:
-    _credit(ctx, '2')
+def test_mark_paid_is_refused_once_fully_credited(free_ctx) -> None:
+    _credit(free_ctx, '2')
     with pytest.raises(services.InvoiceCreditedError) as raised:
-        services.mark_paid(_fresh(ctx))
+        services.mark_paid(_fresh(free_ctx))
     assert raised.value.code == 'fully_credited'
-    response = _patch_status(ctx, 'paid')
+    response = _patch_status(free_ctx, 'paid')
     assert response.status_code == 409
     assert response.data['code'] == 'fully_credited'
+    invoice = _fresh(free_ctx)
+    assert (invoice.status, invoice.amount_paid, invoice.paid_at) == ('issued', 0, None)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credited', ['1', '2'])
+def test_credited_invoice_of_an_order_is_never_paid_by_hand(ctx, credited) -> None:
+    _credit(ctx, credited)
+    response = _patch_status(ctx, 'paid')
+    assert (response.status_code, response.data['code']) == (409, 'order_linked')
     invoice = _fresh(ctx)
     assert (invoice.status, invoice.amount_paid, invoice.paid_at) == ('issued', 0, None)
 
