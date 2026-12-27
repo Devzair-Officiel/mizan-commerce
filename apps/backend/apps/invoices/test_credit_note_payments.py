@@ -3,6 +3,8 @@
 import logging
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest import mock
+from uuid import uuid4
 
 import pytest
 from django.test import TransactionTestCase
@@ -11,7 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.core.testing import race_on_lock
 from apps.orders import services as order_services
-from apps.orders.models import Order
+from apps.orders.models import Order, OrderItem
 
 from . import credit_notes, services
 from .models import Invoice
@@ -26,7 +28,9 @@ def _ctx(email: str) -> SimpleNamespace:
     user, shop, variant, customer = _make_shop(email)
     order = _make_order_with_items(shop, user, variant, customer, qty=2)
     invoice = services.issue_invoice_from_order(shop=shop, order=order)
-    return SimpleNamespace(user=user, shop=shop, order=order, invoice=invoice)
+    return SimpleNamespace(
+        user=user, shop=shop, variant=variant, order=order, invoice=invoice
+    )
 
 
 @pytest.fixture
@@ -42,7 +46,7 @@ def free_ctx() -> SimpleNamespace:
     return SimpleNamespace(user=user, shop=shop, invoice=invoice)
 
 
-def _credit(ctx: SimpleNamespace, *quantities: str) -> Invoice:
+def _credit(ctx: SimpleNamespace, *quantities: str, **options) -> Invoice:
     return credit_notes.issue_credit_note(
         ctx.shop,
         Invoice.objects.get(pk=ctx.invoice.pk),
@@ -50,6 +54,7 @@ def _credit(ctx: SimpleNamespace, *quantities: str) -> Invoice:
         'Retour',
         None,
         acknowledged_warnings=[],
+        **options,
     )
 
 
@@ -176,14 +181,50 @@ def test_fully_credited_invoice_stays_issued_when_the_order_is_paid(ctx) -> None
 
 
 @pytest.mark.django_db
-def test_paid_invoice_fully_credited_is_back_to_issued_on_resync(ctx) -> None:
+def test_paid_invoice_fully_credited_is_back_to_issued_at_once(ctx) -> None:
     _pay(ctx)
     assert _fresh(ctx).status == 'paid'
     _credit(ctx, '2')  # Trop-perçu (D2) : la facture payée reste créditable.
-    assert _fresh(ctx).status == 'paid'
-    _pay(ctx)
     invoice = _fresh(ctx)
     assert (invoice.status, invoice.amount_paid, invoice.paid_at) == ('issued', 0, None)
+    _pay(ctx)  # Resynchronisation : rien ne bouge.
+    invoice = _fresh(ctx)
+    assert (invoice.status, invoice.amount_paid, invoice.paid_at) == ('issued', 0, None)
+
+
+@pytest.mark.django_db
+def test_credit_note_leaves_the_payment_of_an_invoice_without_order(free_ctx) -> None:
+    paid = services.mark_paid(_fresh(free_ctx))
+    for _ in range(2):  # Partiel, puis le reste.
+        _credit(free_ctx, '1')
+        invoice = _fresh(free_ctx)
+        assert (invoice.status, invoice.amount_paid, invoice.paid_at) == (
+            'paid',
+            paid.total_ttc,
+            paid.paid_at,
+        )
+
+
+@pytest.mark.django_db
+def test_failed_credit_note_rolls_the_resync_back(ctx) -> None:
+    _pay(ctx)
+    before = Invoice.objects.filter(pk=ctx.invoice.pk).values().get()
+    with (
+        mock.patch.object(credit_notes, '_audit', side_effect=RuntimeError),
+        pytest.raises(RuntimeError),
+    ):
+        _credit(ctx, '2')
+    assert Invoice.objects.filter(pk=ctx.invoice.pk).values().get() == before
+
+
+@pytest.mark.django_db
+def test_replayed_credit_note_does_not_resync(ctx) -> None:
+    key = uuid4()
+    with mock.patch.object(credit_notes, 'sync_invoice_from_order') as sync:
+        first = _credit(ctx, '1', idempotency_key=key)
+        again = _credit(ctx, '1', idempotency_key=key)
+    assert again.pk == first.pk
+    assert sync.call_count == 1
 
 
 @pytest.mark.django_db
@@ -198,8 +239,11 @@ def test_pdf_amount_due_is_net_of_credit_notes(paid: str, remaining: str) -> Non
 
 
 class ConcurrentCreditNotePaymentTest(TransactionTestCase):
-    """Avoir et règlement de la commande au même moment : le premier s'arrête,
-    verrou de la facture tenu ; le second l'attend ; le premier ne repart qu'alors.
+    """Avoir et changement de la commande au même moment : le premier s'arrête,
+    commande verrouillée ; le second l'attend ; le premier ne repart qu'alors.
+
+    Arrêt sur `_sync_invoice` : commande tenue, facture pas encore. Un avoir qui
+    prendrait la facture avant la commande y provoquerait un interblocage.
     """
 
     serialized_rollback = True
@@ -207,15 +251,17 @@ class ConcurrentCreditNotePaymentTest(TransactionTestCase):
     def test_credit_note_during_an_order_payment(self) -> None:
         ctx = _ctx('race-credit-pay@example.com')
         results = race_on_lock(
-            (order_services, 'log_action'), lambda: _pay(ctx), lambda: _credit(ctx, '1')
+            (order_services, '_sync_invoice'),
+            lambda: _pay(ctx),
+            lambda: _credit(ctx, '1'),
         )
         note = results['issue']
         assert isinstance(note, Invoice), results
         invoice = _fresh(ctx)
-        # Payée avant l'avoir : règlement de la commande entier, non plafonné ;
-        # l'avoir constate un trop-perçu.
+        assert isinstance(results['save'], Order), results
+        # Payée avant l'avoir, qui plafonne aussitôt le règlement au net dû.
         assert invoice.status == 'paid'
-        assert invoice.amount_paid == ctx.order.total_amount
+        assert invoice.amount_paid == invoice.total_ttc - note.total_ttc
         assert invoice.credited_total == note.total_ttc
 
     def test_order_payment_during_a_credit_note(self) -> None:
@@ -233,3 +279,68 @@ class ConcurrentCreditNotePaymentTest(TransactionTestCase):
         assert invoice.status == 'paid'
         assert invoice.amount_paid == invoice.total_ttc - note.total_ttc
         assert invoice.credited_total == note.total_ttc
+
+    def _add_item(self, ctx: SimpleNamespace) -> OrderItem:
+        return order_services.add_item(ctx.order, ctx.variant, 1)
+
+    def _cancel(self, ctx: SimpleNamespace) -> Order:
+        order = Order.objects.get(pk=ctx.order.pk)
+        return order_services.transition_status(order, 'cancelled', ctx.user)
+
+    def _assert_paid_net(self, ctx: SimpleNamespace, note: Invoice) -> None:
+        invoice = _fresh(ctx)
+        assert invoice.status == 'paid'
+        assert invoice.amount_paid == invoice.total_ttc - note.total_ttc
+        assert Order.objects.get(pk=ctx.order.pk).payment_status == 'partial'
+
+    def test_credit_note_during_an_item_addition(self) -> None:
+        ctx = _ctx('race-credit-item@example.com')
+        _pay(ctx)
+        results = race_on_lock(
+            (order_services, '_sync_invoice'),
+            lambda: self._add_item(ctx),
+            lambda: _credit(ctx, '1'),
+        )
+        assert isinstance(results['save'], OrderItem), results
+        assert isinstance(results['issue'], Invoice), results
+        self._assert_paid_net(ctx, results['issue'])
+
+    def test_item_addition_during_a_credit_note(self) -> None:
+        ctx = _ctx('race-item-credit@example.com')
+        _pay(ctx)
+        results = race_on_lock(
+            (credit_notes, '_already_credited'),
+            lambda: _credit(ctx, '1'),
+            lambda: self._add_item(ctx),
+        )
+        assert isinstance(results['save'], Invoice), results
+        assert isinstance(results['issue'], OrderItem), results
+        self._assert_paid_net(ctx, results['save'])
+
+    def test_credit_note_during_an_order_cancellation(self) -> None:
+        ctx = _ctx('race-credit-cancel@example.com')
+        results = race_on_lock(
+            (order_services, '_sync_invoice'),
+            lambda: self._cancel(ctx),
+            lambda: _credit(ctx, '1'),
+        )
+        assert isinstance(results['save'], Order), results
+        refused = results['issue']
+        assert isinstance(refused, credit_notes.CreditNoteError), results
+        assert refused.code == 'invoice_cancelled'
+        invoice = _fresh(ctx)
+        assert (invoice.status, invoice.credited_total) == ('cancelled', 0)
+
+    def test_order_cancellation_during_a_credit_note(self) -> None:
+        ctx = _ctx('race-cancel-credit@example.com')
+        results = race_on_lock(
+            (credit_notes, '_already_credited'),
+            lambda: _credit(ctx, '1'),
+            lambda: self._cancel(ctx),
+        )
+        note = results['save']
+        assert isinstance(note, Invoice), results
+        assert isinstance(results['issue'], Order), results
+        invoice = _fresh(ctx)
+        assert (invoice.status, invoice.credited_total) == ('issued', note.total_ttc)
+        assert Order.objects.get(pk=ctx.order.pk).status == 'cancelled'

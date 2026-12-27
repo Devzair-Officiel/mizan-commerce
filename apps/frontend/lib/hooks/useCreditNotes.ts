@@ -58,9 +58,10 @@ const outsidePreview = { queryKey: qk.invoices.all, predicate: (q: Query) => q.q
 
 /**
  * Création d'un avoir. `key` (Idempotency-Key) : la même clé rejouée renvoie l'avoir déjà créé.
- * Invalide factures (liste, facettes, indicateurs, détail) et fiche du client (relevé compris).
+ * Invalide factures (liste, facettes, indicateurs, détail), commande liée (statut de sa facture)
+ * et fiche du client (relevé compris).
  */
-export function useCreateCreditNote(invoice: Pick<Invoice, 'id' | 'customer'>) {
+export function useCreateCreditNote(invoice: Pick<Invoice, 'id' | 'customer' | 'order'>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ payload, key }: { payload: CreditNotePayload; key: string }) =>
@@ -71,6 +72,7 @@ export function useCreateCreditNote(invoice: Pick<Invoice, 'id' | 'customer'>) {
       }),
     onSuccess: () => {
       qc.invalidateQueries(outsidePreview);
+      if (invoice.order) qc.invalidateQueries({ queryKey: qk.orders.detail(invoice.order) });
       if (invoice.customer) qc.invalidateQueries({ queryKey: qk.customers.detail(invoice.customer) });
     },
   });

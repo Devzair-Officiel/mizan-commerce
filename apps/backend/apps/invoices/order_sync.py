@@ -53,7 +53,8 @@ def sync_invoice_from_order(order: Order) -> None:
     sur la ligne verrouillée par l'écriture : un avoir émis en même temps est
     pris en compte. Une facture annulée (état terminal légal) ne change plus.
     Appelée depuis `orders.services` après tout changement de total, de paiement
-    ou d'annulation, et à l'émission de la facture.
+    ou d'annulation, à l'émission de la facture et à celle d'un avoir
+    (`credit_notes`), commande verrouillée.
     """
     invoices = Invoice.objects.filter(
         shop_id=order.shop_id,
