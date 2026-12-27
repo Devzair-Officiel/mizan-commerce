@@ -13,7 +13,7 @@ from apps.products.models import Product, ProductVariant
 from apps.shops.models import Shop, ShopMember
 from apps.stock.models import StockMovement
 
-from . import services
+from . import drafts, services
 from .models import Invoice, InvoiceLine
 
 
@@ -64,6 +64,18 @@ def _make_order_with_items(shop: Shop, user: User, variant: ProductVariant,
     order_services.add_item(order, variant, qty)
     order.refresh_from_db()
     return order
+
+
+def _make_free_invoice(shop: Shop, customer: Customer) -> Invoice:
+    """Facture émise sans commande (URS-110) : 2 × 10,00 HT, TVA de la boutique."""
+    line = {
+        'description': 'Atelier',
+        'quantity': Decimal('2'),
+        'unit_price_ht': Decimal('10.00'),
+    }
+    data = {'customer': customer.pk, 'lines': [line]}
+    draft = drafts.create_draft_invoice(shop, data)
+    return drafts.issue_invoice(draft, None, acknowledged_warnings=[])
 
 
 class InvoiceNumberingTest(TestCase):
@@ -384,15 +396,30 @@ class InvoiceStatusActionsTest(TestCase):
         self.invoice = services.issue_invoice_from_order(shop=self.shop, order=self.order)  # noqa: E501
 
     def test_mark_paid_is_idempotent(self):
-        services.mark_paid(self.invoice)
-        first_paid_at = self.invoice.paid_at
-        services.mark_paid(self.invoice)  # Second call
-        self.assertEqual(self.invoice.paid_at, first_paid_at)
-        self.assertEqual(self.invoice.status, Invoice.STATUS_PAID)
+        invoice = _make_free_invoice(self.shop, self.customer)
+        services.mark_paid(invoice)
+        first_paid_at = invoice.paid_at
+        services.mark_paid(invoice)  # Second call
+        self.assertEqual(invoice.paid_at, first_paid_at)
+        self.assertEqual(invoice.status, Invoice.STATUS_PAID)
 
     def test_mark_paid_sets_amount_paid_to_total(self):
+        invoice = _make_free_invoice(self.shop, self.customer)
+        services.mark_paid(invoice)
+        self.assertEqual(invoice.amount_paid, invoice.total_ttc)
+
+    def test_mark_paid_checks_the_order_link_in_the_database(self):
+        self.invoice.order = None  # Instance périmée : la base porte toujours le lien.
+        with self.assertRaises(services.InvoiceOrderLinkedError):
+            services.mark_paid(self.invoice)
+        stored = Invoice.objects.get(pk=self.invoice.pk)
+        self.assertEqual((stored.status, stored.amount_paid), ('issued', 0))
+
+    def test_mark_paid_accepts_an_invoice_whose_order_is_gone(self):
+        # `on_delete=SET_NULL` : la facture survit à sa commande et se règle seule.
+        Invoice.objects.filter(pk=self.invoice.pk).update(order=None)
         services.mark_paid(self.invoice)
-        self.assertEqual(self.invoice.amount_paid, self.invoice.total_ttc)
+        self.assertEqual(self.invoice.status, Invoice.STATUS_PAID)
 
     def test_cancel_is_idempotent(self):
         services.cancel_invoice(self.invoice)
@@ -474,33 +501,59 @@ class InvoiceAPITest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['number'], invoice.number)
 
-    def test_patch_status_to_paid(self):
-        order = _make_order_with_items(self.shop, self.user, self.variant)
-        invoice = services.issue_invoice_from_order(shop=self.shop, order=order)
-        response = self.client.patch(
+    def _patch_status(self, invoice: Invoice, target: str):
+        return self.client.patch(
             reverse('invoice-status', kwargs={'pk': invoice.pk}),
-            {'status': 'paid'},
+            {'status': target},
             format='json',
         )
+
+    def _assert_order_linked(self, invoice: Invoice) -> None:
+        before = Invoice.objects.filter(pk=invoice.pk).values().get()
+        response = self._patch_status(invoice, 'paid')
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data['code'], 'order_linked')
+        self.assertEqual(Invoice.objects.filter(pk=invoice.pk).values().get(), before)
+
+    def test_patch_status_to_paid_without_order(self):
+        invoice = _make_free_invoice(self.shop, self.customer)
+        response = self._patch_status(invoice, 'paid')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['status'], 'paid')
+        # Rejouée, la demande reste sans effet.
+        self.assertEqual(self._patch_status(invoice, 'paid').status_code, status.HTTP_200_OK)  # noqa: E501
 
-    def test_patch_status_cancelled_blocks_further_changes(self):
+    def test_patch_status_to_paid_refused_when_linked_to_an_order(self):
         order = _make_order_with_items(self.shop, self.user, self.variant)
         invoice = services.issue_invoice_from_order(shop=self.shop, order=order)
-        services.cancel_invoice(invoice)
-        response = self.client.patch(
-            reverse('invoice-status', kwargs={'pk': invoice.pk}),
-            {'status': 'paid'},
-            format='json',
-        )
+        self._assert_order_linked(invoice)
+        # La voie normale reste ouverte : payer la commande paie la facture.
+        order_services.update_payment(order, order.total_amount, user=self.user)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, Invoice.STATUS_PAID)
+        # Déjà payée par sa commande : même refus, rien ne change.
+        self._assert_order_linked(invoice)
+
+    def test_patch_status_to_paid_refused_when_linked_and_cancelled(self):
+        order = _make_order_with_items(self.shop, self.user, self.variant)
+        invoice = services.issue_invoice_from_order(shop=self.shop, order=order)
+        order_services.transition_status(order, 'cancelled', self.user)
+        self._assert_order_linked(invoice)
+        response = self._patch_status(invoice, 'cancelled')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_patch_status_cancelled_blocks_further_changes(self):
+        invoice = services.cancel_invoice(_make_free_invoice(self.shop, self.customer))
+        for target in ('paid', 'cancelled'):
+            response = self._patch_status(invoice, target)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_patch_status_refuses_cancellation_issued_or_paid(self):
         order = _make_order_with_items(self.shop, self.user, self.variant)
         issued = services.issue_invoice_from_order(shop=self.shop, order=order)
         other = _make_order_with_items(self.shop, self.user, self.variant)
-        paid = services.mark_paid(services.issue_invoice_from_order(shop=self.shop, order=other))  # noqa: E501
+        paid = services.issue_invoice_from_order(shop=self.shop, order=other)
+        order_services.update_payment(other, other.total_amount, user=self.user)
         for invoice, expected in ((issued, 'issued'), (paid, 'paid')):
             response = self.client.patch(
                 reverse('invoice-status', kwargs={'pk': invoice.pk}),
@@ -551,6 +604,21 @@ class InvoiceMultiTenantTest(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.invoice_b.refresh_from_db()
+        self.assertEqual(self.invoice_b.status, Invoice.STATUS_ISSUED)
+
+    def test_user_a_cannot_patch_free_invoice_b(self):
+        customer_b = Customer.objects.get(shop=self.shop_b)
+        invoice = _make_free_invoice(self.shop_b, customer_b)
+        self.client.force_authenticate(user=self.user_a)
+        response = self.client.patch(
+            reverse('invoice-status', kwargs={'pk': invoice.pk}),
+            {'status': 'paid'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, Invoice.STATUS_ISSUED)
 
     def test_user_a_cannot_issue_invoice_on_order_b(self):
         order_b = _make_order_with_items(self.shop_b, self.user_b, self.variant_b)

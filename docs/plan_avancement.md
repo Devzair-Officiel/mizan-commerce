@@ -9,7 +9,7 @@
 >
 > Mettre à jour la date dans **Dernière mise à jour** quand on touche au fichier.
 
-**Dernière mise à jour** : 2026-12-08
+**Dernière mise à jour** : 2026-12-26
 **En production depuis le 27/10/2026** : https://mizan-commerce.com, commit `0ceef86` (validé en exploitation le 27/10/2026)
 **Version actuelle en développement** : Phase V3 — Page web publique / vitrine (démarrée), Phase V2 largement avancée (WhatsApp fait, Telegram abandonné : pas de publications automatiques)
 
@@ -575,7 +575,7 @@ Décision du 2026-10-16 : pas de publications automatiques.
       - [x] 10a Backend : modèle `comms.DocumentEmail` (migration `comms.0003`), actions d'audit `document_email_sent` / `document_email_failed` (migration `core.0017`, choix d'action seulement, jamais l'adresse ni le contenu) ; `GET /api/document-emails/prepare/`, `GET` et `POST /api/document-emails/` (202, `Idempotency-Key`) ; quotas par boutique sous verrou (Solo 20/jour et 200/mois, Boutique et au-delà 100 et 1 000 ; première semaine : quotidien divisé par deux, au moins 5, et 5 destinataires distincts par heure), 3 envois par 24 h d'un même document à une même adresse, limite `document_email` 10/minute ; tâche `send_document_email` (réservation atomique, 3 réessais à 1 min, 5 min, 30 min, corps vidé en fin d'envoi, « remis » = accepté par le serveur de messagerie), reprise des envois interrompus (15 min) et purge à 12 mois (quotidienne)
       - [~] 10b Frontend : feuille d'envoi depuis l'écran « Facture émise » / « Devis envoyé » (bouton `data-issued-email`), historique des envois
       - [ ] 10c Expéditeur et corps : nom d'expéditeur = nom du commerce seul (nettoyé ; vide : nom du compte qui envoie, puis « Facturation », « Billing » en anglais ; jamais « Mizan »), adresse `DEFAULT_FROM_EMAIL` ; pied de message supprimé (corps = texte saisi, plus de champ `footer` dans `prepare` ni dans la feuille) ; en-tête `X-Mizan-Email-Id` ; « Partager (WhatsApp, Messages…) » sur l'écran émis
-      - [ ] Exploitation : plafond horaire du SMTP OVH et alerte, DMARC de `p=none` vers `quarantine`, recette de réception Gmail, Outlook et Orange
+      - [ ] Exploitation : plafond horaire du SMTP OVH et alerte, recette de réception Gmail, Outlook et Orange ; DMARC fait : `p=quarantine` (vérifié par dig le 26/12/2026)
         - Note : recréer `celery-beat` en même temps que `celery-default` à chaque déploiement qui change `CELERY_BEAT_SCHEDULE` ; pas de service beat en local
     - [ ] Partage par lien et WhatsApp (8.3) (lot 11 de la passation du 20/12) : lien sécurisé vers le PDF d'une facture émise ou d'un devis envoyé, valable 90 jours, désactivable, sans suivi d'ouverture ; « WhatsApp » et « Copier le lien » ; formule Solo (`invoices` pour une facture, `quotes` pour le partage d'un devis)
       - [x] 11a Backend : modèle `comms.DocumentShareLink` (migration `comms.0004`, empreinte SHA-256 seule, jamais le jeton), actions d'audit `document_link_created` / `document_link_revoked` (migration `core.0018`, sans jeton ni adresse) ; `GET` et `POST /api/document-links/` (201 `{url, expires_at, message, phone}`, 10 liens actifs par document, limite `document_link` 20/minute), `POST /api/document-links/revoke/` (comptage et désactivation quelle que soit la formule) ; `GET`/`HEAD /api/public/documents/<jeton>/pdf/` sans authentification (même 404 pour toute impossibilité, limite `public_document` 30/minute par adresse IP) ; jeton masqué dans les logs et Sentry (`core.redaction`) ; purge quotidienne des liens expirés ou désactivés depuis 30 jours
@@ -591,21 +591,21 @@ Décision du 2026-10-16 : pas de publications automatiques.
 
 Spécification : `docs/specs/spec_stock_commun.md`.
 
-- [~] Lot 1 — Modèle (`is_stock_pool`, `stock_source`), unités compatibles, redirection dans `create_movement` (terminé, non déployé)
-- [~] Lot 2 — Lectures (niveaux, tableau de bord, zakat, exports, page publique) et API
+- [~] Lot 1 — Modèle (`is_stock_pool`, `stock_source`), unités compatibles, redirection dans `create_movement` (terminé, en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
+- [~] Lot 2 — Lectures (niveaux, tableau de bord, zakat, exports, page publique) et API (en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
   - [~] 2a — Lectures et calculs : filtre `own_stock()`, zakat (une ligne par stock commun, avec son unité), exports (« Stock commun (kg) »), tableau de bord, recherche, page publique, saisies refusées sur un format qui puise, 400 à la création d'une commande
   - [~] 2b — Serializers de lecture et d'écriture des articles (`stock_pool`, `uses_common_stock`), vente directe du stock commun refusée, OCR (candidat stock commun sans préremplissage), journal d'audit
-- [~] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée (non déployable seul : à déployer avec le lot 4)
-- [ ] Lot 4 — Pages Stock (entrée avec prix d'achat par unité), sélecteur de commande, tableau de bord
+- [~] Lot 3 — Formulaire article : question du stock commun et section Stock adaptée (en production depuis le 21/12/2026, `86dda76`, avec le lot 4) ; validation en production non attestée
+- [~] Lot 4 — Pages Stock (entrée avec prix d'achat par unité), sélecteur de commande, tableau de bord (en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
   - [~] 4a — Fiche article (stock commun, formats qui puisent, entrée), pages Stock (ligne du stock commun et ses formats, recherche « via », mouvements en kg), tableau de bord ; backend : `drawing_formats`, recherche par format qui puise, jamais de quantité préremplie
   - [~] 4b — Entrées et facture (prix d'achat par unité, totaux par unité), sélecteur de commande, OCR, audit `stock` étendu — relu et validé, avec trois correctifs : focus sur la quantité après le choix d'un stock commun, quantités par type de ligne (pièces d'un stock commun à part), total de ligne exact en centimes (`components/stock/stockSums.ts`)
-- [~] Lot 5 — Conversion d'un article existant, documentation (terminé, non déployé)
+- [~] Lot 5 — Conversion d'un article existant, documentation (terminé, en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
   - [~] Backend (PR #76) : `products/conversion.py`, aperçu et confirmation (`…/common-stock-conversion/preview/`, `…/common-stock-conversion/`), ajustements « Transféré au stock commun » et « Reçu des formats », 409 `stale` et `open_orders`, écart de valeur reconnu, journal `stock_pool_converted` (`core.0016`) ; l'aperçu signale les commandes ouvertes (5 numéros, nombre) ; `shop_id` ajouté aux requêtes du lot qui filtraient seulement par article
   - [~] Frontend : feuille « Passer au stock commun » en deux étapes depuis la fiche article (`components/products/convert/`), valeurs avant / après en centimes (`stockSums.ts`), messages serveur traduits ; audit `common-stock-convert` (nominal avec valeurs identiques sur Stock, fiche et zakat, écart, commande ouverte, stock changé)
   - [~] Documentation : `schema_base_donnees.md` (stock commun, conversion, actions d'audit), URS-118 et URS-119, `CLAUDE.md` (format qui puise, ordre des verrous, tests unitaires)
-- [~] Lot 6 — Clarté du stock commun : choix visible dès deux formats, « Prix de vente estimé … pour la zakât », « Utiliser », fiche « Comment estimer ce prix ? » (référentiel D5, à relire par un référent)
-- [~] Lot 7 — Création rapide depuis une facture avec unité et contenu lus dans le libellé ; textes du choix du stock et du stock commun (exemple par unité, « Pour chaque format », « … par kg / la pièce »)
-- [~] Stock commun en pièces (boîte de 6, boîte de 12) : unité proposée lue dans le nom des formats (« Seau 4 kg » → kg), sinon « pièce » quand tous sont à la pièce ; contenu en nombre de pièces sans choix d'unité, textes avec exemple, unité nommée à la confirmation ; tests `test:conversion-unit`, audit `common-stock-convert` étendu (pièces, article mixte)
+- [~] Lot 6 — Clarté du stock commun : choix visible dès deux formats, « Prix de vente estimé … pour la zakât », « Utiliser », fiche « Comment estimer ce prix ? » (référentiel D5, à relire par un référent) (en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
+- [~] Lot 7 — Création rapide depuis une facture avec unité et contenu lus dans le libellé ; textes du choix du stock et du stock commun (exemple par unité, « Pour chaque format », « … par kg / la pièce ») (en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
+- [~] Stock commun en pièces (boîte de 6, boîte de 12) : unité proposée lue dans le nom des formats (« Seau 4 kg » → kg), sinon « pièce » quand tous sont à la pièce ; contenu en nombre de pièces sans choix d'unité, textes avec exemple, unité nommée à la confirmation ; tests `test:conversion-unit`, audit `common-stock-convert` étendu (pièces, article mixte) (en production depuis le 21/12/2026, `86dda76`) ; validation en production non attestée
 
 ### Tests
 
@@ -632,8 +632,8 @@ Spécification : `docs/specs/spec_stock_commun.md`.
 - [x] Inclure `comms.DocumentShareLink` (liens de partage de documents, purgés 30 jours après expiration ou désactivation) dans l'export et la suppression quand ils existeront — fait au lot 12b (export sans `token_hash`, suppression ; liens désactivés à l'effacement d'un client)
 - [ ] Consentement marketing si applicable
 - [ ] Lot 12 — conformité RGPD (URS § 31 « Contraintes importantes — RGPD », sans numéro d'URS) ; 12a et 12b se déploient ensemble
-  - [x] 12a : politique de confidentialité exacte (français), purge des connexions de django-axes (AccessLog : IP et navigateur) au-delà de 90 jours par la tâche `accounts.tasks.purge_access_logs` (03:15 UTC ; celery-beat à recréer au déploiement), suppression refusée dans l'admin (déjà assurée par `ReadOnlyAdminMixin` et testée) ; Sentry retiré de la politique (non activé en production, texte à remettre le jour où il le sera) ; journaux techniques décrits tels qu'ils sont (rotation par volume, environ 50 Mo par service) ; surveillance (Healthchecks, UptimeRobot) ; identité de l'éditeur (Houd Boudounne, nom commercial Devzair, Colombes) dans `lib/legal.ts`, `docs/legal` et l'audit legal ; testé en local
-  - [x] 12b : services d'export et de suppression, avec commandes manage.py, sans écran ; procédure dans docs/exploitation/rgpd.md (identité, registre hors application, délai d'un mois, export puis suppression, sauvegardes à 30 jours) ; testé en local
+  - [x] 12a : politique de confidentialité exacte (français), purge des connexions de django-axes (AccessLog : IP et navigateur) au-delà de 90 jours par la tâche `accounts.tasks.purge_access_logs` (03:15 UTC ; celery-beat à recréer au déploiement), suppression refusée dans l'admin (déjà assurée par `ReadOnlyAdminMixin` et testée) ; Sentry retiré de la politique (non activé en production, texte à remettre le jour où il le sera) ; journaux techniques décrits tels qu'ils sont (rotation par volume, environ 50 Mo par service) ; surveillance (Healthchecks, UptimeRobot) ; identité de l'éditeur (Houd Boudounne, nom commercial Devzair, Colombes) dans `lib/legal.ts`, `docs/legal` et l'audit legal ; testé en local, déployé en production le 26/12/2026 (`535898e`)
+  - [x] 12b : services d'export et de suppression, avec commandes manage.py, sans écran ; procédure dans docs/exploitation/rgpd.md (identité, registre hors application, délai d'un mois, export puis suppression, sauvegardes à 30 jours) ; testé en local, déployé en production le 26/12/2026 (`535898e`)
     - Registre `apps/shops/data_registry.py` : ordre de suppression de tout modèle relié à une boutique (avoirs avant factures, formats qui puisent avant le stock commun, journal d'activité en dernier) ; exclus : `StripeEvent`, `SubscriptionPlan` ; un test de couverture parcourt les clés étrangères jusqu'à `Shop`
     - `export_shop_data <shop_id> [--requester-email] [--output]` : zip en flux sur la sortie standard (un JSON par modèle, `files/`, README), journaux sur la sortie d'erreur (`AXES_VERBOSE = False` : sa ligne de démarrage corrompait l'archive) ; jamais exportés : empreintes de mot de passe, jetons, clés d'idempotence, identifiants Stripe, tentatives échouées d'axes ; zakat et connexions axes (date, IP, navigateur) du demandeur seul (adresse exacte si un autre compte a la même à la casse près) ; base lue dans une transaction `REPEATABLE READ` en lecture seule
     - `delete_shop_data <shop_id> [--execute --confirm-name "…" | --execute --already-deleted]` : simulation par défaut (lignes par modèle, fichiers) ; base en une transaction (verrous boutique, articles, formats), puis fichiers du bucket (clés de la base et balayage des préfixes `ocr/`, `products/`, `shops/`, `public_pages/`, id complet et barre finale ; sans droit de lister, signalé sans échec) ; refus si abonnement Stripe non résilié (trois étapes affichées) ou compte staff propre à la boutique ; comptes membres d'une autre boutique gardés ; clés de fichiers relevées sous les verrous, logos figés des factures et devis compris ; `--execute` sans `--confirm-name` refusé, `NO_SHOP_ID` refusé ; reprise d'une boutique déjà supprimée par `--already-deleted` (refusé si elle existe) ; ids des pages publiques traitées affichés, à recopier dans le registre ; aucune ligne de journal restante pour la boutique
@@ -643,7 +643,7 @@ Spécification : `docs/specs/spec_stock_commun.md`.
     - `delete_member_account <user_id> [--execute --confirm-email "…"]` : simulation par défaut (adhésions, lignes, champs auteur vidés) ; refus propriétaire et staff/superuser ; une transaction : adhésions (`remove_member`), zakat dans toutes les boutiques et son journal, jetons, connexions axes, compte ; champs auteur à NULL ; journal sans donnée personnelle
   - [ ] 12c : écrans libre-service (Paramètres), avec délai de grâce
   - [ ] 12d : article 14 des CGV (clause de sous-traitance), relecture juridique ; après 12b
-  - [x] 12e : zakat, donnée sensible (art. 9 RGPD), traitée avec un consentement explicite et daté (art. 9.2.a), donné avant la création de tout profil ; procédure dans docs/exploitation/rgpd.md (§8) ; testé en local
+  - [x] 12e : zakat, donnée sensible (art. 9 RGPD), traitée avec un consentement explicite et daté (art. 9.2.a), donné avant la création de tout profil ; procédure dans docs/exploitation/rgpd.md (§8) ; testé en local, déployé en production le 26/12/2026 (`535898e`)
     - Migrations `zakat.0018` (`ZakatProfile.consented_at` ; rappel zakat par e-mail désactivé par défaut) et `zakat.0019` (données : profils vierges supprimés, profil avec une seule donnée saisie conservé, retour arrière sans effet) ; seed : accord donné à youssef (rappel activé) et à amira
     - Route `/zakat/consent/` : GET (état, ne crée rien), POST (accord `accept: true`, rappel facultatif non coché), DELETE (retrait) ; toutes les autres routes zakat répondent 403 `zakat_consent_required` sans accord, contrôle après la formule et le rôle, repris dans les services (ligne du profil verrouillée d'abord) ; aucun profil créé par une lecture ; rappels envoyés aux seuls profils avec accord ; ni l'accord ni le retrait ne sont journalisés
     - Retrait : `delete_member_zakat_data` efface profil, calculs, suivis et lignes zakat du journal du membre dans la boutique, en une transaction ; `remove_member` et le passage d'un admin au rôle d'employé (`update_member_permissions`) font le même effacement dans leur transaction, sans effet sur un autre membre ni sur une autre boutique
@@ -853,9 +853,23 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       (`drafts._freeze`) et l'imprime ; une facture de commande n'en porte pas, pour ne pas
       y écrire « prestation de services » par défaut.
 
-- [ ] L'API accepte le passage à payée d'une facture liée à une commande (seule l'interface
-      le masque, URS-096) ; avant de fermer cette voie côté serveur, identifier qui appelle
-      ce PATCH (flux commande payée ?).
+- [x] L'API acceptait le passage à payée d'une facture liée à une commande (seule l'interface
+      le masquait, URS-096). Corrigé (lot 14) : 409 `order_linked`. Seul appelant du PATCH :
+      « Marquer comme payée » du détail de facture ; la synchronisation depuis la commande
+      n'y passe pas. Testé en local le 26/12/2026, non déployé.
+
+- [ ] Total d'une commande modifié après un paiement : `recalculate_totals`
+      (`orders/services.py`) ne recalcule pas `payment_status` et ne synchronise pas la
+      facture. Deux cas confirmés par test le 26/12/2026 (TVA 0), non corrigés :
+      - total réduit au niveau de l'acompte (10 € reçus sur 20 €, puis total ramené à 10 €) :
+        la commande reste « partiel » et sa facture « émise », alors que tout est encaissé.
+        Depuis le lot 14, la facture ne peut plus être marquée payée à la main :
+        réenregistrer le paiement sur la commande.
+      - article ajouté à une commande payée (20 € reçus, total porté à 30 €) : la commande
+        reste « payée », absente de « À encaisser », alors qu'il reste 10 € dus. Facture émise
+        avant l'ajout : reste « payée » à 20 €, sans le nouvel article. Facture émise après :
+        créée « payée » avec 20 € reçus sur 30 €. Réenregistrer 20 € repasse la commande à
+        « partiel » (10 € dus) et la facture à « émise ».
 
 - [x] Statut de paiement après modification du total d'une commande (URS-096) : ajout,
       quantité, retrait, remise et livraison recalculent `payment_status` et synchronisent
@@ -1053,7 +1067,7 @@ Procédures : docs/exploitation/ (déploiement, sauvegardes, Stripe : docs/explo
 - [ ] Test de restauration automatique : premier passage le 01/11/2026 (contrôle Healthchecks)
 - [ ] Relecture juridique des CGV (dont les mentions de facture et les pénalités de retard) et des textes arabes
 - [ ] Préavis de 30 jours aux abonnés avant toute hausse de prix
-- [ ] Durcir DMARC de `p=none` vers `quarantine`
+- [x] Durcir DMARC de `p=none` vers `quarantine` — `p=quarantine` (indiqué par l'exploitant, 26/12/2026)
 - [ ] Ne jamais soumettre le domaine au préchargement HSTS sans avoir vérifié tous les sous-domaines
 - [ ] Ne pas fusionner la branche Dependabot `@types/node` 26 (Node 24 en service)
 - [ ] Audit des promesses de la page Tarifs avant toute annonce publique (voir « Checklist de lancement »)
@@ -1177,6 +1191,16 @@ typecheck, text, deps, i18n, tokens et build. Validation staging non effectuée.
 
 Ce fichier doit être modifié **dans le même commit** que la fonctionnalité qu'il décrit, jamais après coup. Un `[x]` coché dans un commit séparé, ou plus tard, est un signal que la discipline a été relâchée.
 
+## Lot 13 : exploitation
+
+- [ ] Suivi des erreurs : Sentry inactif, pas de DSN (tâches détaillées dans la section Monitoring).
+- [ ] Alerte du plafond horaire SMTP OVH.
+- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (procédure : docs/exploitation/sauvegardes.md).
+
+## Lot 14 : facture liée à une commande
+
+- [x] L'API refuse le PATCH « payé » sur une facture liée à une commande (URS-096) : 409 `order_linked`, condition vérifiée dans la mise à jour SQL ; factures sans commande inchangées. Testé en local le 26/12/2026, **non déployé** (voir aussi « Dette technique connue »).
+
 ## Lot 15 : finitions
 
 - [ ] CreditNoteSheet : gap-3.
@@ -1186,3 +1210,4 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 - [ ] Liste « À corriger à part » de la passation du stock commun.
 - [ ] Zakat : le frontend ne réagit pas à un 403 zakat_consent_required en cours de session (retrait dans un autre onglet).
 - [ ] MemberFormSheet.tsx (430 lignes) : à découper.
+- [ ] Compose de dev : le backend attend PostgreSQL (healthcheck et `depends_on` avec `condition: service_healthy`).

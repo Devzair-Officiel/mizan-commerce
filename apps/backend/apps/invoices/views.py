@@ -31,6 +31,13 @@ CREDITED_STATUS_ERRORS = {
         'Cette facture est entièrement créditée : il ne reste rien à encaisser.'
     ),
 }
+ORDER_LINKED_ERROR = {
+    'detail': (
+        'Le paiement de cette facture suit sa commande : '
+        'enregistrez-le depuis la commande.'
+    ),
+    'code': 'order_linked',
+}
 USE_CREDIT_NOTE_ERROR = {
     'detail': "Une facture émise ne s'annule pas : créez un avoir.",
     'code': 'use_credit_note',
@@ -130,6 +137,8 @@ class InvoiceDetailView(generics.RetrieveAPIView):
 class InvoiceStatusView(APIView):
     """PATCH — marque une facture émise comme payée ; pas de retour vers `issued`.
 
+    `paid` est refusé (409 `order_linked`) sur toute facture liée à une commande,
+    quel que soit son statut : elle suit le paiement de la commande (URS-096).
     `cancelled` est refusé (409 `use_credit_note`) : une facture émise se corrige
     par un avoir. L'annulation d'une commande annule toujours sa facture
     (`order_sync._cancel`).
@@ -144,21 +153,25 @@ class InvoiceStatusView(APIView):
         except Invoice.DoesNotExist:
             return Response({'detail': 'Facture introuvable.'}, status=status.HTTP_404_NOT_FOUND)  # noqa: E501
 
-        if invoice.status == Invoice.STATUS_CANCELLED:
-            return Response(
-                {'detail': 'Une facture annulée ne peut plus changer de statut.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         if invoice.status == Invoice.STATUS_DRAFT:
             return Response(DRAFT_STATUS_ERROR, status=status.HTTP_409_CONFLICT)
 
         serializer = InvoiceStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if serializer.validated_data['status'] == Invoice.STATUS_CANCELLED:
+        target = serializer.validated_data['status']
+        pays_linked = target == Invoice.STATUS_PAID and invoice.order_id is not None
+        if invoice.status == Invoice.STATUS_CANCELLED and not pays_linked:
+            return Response(
+                {'detail': 'Une facture annulée ne peut plus changer de statut.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target == Invoice.STATUS_CANCELLED:
             return Response(USE_CREDIT_NOTE_ERROR, status=status.HTTP_409_CONFLICT)
 
         try:
             services.mark_paid(invoice)
+        except services.InvoiceOrderLinkedError:
+            return Response(ORDER_LINKED_ERROR, status=status.HTTP_409_CONFLICT)
         except services.InvoiceCreditedError as exc:
             return Response(
                 {'detail': CREDITED_STATUS_ERRORS[exc.code], 'code': exc.code},
