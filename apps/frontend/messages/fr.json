@@ -769,6 +769,7 @@
       "add_discount": "+ Remise",
       "add_shipping": "+ Frais de livraison",
       "remove_aria": "Retirer {label}",
+      "discount_exceeds": "La remise ne peut pas dépasser le montant des articles et de la livraison.",
       "discount_label": "Remise",
       "shipping_label": "Frais",
       "items_title": "{kind, select, products {Articles} services {Services} other {Articles & services}}",

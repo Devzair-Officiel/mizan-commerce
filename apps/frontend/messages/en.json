@@ -769,6 +769,7 @@
       "add_discount": "+ Discount",
       "add_shipping": "+ Shipping",
       "remove_aria": "Remove {label}",
+      "discount_exceeds": "The discount cannot exceed the amount of the items and delivery.",
       "discount_label": "Discount",
       "shipping_label": "Shipping",
       "items_title": "{kind, select, products {Items} services {Services} other {Items & services}}",

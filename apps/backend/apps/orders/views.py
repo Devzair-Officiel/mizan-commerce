@@ -18,6 +18,7 @@ from apps.products.models import ProductVariant  # noqa: E402
 from apps.stock.errors import StockRuleError  # noqa: E402
 from apps.notes.models import Note  # noqa: E402
 from . import services  # noqa: E402
+from .errors import OrderTotalError  # noqa: E402
 from .filters import ORDER_SEARCH_FIELDS, OrderOrderingFilter, annotate_ranks  # noqa: E402
 from .models import Order, OrderItem  # noqa: E402
 from .serializers import (  # noqa: E402
@@ -63,11 +64,11 @@ class OrderListCreateView(generics.ListAPIView):
                 return Response({'customer': 'Client introuvable.'}, status=status.HTTP_400_BAD_REQUEST)  # noqa: E501
 
         # Le try enveloppe la transaction : sur un refus du stock (stock commun vendu
-        # directement, ou qui ne se retranche pas exactement), tout est annulé avant
-        # la 400. Toute autre ValueError reste une 500.
+        # directement, ou qui ne se retranche pas exactement) ou d'un total négatif,
+        # tout est annulé avant la 400. Toute autre ValueError reste une 500.
         try:
             order = self._create(shop, request.user, customer, d)
-        except StockRuleError as e:
+        except (StockRuleError, OrderTotalError) as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
         order.refresh_from_db()
@@ -102,6 +103,7 @@ class OrderListCreateView(generics.ListAPIView):
                 )
 
             order.refresh_from_db()
+            services.check_total(order)
 
             payment_status = d.get('payment_status', 'unpaid')
             if payment_status == 'paid':
@@ -171,18 +173,14 @@ class OrderDetailView(generics.RetrieveUpdateAPIView):
     def update(self, request, *args, **kwargs):
         # Seuls discount, shipping et customer sont modifiables directement
         order = self.get_object()
-        if order.status not in ('to_prepare', 'prepared'):
-            return Response(
-                {'detail': 'Seules les commandes en cours peuvent être modifiées.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         allowed_fields = {'discount_amount', 'shipping_amount', 'customer'}
         data = {k: v for k, v in request.data.items() if k in allowed_fields}
         serializer = self.get_serializer(order, data=data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        services.recalculate_totals(order)
-        order.refresh_from_db()
+        try:
+            order = services.update_order_details(order, serializer.validated_data)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(OrderSerializer(order).data)
 
 

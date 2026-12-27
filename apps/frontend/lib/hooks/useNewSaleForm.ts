@@ -5,6 +5,7 @@ import { useShop } from '@/lib/hooks/useShop';
 import { useCreateOrder, type Order } from '@/lib/hooks/useOrders';
 import { useCustomer } from '@/lib/hooks/useCustomers';
 import { useNewSaleLines, toItemPayload, type NewSaleLines } from '@/lib/hooks/useNewSaleLines';
+import { notify } from '@/lib/notify';
 import { draftFromOrder, hasOrderChanges, useOrderEditSave, type OrderEditDraft } from '@/lib/hooks/useOrderEditSave';
 
 type PaymentChoice = 'unpaid' | 'partial' | 'paid';
@@ -90,6 +91,7 @@ function useSaleSubmit(order: Order | null) {
     const { draft, paymentStatus, amountPaid, total } = input;
     input.setPaymentError('');
     if (draft.items.length === 0) return;
+    if (Math.round(total * 100) < 0) { notify.error(t('discount_exceeds')); return; }
     if (order) {
       await edit.save(order, draft);
       router.push(`/orders/${order.id}`);

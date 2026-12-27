@@ -40,9 +40,10 @@ export function hasOrderChanges(order: Order, draft: OrderEditDraft): boolean {
 }
 
 /**
- * Enregistre les différences entre la commande et le brouillon : champs de la commande,
- * lignes retirées, quantités changées, lignes ajoutées. Les appels sont faits un par un :
- * chacun recalcule les totaux et les réservations de stock côté serveur.
+ * Enregistre les différences entre la commande et le brouillon. Les appels sont faits un par
+ * un : chacun recalcule les totaux, le paiement et les réservations de stock côté serveur.
+ * Ordre : ce qui augmente le total, les champs de la commande, puis ce qui le diminue. Le
+ * serveur refuse un total négatif, et la remise peut dépendre d'une ligne ajoutée.
  */
 export function useOrderEditSave(orderId: string) {
   const qc = useQueryClient();
@@ -59,8 +60,8 @@ export function useOrderEditSave(orderId: string) {
       await persist(order, draft);
     } finally {
       setIsPending(false);
-      // Même après un échec partiel : totaux, réservations et stock affichés ailleurs.
-      for (const queryKey of [qk.orders.all, qk.products.all, qk.stock.all, qk.dashboard.all, qk.navBadges.all]) {
+      // Même après un échec partiel : totaux, facture liée, réservations et stock affichés ailleurs.
+      for (const queryKey of [qk.orders.all, qk.products.all, qk.stock.all, qk.dashboard.all, qk.navBadges.all, qk.invoices.all]) {
         void qc.invalidateQueries({ queryKey });
       }
       for (const id of new Set([order.customer, draft.customerId])) {
@@ -70,19 +71,27 @@ export function useOrderEditSave(orderId: string) {
   }
 
   async function persist(order: Order, draft: OrderEditDraft): Promise<void> {
+    const before = new Map(order.items.map((i) => [i.id, i.quantity]));
+    const kept = new Set(draft.items.map((i) => i.itemId));
+    const resize = async (grows: boolean) => {
+      for (const { itemId, quantity } of draft.items) {
+        const old = itemId ? before.get(itemId) : undefined;
+        if (!itemId || old === undefined || old === quantity || (quantity > old) !== grows) continue;
+        await updateItem.mutateAsync({ itemId, quantity });
+      }
+    };
+    for (const line of draft.items) {
+      if (!line.itemId || !before.has(line.itemId)) await addItem.mutateAsync(toItemPayload(line));
+    }
+    await resize(true);
     await updateOrder.mutateAsync({
       customer: draft.customerId || null,
       discount_amount: draft.discount || '0',
       shipping_amount: draft.shipping || '0',
     });
-    const kept = new Set(draft.items.map((i) => i.itemId));
+    await resize(false);
     for (const item of order.items) {
       if (!kept.has(item.id)) await removeItem.mutateAsync(item.id);
-    }
-    for (const line of draft.items) {
-      const before = order.items.find((o) => o.id === line.itemId);
-      if (!before) await addItem.mutateAsync(toItemPayload(line));
-      else if (before.quantity !== line.quantity) await updateItem.mutateAsync({ itemId: before.id, quantity: line.quantity });
     }
   }
 

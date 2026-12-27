@@ -1464,6 +1464,7 @@ Un produit du catalogue est en fait un **article** (produit physique ou service)
 ### Critères d'acceptation
 
 - Si la commande passe au statut « payé », la facture passe automatiquement à « payée ».
+- Une facture payée le reste si la commande redevient « partielle » par un article ajouté après l'émission : le règlement couvre toujours ce qui a été facturé.
 - Si la commande est annulée, la facture passe à « annulée » (sauf si déjà annulée).
 - Si un paiement partiel est saisi sur la commande, le montant payé est synchronisé sur la facture (statut interne reste « émise »).
 - Une facture déjà annulée n'est jamais réactivée (état terminal).

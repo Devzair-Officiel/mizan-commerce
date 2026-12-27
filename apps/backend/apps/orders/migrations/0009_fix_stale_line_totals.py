@@ -17,10 +17,6 @@ CENT = Decimal('0.01')
 
 
 def fix_stale_line_totals(apps, schema_editor) -> dict:
-    # Service existant : il ne lit que `order.items` et les montants, compatible
-    # avec le modèle historique.
-    from apps.orders.services import recalculate_totals
-
     OrderItem = apps.get_model('orders', 'OrderItem')
     Order = apps.get_model('orders', 'Order')
     Invoice = apps.get_model('invoices', 'Invoice')
@@ -36,7 +32,11 @@ def fix_stale_line_totals(apps, schema_editor) -> dict:
         fixed_order_ids.add(item.order_id)
 
     for order in Order.objects.filter(pk__in=fixed_order_ids):
-        recalculate_totals(order)
+        # Calcul figé ici, sans le service : il aligne désormais aussi la facture,
+        # que cette migration ne doit pas modifier.
+        order.subtotal = sum((i.line_total for i in order.items.all()), Decimal('0'))
+        order.total_amount = order.subtotal - order.discount_amount + order.shipping_amount
+        order.save(update_fields=['subtotal', 'total_amount', 'updated_at'])
 
     invoices = list(
         Invoice.objects.filter(order_id__in=fixed_order_ids)

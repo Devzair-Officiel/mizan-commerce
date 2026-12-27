@@ -21,6 +21,7 @@ from .models import (
     Invoice,
     InvoiceLine,
 )
+from .order_sync import sync_invoice_from_order
 from .settings import snapshot_presentation
 
 # Une série par type de document, chacune continue (`DocumentSequence`).
@@ -244,6 +245,11 @@ def issue_invoice_from_order(
     )
     invoice.save()
     InvoiceLine.objects.bulk_create(lines)
+    # La facture d'une commande déjà réglée ou annulée naît dans le même état.
+    sync_invoice_from_order(order)
+    invoice.refresh_from_db(
+        fields=['status', 'amount_paid', 'paid_at', 'cancelled_at', 'updated_at']
+    )
     return invoice
 
 
@@ -277,15 +283,6 @@ def _invoice_options(
 def _new_invoice(
     shop, order, now, issued_on, number, effective_tax_rate, effective_terms, notes
 ) -> Invoice:
-    # Synchro initiale avec le statut de la commande : si elle est déjà payée
-    # ou annulée, la facture naît dans le même état.
-    if order.status == 'cancelled':
-        initial_status = Invoice.STATUS_CANCELLED
-    elif order.payment_status == 'paid':
-        initial_status = Invoice.STATUS_PAID
-    else:
-        initial_status = Invoice.STATUS_ISSUED
-
     discount_amount = Decimal(str(order.discount_amount or 0)).quantize(Decimal('0.01'))
     shipping_amount = Decimal(str(order.shipping_amount or 0)).quantize(Decimal('0.01'))
 
@@ -293,15 +290,16 @@ def _new_invoice(
         shop=shop,
         order=order,
         number=number,
-        status=initial_status,
+        # Paiement, annulation : `sync_invoice_from_order`, une fois les totaux connus.
+        status=Invoice.STATUS_ISSUED,
         issued_at=now,
         due_date=issued_on + timedelta(days=effective_terms),
-        paid_at=now if initial_status == Invoice.STATUS_PAID else None,
-        cancelled_at=now if initial_status == Invoice.STATUS_CANCELLED else None,
         currency=shop.currency,
         tax_rate=Decimal(str(effective_tax_rate)),
         discount_amount=discount_amount,
         shipping_amount=shipping_amount,
+        # Lu par le récapitulatif de compte figé à l'émission ; plafonné ensuite
+        # au net dû par la synchronisation.
         amount_paid=Decimal(str(order.amount_paid or 0)),
         notes=notes,
     )
