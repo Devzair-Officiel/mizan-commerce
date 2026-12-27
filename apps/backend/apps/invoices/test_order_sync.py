@@ -1,5 +1,6 @@
 """Facture liée : son statut suit son propre net dû, pas celui de la commande."""
 
+import logging
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -90,6 +91,86 @@ def test_order_reduced_to_the_deposit_does_not_settle_the_invoice(vat: str) -> N
     invoice = _fresh(ctx)
     assert (invoice.status, invoice.amount_paid) == ('issued', Decimal('10'))
     assert _frozen(invoice) == frozen
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('vat', ['0', '20'])
+def test_credit_note_settles_the_invoice_of_an_order_reduced_to_its_deposit(
+    vat: str,
+) -> None:
+    """20,00 facturés, 10,00 reçus, commande ramenée à 10,00 : l'avoir de l'article
+    retiré solde la facture aussitôt, sans autre geste sur la commande."""
+    ctx = _ctx('10', 2, vat=vat, paid='10')
+    frozen = _frozen(ctx.invoice)
+    order_services.update_item_quantity(ctx.order, ctx.order.items.get(), 1)
+    assert _fresh(ctx).status == 'issued'
+    _credit(ctx, '1')
+    invoice = _fresh(ctx)
+    assert (invoice.status, invoice.amount_paid) == ('paid', Decimal('10'))
+    assert invoice.paid_at is not None
+    assert _frozen(invoice) == frozen
+
+
+@pytest.mark.django_db
+def test_credit_note_that_does_not_cover_the_rest_leaves_the_invoice_issued() -> None:
+    ctx = _ctx('10', 3, vat='0', paid='10')
+    _credit(ctx, '1')
+    invoice = _fresh(ctx)
+    assert (invoice.status, invoice.amount_paid) == ('issued', Decimal('10'))
+    assert invoice.paid_at is None
+
+
+@pytest.mark.django_db
+def test_credit_note_caps_the_amount_received_on_a_paid_invoice() -> None:
+    """Trop-perçu (D2) : « Reçu » plafonné au net dû, la commande garde l'encaissé."""
+    ctx = _ctx('10', 2, vat='0', paid='20')
+    before = Order.objects.filter(pk=ctx.order.pk).values().get()
+    frozen, paid_at = _frozen(ctx.invoice), _fresh(ctx).paid_at
+    _credit(ctx, '1')
+    invoice = _fresh(ctx)
+    assert (invoice.status, invoice.amount_paid) == ('paid', Decimal('10'))
+    assert invoice.paid_at == paid_at
+    assert _frozen(invoice) == frozen
+    assert Order.objects.filter(pk=ctx.order.pk).values().get() == before
+
+
+@pytest.mark.django_db
+def test_second_credit_note_on_a_cancelled_order_changes_nothing_else(caplog) -> None:
+    ctx = _ctx('10', 3, vat='0', paid='30')
+    _credit(ctx, '1')
+    order_services.transition_status(ctx.order, 'cancelled', ctx.user)
+    before = _fresh(ctx)
+    caplog.clear()  # L'annulation a déjà journalisé le cas.
+    with caplog.at_level(logging.WARNING, logger='apps.invoices.order_sync'):
+        _credit(ctx, '1')
+    invoice = _fresh(ctx)
+    assert invoice.credited_total == Decimal('20')
+    assert (invoice.status, invoice.amount_paid, invoice.paid_at) == (
+        before.status,
+        before.amount_paid,
+        before.paid_at,
+    )
+    assert len(caplog.records) == 1
+
+
+@pytest.mark.django_db
+def test_invoice_cancelled_with_its_order_is_not_credited() -> None:
+    ctx = _ctx('10', 2)
+    order_services.transition_status(ctx.order, 'cancelled', ctx.user)
+    with pytest.raises(credit_notes.CreditNoteError) as raised:
+        _credit(ctx, '1')
+    assert raised.value.code == 'invoice_cancelled'
+
+
+@pytest.mark.django_db
+def test_credit_note_after_the_order_is_deleted_keeps_the_payment() -> None:
+    ctx = _ctx('10', 2, vat='0', paid='20')
+    ctx.order.items.all().delete()
+    Order.objects.get(pk=ctx.order.pk).delete()
+    _credit(ctx, '1')
+    invoice = _fresh(ctx)
+    assert invoice.order_id is None
+    assert (invoice.status, invoice.amount_paid) == ('paid', Decimal('20'))
 
 
 @pytest.mark.django_db

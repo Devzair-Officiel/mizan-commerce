@@ -864,8 +864,8 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       Les deux cas relevés le 26/12/2026 (TVA 0) donnent désormais :
       - total réduit au niveau de l'acompte (10 € reçus sur 20 €, puis total ramené à 10 €) :
         commande « payée ». Une facture déjà émise à 20 € reste « émise », 10 € reçus : ses
-        montants ne changent pas, l'écart se corrige par un avoir (voir « Émission d'un
-        avoir » ci-dessous).
+        montants ne changent pas, l'écart se corrige par un avoir de 10 €, qui la rend
+        « payée » aussitôt (voir « Émission d'un avoir » ci-dessous).
       - article ajouté à une commande payée (20 € reçus, total porté à 30 €) : commande
         « partiel », 10 € dus. Facture émise avant l'ajout : reste « payée » à 20 €, sans le
         nouvel article. Facture émise après : créée « émise », 20 € reçus sur 30 €.
@@ -882,14 +882,15 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       les compter avec `docs/exploitation/sql/statut_paiement.sql`. Testé en
       local, non déployé.
 
-- [ ] Émission d'un avoir : `issue_credit_note` augmente `credited_total` sans
-      resynchroniser la facture liée. Son statut et son `amount_paid` ne suivent qu'au
-      paiement ou à la modification suivante de la commande : une facture réglée en partie,
-      dont l'avoir ramène le net dû au montant déjà reçu, reste « émise » (affichée
-      « Créditée ») ; une facture payée puis entièrement créditée reste « payée ».
-      À corriger avec l'ordre de verrous boutique → commande → facture de l'émission
-      (l'avoir ne verrouille pas la commande aujourd'hui) et les tests de
-      `test_credit_note_payments.py` qui décrivent le comportement actuel.
+- [x] Émission d'un avoir (URS-112) : la facture liée à une commande est resynchronisée
+      aussitôt, dans la même transaction (`issue_credit_note` appelle
+      `sync_invoice_from_order`), verrous boutique → commande → facture. L'avoir qui ramène
+      le net dû au montant déjà reçu rend la facture « payée » ; une facture payée puis
+      entièrement créditée redevient « émise » (« Créditée »). « Reçu » est plafonné au net
+      dû (spec facturation §12, D2 modifiée) : l'encaissé reste lisible sur la commande.
+      Sans commande : règlement inchangé. Commande annulée : statut et règlement inchangés.
+      Factures déjà créditées non reprises : elles suivent au prochain changement de la
+      commande ou au prochain avoir. Testé en local le 27/12/2026, non déployé.
 
 - [ ] Facture liée avec au moins 4 avoirs partiels : une facture soldée peut rester
       « émise ». Chaque avoir arrondit sa TVA et les écarts s'additionnent : 2 à 4 centimes

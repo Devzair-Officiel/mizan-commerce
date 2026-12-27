@@ -9,7 +9,8 @@ Avoir partiel : quantités à la baisse, ligne par ligne ; remise au prorata des
 lignes créditées, livraison au choix. L'avoir qui solde une ligne, la remise ou
 la facture crédite exactement le reste : aucun écart d'arrondi ne s'accumule.
 
-Un avoir ne touche jamais au stock ni à la commande liée.
+Un avoir ne touche jamais au stock ni à la commande liée. La facture liée, elle,
+est réalignée aussitôt (`order_sync`) : statut, et « Reçu » plafonné au net dû.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -26,11 +27,13 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.core.audit import log_action
+from apps.orders.models import Order
 from apps.shops.models import Shop
 
 from .compliance import ComplianceIssue
 from .drafts import BUYER_FIELDS, SELLER_FIELDS, ComplianceError
 from .models import DocumentSequence, Invoice, InvoiceLine
+from .order_sync import sync_invoice_from_order
 from .services import _next_number
 
 CENT = Decimal('0.01')
@@ -112,12 +115,21 @@ def _check_creditable(invoice: Invoice) -> None:
 
 
 def _lock_invoice(shop: Shop, invoice: Invoice) -> Invoice:
-    """Verrous dans l'ordre boutique → facture (puis compteur, à la numérotation).
+    """Verrous dans l'ordre boutique → commande → facture (puis compteur, à la
+    numérotation), celui de l'émission ; un paiement ou une ligne ajoutée prend
+    aussi la commande avant la facture : pas d'interblocage.
 
-    NO KEY UPDATE, comme l'émission : sérialise les avoirs d'une même facture
-    sans bloquer le contrôle de clé étrangère des insertions.
+    NO KEY UPDATE : sérialise les avoirs d'une même facture sans bloquer le
+    contrôle de clé étrangère des insertions. La commande verrouillée est rendue
+    dans `invoice.order` (`None` : facture libre, ou commande supprimée).
     """
     shop = Shop.objects.select_for_update(no_key=True).get(pk=shop.pk)
+    # `of` : la jointure ne sert qu'à trouver la commande, la facture attend son tour.
+    order = (
+        Order.objects.select_for_update(of=('self',), no_key=True)
+        .filter(shop=shop, invoice__pk=invoice.pk)
+        .first()
+    )
     locked = (
         Invoice.objects.select_for_update(no_key=True)
         .filter(pk=invoice.pk, shop=shop)
@@ -127,6 +139,7 @@ def _lock_invoice(shop: Shop, invoice: Invoice) -> Invoice:
         raise NotFound('Facture introuvable.')
     _check_creditable(locked)
     locked.shop = shop
+    locked.order = order
     return locked
 
 
@@ -456,6 +469,8 @@ def issue_credit_note(
     )
     now = timezone.now()
     _claim(invoice, totals['total_ttc'], now)
+    if invoice.order is not None:
+        sync_invoice_from_order(invoice.order)
     issued_on = now.astimezone(ZoneInfo(invoice.shop.timezone)).date()
     number = _next_number(invoice.shop, DocumentSequence.KIND_CREDIT_NOTE, issued_on)
     note = _new_credit_note(invoice, number, now, reason, totals, idempotency_key)
