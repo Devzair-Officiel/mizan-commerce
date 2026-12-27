@@ -858,18 +858,17 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       « Marquer comme payée » du détail de facture ; la synchronisation depuis la commande
       n'y passe pas. Testé en local le 26/12/2026, non déployé.
 
-- [ ] Total d'une commande modifié après un paiement : `recalculate_totals`
-      (`orders/services.py`) ne recalcule pas `payment_status` et ne synchronise pas la
-      facture. Deux cas confirmés par test le 26/12/2026 (TVA 0), non corrigés :
+- [x] Total d'une commande modifié après un paiement : `recalculate_totals`
+      (`orders/services.py`) ne recalculait pas `payment_status` et ne synchronisait pas la
+      facture. Corrigé ; règle détaillée dans l'entrée suivante. Testé en local, non déployé.
+      Les deux cas relevés le 26/12/2026 (TVA 0) donnent désormais :
       - total réduit au niveau de l'acompte (10 € reçus sur 20 €, puis total ramené à 10 €) :
-        la commande reste « partiel » et sa facture « émise », alors que tout est encaissé.
-        Depuis le lot 14, la facture ne peut plus être marquée payée à la main :
-        réenregistrer le paiement sur la commande.
-      - article ajouté à une commande payée (20 € reçus, total porté à 30 €) : la commande
-        reste « payée », absente de « À encaisser », alors qu'il reste 10 € dus. Facture émise
-        avant l'ajout : reste « payée » à 20 €, sans le nouvel article. Facture émise après :
-        créée « payée » avec 20 € reçus sur 30 €. Réenregistrer 20 € repasse la commande à
-        « partiel » (10 € dus) et la facture à « émise ».
+        commande « payée ». Une facture déjà émise à 20 € reste « émise », 10 € reçus : ses
+        montants ne changent pas, l'écart se corrige par un avoir (voir « Émission d'un
+        avoir » ci-dessous).
+      - article ajouté à une commande payée (20 € reçus, total porté à 30 €) : commande
+        « partiel », 10 € dus. Facture émise avant l'ajout : reste « payée » à 20 €, sans le
+        nouvel article. Facture émise après : créée « émise », 20 € reçus sur 30 €.
 
 - [x] Statut de paiement après modification du total d'une commande (URS-096) : ajout,
       quantité, retrait, remise et livraison recalculent `payment_status` et synchronisent
@@ -880,7 +879,8 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       ouverte ; à remplacer par TTC − avoirs une fois celle-ci réglée. Un centime toléré
       si la facture a un avoir (arrondi de la TVA de l'avoir). Remise supérieure
       aux articles et à la livraison refusée. Données déjà incohérentes non reprises :
-      les compter avec `docs/exploitation/sql/statut_paiement.sql`.
+      les compter avec `docs/exploitation/sql/statut_paiement.sql`. Testé en
+      local, non déployé.
 
 - [ ] Émission d'un avoir : `issue_credit_note` augmente `credited_total` sans
       resynchroniser la facture liée. Son statut et son `amount_paid` ne suivent qu'au
