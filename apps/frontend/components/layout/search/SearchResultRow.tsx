@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import { useFormatMoney } from '@/lib/hooks/useFormat';
 import { useShop } from '@/lib/hooks/useShop';
 import { useOrderStatusLabel } from '@/lib/orderStatusLabels';
@@ -61,12 +62,13 @@ export function OrderResultRow({ item, query, isActive, id, onClick }: {
   const { data: shop } = useShop();
   const formatMoney = useFormatMoney();
   const statusLabel = useOrderStatusLabel();
+  const customerName = useCustomerName();
   return (
     <div role="option" id={id} aria-selected={isActive} tabIndex={-1} onClick={onClick}
       className={`${ROW_BASE} ${isActive ? 'bg-muted' : ''}`}>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground"><OrderNumber><SearchHighlight text={item.order_number} query={query} /></OrderNumber></p>
-        <p className="text-xs text-muted-foreground">{item.customer_name ?? t('no_customer_name')}</p>
+        <p className="text-xs text-muted-foreground">{customerName(item.customer_name, item.customer_is_erased) ?? t('no_customer_name')}</p>
       </div>
       <div className="shrink-0 ms-3 text-end">
         <p className="text-xs text-muted-foreground">{statusLabel(item.status)}</p>

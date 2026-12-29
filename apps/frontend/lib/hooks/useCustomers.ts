@@ -162,6 +162,41 @@ export function useReactivateCustomer() {
   });
 }
 
+/** Ce que l'effacement supprime ou anonymise, dans l'ordre d'affichage. */
+export const ERASURE_COUNTS = [
+  'notes', 'reminders', 'prepared_messages', 'document_emails',
+  'draft_invoices', 'share_links_revoked', 'quotes_anonymized',
+] as const;
+
+export interface CustomerErasurePlan {
+  counts: Record<typeof ERASURE_COUNTS[number], number>;
+  unpaid_invoice_numbers: string[];
+  unpaid_order_numbers: string[];
+}
+
+/** Aperçu de l'effacement, sans rien modifier (propriétaire et administrateurs) ; jamais servi du cache. */
+export function useCustomerErasurePlan(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.customers.erasurePlan(id),
+    queryFn: () => apiFetch<CustomerErasurePlan>(`/customers/${id}/erasure/`),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Effacement définitif (RGPD), mot de passe à l'appui. */
+export function useEraseCustomer(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) =>
+      apiFetch<void>(`/customers/${id}/erasure/`, { method: 'POST', body: JSON.stringify({ password }) }),
+    // Son nom figurait partout (commandes, devis, accueil, zakat) : tout est à relire à la prochaine
+    // visite. Rien n'est relu tout de suite : la fiche encore affichée répondrait 404.
+    onSuccess: () => qc.invalidateQueries({ refetchType: 'none' }),
+  });
+}
+
 export const ACTIVITY_TYPES = ['order', 'payment', 'shipment', 'note'] as const;
 export type ActivityType = typeof ACTIVITY_TYPES[number];
 export type ActivityFilter = ActivityType | null;

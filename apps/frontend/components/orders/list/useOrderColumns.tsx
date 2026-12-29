@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useCatalogKind } from '@/lib/hooks/useCatalogKind';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import { useFormatDateTime, useFormatMoney } from '@/lib/hooks/useFormat';
 import { useOrderStatusLabel } from '@/lib/orderStatusLabels';
 import type { OrderSummary } from '@/lib/hooks/useOrders';
@@ -19,10 +20,11 @@ function itemsPreview(order: OrderSummary): string {
 
 function ClientCell({ order, noClient }: { order: OrderSummary; noClient: string }) {
   const preview = itemsPreview(order);
+  const name = useCustomerName()(order.customer_name, order.customer_is_erased);
   return (
     <>
-      {order.customer_name
-        ? <span className="text-sm font-semibold">{order.customer_name}</span>
+      {name
+        ? <span className="text-sm font-semibold">{name}</span>
         : <span className="text-sm font-medium text-muted-foreground">{noClient}</span>}
       {preview && <span className="mt-0.5 block max-w-85 truncate text-[0.8125rem] text-muted-foreground">{preview}</span>}
     </>

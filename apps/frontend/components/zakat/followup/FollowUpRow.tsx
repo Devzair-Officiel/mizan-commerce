@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { compareDecimal } from '@/lib/decimal';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import type { FollowUpItem } from '@/lib/hooks/useZakatFollowUps';
 import { PersonalTag } from '../steps/PersonalTag';
 import { useZakatFormat } from '../useZakatFormat';
@@ -32,7 +33,7 @@ function showsChoice(item: FollowUpItem, full: boolean): boolean {
 export function FollowUpRow({ item, run, pending, full, onCollect }: FollowUpRowProps) {
   const t = useTranslations('zakat.followup');
   const format = useZakatFormat(item.currency);
-  const title = item.customer_name || item.label || t('order', { number: item.order_number ?? '' });
+  const title = useCustomerName()(item.customer_name, item.customer_is_erased) || item.label || t('order', { number: item.order_number ?? '' });
   const where = { kind: item.kind, year: String(item.hawl_year) };
   const sub = item.order_number ? t('sub_order', { ...where, number: item.order_number }) : t('sub_manual', where);
 

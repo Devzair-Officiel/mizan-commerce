@@ -34,6 +34,8 @@ export interface Invoice {
   id: string;
   order: string | null;
   customer: string | null;
+  /** Détail d'une facture : client effacé, plus de fiche à ouvrir (l'identité figée reste). */
+  customer_is_erased?: boolean;
   /** Vide pour un brouillon. */
   number: string;
   kind: InvoiceKind;

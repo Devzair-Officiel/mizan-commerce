@@ -6,6 +6,7 @@ import { Phone, UserPlus } from 'lucide-react';
 import { customerInitials } from '@/components/customers/detail/constants';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { buttonVariants } from '@/components/ui/button';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import { useCan } from '@/lib/hooks/useMe';
 import type { Order } from '@/lib/hooks/useOrders';
 import { cn } from '@/lib/utils';
@@ -18,6 +19,7 @@ const OUTLINE = cn(buttonVariants({ variant: 'outline' }), 'h-10 rounded-full bg
 export function OrderCustomerCard({ order, actions }: { order: Order; actions: OrderDetailActions }) {
   const t = useTranslations('orders.customerCard');
   const canMessages = useCan('messages');
+  const name = useCustomerName()(order.customer_name, order.customer_is_erased) ?? '';
 
   if (!order.customer) {
     return (
@@ -35,10 +37,9 @@ export function OrderCustomerCard({ order, actions }: { order: Order; actions: O
     );
   }
 
-  const name = order.customer_name ?? '';
   const contact = [order.customer_phone, order.customer_city].filter(Boolean).join(', ');
   return (
-    <SectionCard title={t('title')} rightLink={{ label: t('see_profile'), href: `/customers/${order.customer}` }}>
+    <SectionCard title={t('title')} rightLink={order.customer_is_erased ? undefined : { label: t('see_profile'), href: `/customers/${order.customer}` }}>
       <div className="px-4 py-4 lg:px-5">
         <div className="flex items-center gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary font-semibold text-secondary-foreground" aria-hidden>

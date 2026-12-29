@@ -10,6 +10,7 @@ export interface OrderToPrepare {
   payment_status: string;
   created_at: string;
   customer_name: string | null;
+  customer_is_erased: boolean;
   items_count: number;
   items_preview: { name: string; quantity: number }[];
 }
@@ -21,6 +22,7 @@ export interface UnpaidOrder {
   payment_status: string;
   created_at: string;
   customer_name: string | null;
+  customer_is_erased: boolean;
   customer_id: string | null;
   customer_phone: string;
   amount_paid: string;

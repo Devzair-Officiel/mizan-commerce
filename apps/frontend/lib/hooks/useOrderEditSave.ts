@@ -85,7 +85,8 @@ export function useOrderEditSave(orderId: string) {
     }
     await resize(true);
     await updateOrder.mutateAsync({
-      customer: draft.customerId || null,
+      // Envoyé seulement s'il change : le serveur refuse un client effacé, même celui déjà en place.
+      ...(draft.customerId !== (order.customer ?? '') && { customer: draft.customerId || null }),
       discount_amount: draft.discount || '0',
       shipping_amount: draft.shipping || '0',
     });

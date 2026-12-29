@@ -99,9 +99,13 @@ class InvoiceDetailSerializer(InvoiceSerializer):
 
     lines = serializers.SerializerMethodField()
     shipping_creditable = serializers.SerializerMethodField()
+    # Client effacé : sa fiche n'existe plus, l'identité figée ici est conservée.
+    customer_is_erased = serializers.SerializerMethodField()
 
     class Meta(InvoiceSerializer.Meta):
-        fields = (*InvoiceSerializer.Meta.fields, 'shipping_creditable')
+        fields = (
+            *InvoiceSerializer.Meta.fields, 'shipping_creditable', 'customer_is_erased',
+        )
         read_only_fields = fields
 
     def get_lines(self, invoice: Invoice) -> list[dict]:
@@ -115,6 +119,9 @@ class InvoiceDetailSerializer(InvoiceSerializer):
             }
             for line in invoice.lines.all()
         ]
+
+    def get_customer_is_erased(self, invoice: Invoice) -> bool:
+        return invoice.customer is not None and invoice.customer.is_erased
 
     def get_shipping_creditable(self, invoice: Invoice) -> str:
         return MONEY.to_representation(credit_notes.shipping_creditable(invoice))

@@ -4,12 +4,14 @@ Chaque montant vient de `compute_totals` ou de la fiche : rien n'est recalculé 
 """
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from babel.dates import format_date
 from babel.numbers import format_percent
 from reportlab.platypus import KeepTogether, Spacer, Table
 
+from apps.customers.models import ERASED_CUSTOMER_NAME
 from apps.invoices.pdf_style import BORDER, INK, MUTED, WIDTH, PdfStyle, table, xml
 from .models import ZakatCalculation, ZakatProfile
 from .services import (
@@ -33,6 +35,15 @@ Row = tuple[str, str, str | None, str, str | None]
 
 def _amount(style: PdfStyle, value: Decimal | str | None) -> str:
     return '—' if value is None else style.money(value)
+
+
+def receivable_label(style: PdfStyle, item: dict[str, Any]) -> str:
+    """Libellé d'une créance ; traduit pour la commande d'un client effacé (le
+    libellé copié du nom est alors `ERASED_CUSTOMER_NAME`, voir `customers.erasure`)."""
+    label = item.get('label', '')
+    if item.get('order_id') and label == ERASED_CUSTOMER_NAME:
+        return style.text('erased_customer')
+    return label
 
 
 def _percent(style: PdfStyle, value: Decimal) -> str:
@@ -245,7 +256,9 @@ def outside(style: PdfStyle, calc: ZakatCalculation) -> list:
     rows = [
         _outside_row(
             style,
-            style.text('outside_doubtful').format(label=item.get('label', ''))
+            style.text('outside_doubtful').format(
+                label=receivable_label(style, item)
+            )
             + (style.text('personal_suffix') if item.get('scope') == SCOPE_PERSONAL else ''),  # noqa: E501
             style.text('outside_doubtful_text'),
             _amount(style, item.get('amount', '0')),

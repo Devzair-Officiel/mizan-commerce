@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { QuickAddCustomer } from '@/components/orders/QuickAddDialogs';
 import { CustomerPicker } from '@/components/orders/CustomerPicker';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import type { NewSaleForm } from '@/lib/hooks/useNewSaleForm';
 import type { Customer } from '@/lib/hooks/useCustomers';
 
@@ -11,7 +12,8 @@ export function MobileCustomerCard({ form }: { form: NewSaleForm }) {
   const t = useTranslations('orders.new');
   const [pickerOpen, setPickerOpen] = useState(false);
   const hasCustomer = !!form.customerId;
-  const label = hasCustomer ? (form.selectedCustomer?.display_name ?? '') : t('no_customer_name');
+  const name = useCustomerName()(form.selectedCustomer?.display_name, form.customerErased);
+  const label = hasCustomer ? (name ?? '') : t('no_customer_name');
   const sub = hasCustomer ? (form.selectedCustomer?.phone ?? '') : t('no_customer_sub');
 
   return (

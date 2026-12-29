@@ -1,6 +1,7 @@
 """Justificatif PDF (Z2b) : contenu tiré de `compute_totals` et de la fiche, langues,
 statuts, déterminisme, aucun mot lié à l'usure."""
 import re
+import uuid
 from decimal import Decimal
 
 from django.test import TestCase
@@ -105,6 +106,20 @@ class ZakatPdfTest(TestCase):
             'Hanafis, Malikis, Hanbalis', 'Estimate. The opinions chosen are yours.',
         ):
             self.assertIn(expected, text)
+
+    def test_erased_customer_label_is_translated(self):
+        # Libellé écrit par l'effacement ; une ligne saisie reste telle quelle.
+        self.user.language = 'en'
+        self.user.save(update_fields=['language'])
+        calc = self._calc()
+        calc.receivable_items = [
+            {**calc.receivable_items[1], 'order_id': str(uuid.uuid4()), 'label': 'Client supprimé'},  # noqa: E501
+            {**calc.receivable_items[1], 'id': 'r3', 'label': 'Client supprimé'},
+        ]
+        calc.save(update_fields=['receivable_items'])
+        text = self._text(calc)
+        self.assertIn('Doubtful receivable, Deleted customer', text)
+        self.assertIn('Doubtful receivable, Client supprimé', text)
 
     def test_arabic_account_gets_french(self):
         self.user.language = 'ar'

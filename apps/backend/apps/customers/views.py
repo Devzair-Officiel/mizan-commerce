@@ -1,5 +1,7 @@
+from uuid import UUID
+
 from django.db import transaction
-from django.http import StreamingHttpResponse
+from django.http import Http404, StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from rest_framework import filters, generics, status
@@ -8,18 +10,23 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.responses import login_locked_response
+from apps.accounts.serializers import PasswordConfirmationSerializer
+from apps.accounts.services import LoginLocked
 from apps.core.pagination import WindowPagination
-from apps.core.permissions import HasModulePermission, get_shop
+from apps.core.permissions import HasModulePermission, IsShopAdmin, get_shop
 from apps.subscriptions.limits import enforce_customer_limit
 from apps.subscriptions.permissions import HasPlanForFeature
 
 HasCustomersModule = HasModulePermission.for_module('customers')
 HasExportsPlan = HasPlanForFeature.for_feature('exports')
 from . import services  # noqa: E402
+from .erasure import CustomerNotFound, erase_customer, plan_customer_erasure  # noqa: E402
 from .filters import CustomerOrderingFilter  # noqa: E402
 from .models import Customer  # noqa: E402
 from .serializers import (  # noqa: E402
-    ActivityExportQuerySerializer, CustomerListSerializer, CustomerSerializer,
+    ActivityExportQuerySerializer, CustomerErasurePlanSerializer,
+    CustomerListSerializer, CustomerSerializer,
 )
 from .services import (  # noqa: E402
     ALL_TYPES, CUSTOMER_SEARCH_FIELDS, customer_timeline_sources, customers_with_stats,
@@ -102,6 +109,38 @@ class CustomerDetailView(generics.RetrieveUpdateDestroyAPIView):
         # Soft delete
         instance.is_active = False
         instance.save(update_fields=['is_active', 'updated_at'])
+
+
+class CustomerErasureView(APIView):
+    """Effacement RGPD d'un client : aperçu (GET), puis effacement immédiat (POST,
+    mot de passe redemandé). Propriétaire et administrateurs ; un employé garde la
+    désactivation. Client d'une autre boutique : 404, comme un id inconnu."""
+
+    permission_classes = (IsAuthenticated, IsShopAdmin)
+
+    def get(self, request: Request, pk: UUID) -> Response:
+        try:
+            plan = plan_customer_erasure(get_shop(request.user).pk, pk)
+        except CustomerNotFound:
+            raise Http404 from None
+        if plan.already_erased:
+            raise Http404
+        return Response(CustomerErasurePlanSerializer(plan).data)
+
+    def post(self, request: Request, pk: UUID) -> Response:
+        password = PasswordConfirmationSerializer(
+            data=request.data, context={'request': request},
+        )
+        try:
+            password.is_valid(raise_exception=True)
+        except LoginLocked as locked:
+            return login_locked_response(locked)
+        try:
+            # Déjà effacé (double envoi) : même réponse, aucune écriture.
+            erase_customer(get_shop(request.user).pk, pk, actor=request.user)
+        except CustomerNotFound:
+            raise Http404 from None
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class CustomerActivityView(APIView):

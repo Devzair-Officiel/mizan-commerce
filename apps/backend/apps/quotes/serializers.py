@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from apps.core.storage import get_signed_url, is_storage_configured
+from apps.customers.models import ERASED_CUSTOMER_NAME
 from apps.invoices.serializers import (
     DraftInvoiceSerializer,
     InvoiceIssueDraftSerializer,
@@ -21,17 +22,31 @@ class QuoteLineSerializer(InvoiceLineSerializer):
 class QuoteSerializer(serializers.ModelSerializer):
     """Lecture seule : brouillon, envoi et statut passent par des endpoints dédiés.
 
-    `shop` et `invoice` sont lus par `days_remaining` et `invoice_number` : le
-    queryset d'une liste les charge par `select_related` (`QUOTE_RELATED`)."""
+    `shop`, `invoice` et `customer` sont lus par `days_remaining`, `invoice_number`
+    et `customer_is_erased` : le queryset d'une liste les charge par `select_related`
+    (`QUOTE_RELATED`)."""
 
     lines = QuoteLineSerializer(many=True, read_only=True)
     logo_url = serializers.SerializerMethodField()
     invoice_number = serializers.SerializerMethodField()
     days_remaining = serializers.SerializerMethodField()
+    customer_is_erased = serializers.SerializerMethodField()
+    buyer_is_erased = serializers.SerializerMethodField()
 
     def get_invoice_number(self, quote: Quote) -> str | None:
         """`None` tant que la facture issue du devis est un brouillon sans numéro."""
         return (quote.invoice.number or None) if quote.invoice_id else None
+
+    def get_customer_is_erased(self, quote: Quote) -> bool:
+        """Sa fiche n'existe plus : aucun lien vers elle."""
+        return quote.customer is not None and quote.customer.is_erased
+
+    def get_buyer_is_erased(self, quote: Quote) -> bool:
+        """Acheteur anonymisé avec son client ; un devis facturé garde son identité."""
+        return (
+            self.get_customer_is_erased(quote)
+            and quote.buyer_name == ERASED_CUSTOMER_NAME
+        )
 
     def get_days_remaining(self, quote: Quote) -> int | None:
         return days_remaining(quote)
@@ -65,6 +80,7 @@ class QuoteSerializer(serializers.ModelSerializer):
             'seller_legal_mentions',
             'seller_country',
             'buyer_name',
+            'buyer_is_erased', 'customer_is_erased',
             'buyer_address',
             'buyer_city',
             'buyer_postal_code',

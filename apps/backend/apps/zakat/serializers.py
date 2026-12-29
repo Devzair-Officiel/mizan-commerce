@@ -207,6 +207,7 @@ class _OrderSummarySerializer(serializers.Serializer):
     order_id = serializers.UUIDField()
     order_number = serializers.CharField(allow_null=True)
     customer_name = serializers.CharField(allow_null=True)
+    customer_is_erased = serializers.BooleanField()
     created_at = serializers.DateTimeField(allow_null=True)
     remaining = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)  # noqa: E501
 
@@ -390,6 +391,7 @@ class ZakatFollowUpSerializer(serializers.Serializer):
     order_id = serializers.UUIDField(allow_null=True)
     order_number = serializers.CharField(allow_null=True)
     customer_name = serializers.CharField(allow_null=True)
+    customer_is_erased = serializers.BooleanField()
     label = serializers.CharField()
     scope = serializers.CharField()
     currency = serializers.CharField()

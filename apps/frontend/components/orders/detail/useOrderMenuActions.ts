@@ -45,7 +45,7 @@ export function useOrderMenuActions(
   if (order.customer && order.customer_phone && canMessages) {
     items.push({ key: 'whatsapp', icon: WhatsAppIcon, label: t('send_whatsapp'), onSelect: () => actions.openWhatsApp() });
   }
-  if (order.customer && canReminders) {
+  if (order.customer && !order.customer_is_erased && canReminders) {
     items.push({ key: 'reminder', icon: Bell, label: t('reminder_schedule'), onSelect: actions.scheduleReminder });
   }
   const danger: OrderAction | null = STATUS_ALLOWS_CANCEL.has(order.status)

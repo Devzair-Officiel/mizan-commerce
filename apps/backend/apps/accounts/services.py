@@ -8,6 +8,7 @@ from axes.conf import settings as axes_settings
 from axes.handlers.proxy import AxesProxyHandler
 from axes.helpers import get_cool_off, get_credentials
 from axes.utils import reset as reset_axes_attempts
+from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Max, Q
 from django.http import HttpRequest
@@ -139,3 +140,26 @@ def forget_login_failures(request: HttpRequest | Request, username: str) -> None
     """
     if axes_settings.AXES_ENABLED and axes_settings.AXES_RESET_ON_SUCCESS:
         reset_user_attempts(request, get_credentials(username))
+
+
+class WrongPassword(Exception):
+    """Mot de passe redemandé avant une action irréversible : incorrect."""
+
+
+def confirm_password(request: HttpRequest | Request, password: str) -> None:
+    """Vérifie le mot de passe du membre connecté avant une action irréversible.
+
+    Mêmes compteurs que la connexion : un échec compte pour le couple (compte,
+    adresse), un couple bloqué lève `LoginLocked` avant tout contrôle, un succès
+    efface les échecs. À appeler hors de la transaction de l'action : un échec
+    doit rester compté. Lève `WrongPassword` si le mot de passe est incorrect.
+    """
+    user = request.user
+    ensure_login_allowed(request, user.email)
+    # `authenticate` et non `check_password` : c'est son signal d'échec qu'axes compte.
+    confirmed = authenticate(
+        request=request, **{User.USERNAME_FIELD: user.email}, password=password
+    )
+    if confirmed is None or confirmed.pk != user.pk:
+        raise WrongPassword()
+    forget_login_failures(request, user.email)

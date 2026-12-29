@@ -354,6 +354,7 @@
     "greeting_evening_named": "Good evening, {name}"
   },
   "customers": {
+    "erased_name": "Deleted customer",
     "list": {
       "title": "Customers",
       "count": "{count, plural, one {# customer} other {# customers}}",
@@ -493,7 +494,42 @@
       "col_payment": "Payment",
       "col_total": "Total",
       "record_note": "Note from the customer record",
-      "notes_empty": "No notes for this customer."
+      "notes_empty": "No notes for this customer.",
+      "erase": {
+        "action": "Erase customer",
+        "title": "Erase {name}?",
+        "description": "Erasure is permanent and cannot be undone. To hide this customer without losing anything, deactivate them instead.",
+        "loading": "Loading summary…",
+        "load_error": "The summary could not be loaded. Close this window and try again.",
+        "removed_title": "What is removed",
+        "removed_identity": "Their name, contact details and the note on their record",
+        "counts": {
+          "notes": "{count, plural, one {# note} other {# notes}}",
+          "reminders": "{count, plural, one {# reminder} other {# reminders}}",
+          "prepared_messages": "{count, plural, one {# prepared message} other {# prepared messages}}",
+          "document_emails": "{count, plural, one {# email from the sending history} other {# emails from the sending history}}",
+          "draft_invoices": "{count, plural, one {# draft invoice} other {# draft invoices}}",
+          "share_links_revoked": "{count, plural, one {# share link, which will stop working} other {# share links, which will stop working}}",
+          "quotes_anonymized": "{count, plural, one {Their name on # quote not yet invoiced} other {Their name on # quotes not yet invoiced}}"
+        },
+        "kept_title": "What is kept",
+        "kept_orders": "Their orders, under “Deleted customer”",
+        "kept_invoices": "Their issued invoices and credit notes, with their name: you are legally required to keep them",
+        "unpaid_title": "Some amounts are still due",
+        "unpaid_invoices": "{count, plural, one {Invoice} other {Invoices}}",
+        "unpaid_orders": "{count, plural, one {Order} other {Orders}}",
+        "unpaid_others": "{count, plural, one {# other} other {# others}}",
+        "unpaid_hint": "They remain due, but you will no longer have their contact details to follow up.",
+        "password": "Your password",
+        "password_required": "Enter your password.",
+        "password_wrong": "Incorrect password.",
+        "too_many_attempts": "Too many attempts, please try again in a few minutes.",
+        "failed": "The customer could not be erased. Please try again.",
+        "cancel": "Cancel",
+        "submit": "Erase permanently",
+        "submitting": "Erasing…",
+        "done": "Customer erased"
+      }
     },
     "addressSheet": {
       "title": "Address",

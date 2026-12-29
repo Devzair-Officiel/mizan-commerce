@@ -13,7 +13,8 @@ AMOUNT_WIDTH = 130
 
 
 def _title(style: PdfStyle, item: FollowUpItem) -> str:
-    title = style.text(f'followup.{item.kind}').format(label=item.label or item.order_number or '')  # noqa: E501
+    label = style.text('erased_customer') if item.customer_is_erased else item.label
+    title = style.text(f'followup.{item.kind}').format(label=label or item.order_number or '')  # noqa: E501
     if item.scope == 'personal':
         title += style.text('personal_suffix')
     return title

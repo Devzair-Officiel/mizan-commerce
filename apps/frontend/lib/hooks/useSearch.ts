@@ -31,6 +31,7 @@ export interface SearchOrder {
   total_amount: string;
   created_at: string;
   customer_name: string | null;
+  customer_is_erased: boolean;
 }
 
 export interface SearchSection<T> {

@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from rest_framework import serializers
 
 from .export_texts import EXPORT_TEXTS
@@ -7,6 +11,9 @@ from .services import (
 )
 
 PHONE_INVALID = 'Numéro de téléphone invalide'
+
+if TYPE_CHECKING:
+    from .erasure import ErasurePlan
 
 
 def validated_phone(value: str, region: str = '') -> str:
@@ -141,3 +148,23 @@ class ActivityExportQuerySerializer(serializers.Serializer):
         if start and end and start > end:
             raise serializers.ValidationError({'to': 'La fin précède le début.'})
         return attrs
+
+
+class CustomerErasurePlanSerializer(serializers.Serializer):
+    """Aperçu de l'effacement : nombres et numéros de document, jamais un nom.
+
+    Ni fiches zakat (elles sont personnelles à chaque membre) ni lignes du
+    journal : `ErasurePlan.counts` en compte, l'écran n'en dit rien.
+    """
+
+    COUNTS = (
+        'notes', 'reminders', 'prepared_messages', 'document_emails',
+        'share_links_revoked', 'draft_invoices', 'quotes_anonymized',
+    )
+
+    counts = serializers.SerializerMethodField()
+    unpaid_invoice_numbers = serializers.ListField(child=serializers.CharField())
+    unpaid_order_numbers = serializers.ListField(child=serializers.CharField())
+
+    def get_counts(self, plan: ErasurePlan) -> dict[str, int]:
+        return {name: plan.counts[name] for name in self.COUNTS}
