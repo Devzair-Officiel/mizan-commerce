@@ -46,3 +46,18 @@ class DataRequestFactory(DjangoModelFactory):
     expires_at = factory.LazyFunction(lambda: timezone.now() + timedelta(hours=48))
     size_bytes = 1024
     object_key = factory.LazyAttribute(lambda o: f'exports/{o.shop_id}/{o.id}.zip')
+
+
+class ShopDeletionFactory(DjangoModelFactory):
+    """Suppression programmée, échéance passée ; passer `shop_id` et
+    `requester_id` réels."""
+
+    class Meta:
+        model = DataRequest
+
+    id = factory.LazyFunction(uuid.uuid4)
+    kind = DataRequest.Kind.SHOP_DELETION
+    shop_id = factory.LazyFunction(uuid.uuid4)
+    requester_id = factory.LazyFunction(uuid.uuid4)
+    status = DataRequest.Status.SCHEDULED
+    due_at = factory.LazyFunction(lambda: timezone.now() - timedelta(minutes=1))

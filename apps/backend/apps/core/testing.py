@@ -171,6 +171,15 @@ class FakeBucket:
         self._call('delete_object')
         self.objects.pop(kwargs['Key'], None)
 
+    def get_paginator(self, operation: str) -> 'FakeBucket':
+        assert operation == 'list_objects_v2'
+        return self
+
+    def paginate(self, **kwargs: Any) -> list[dict[str, Any]]:
+        self._call('list_objects_v2')
+        keys = sorted(k for k in self.objects if k.startswith(kwargs['Prefix']))
+        return [{'Contents': [{'Key': key} for key in keys]}] if keys else [{}]
+
     def generate_presigned_url(
         self, operation: str, Params: dict[str, str], ExpiresIn: int
     ) -> str:

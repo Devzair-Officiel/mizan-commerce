@@ -58,8 +58,9 @@ from .models import Shop, ShopMember
 # supprimées avec une boutique.
 EXCLUDED: dict[str, str] = {
     'shops.DataRequest': (
-        'Preuve des demandes RGPD : identifiants seuls, gardée 5 ans après la '
-        'suppression de la boutique.'
+        'Preuve des demandes RGPD, gardée 5 ans après la suppression de la '
+        'boutique : identifiants, dates et nombres. Adresse du propriétaire '
+        "effacée dès l'envoi du compte rendu."
     ),
     'subscriptions.StripeEvent': 'Journal des webhooks Stripe, sans boutique.',
     'subscriptions.SubscriptionPlan': 'Catalogue des formules, commun à toutes.',
@@ -75,12 +76,19 @@ class Scope:
     emails: tuple[str, ...]
 
 
+def _in_shop(scope: Scope) -> Q:
+    return Q(shop_id=scope.shop_id)
+
+
 @dataclass(frozen=True)
 class Step:
     model: type[Model]
     queryset: Callable[[Scope], QuerySet]
     # False : étape partielle de suppression, exportée par une étape suivante.
     export: bool = True
+    # À qui les lignes doivent appartenir : la suppression le contrôle à part de
+    # `queryset`, qu'un filtre oublié rendrait dangereux.
+    owned: Callable[[Scope], Q] = _in_shop
 
     @property
     def label(self) -> str:
@@ -92,21 +100,29 @@ def _by_shop(model: type[Model]) -> Step:
 
 
 def _by_page(model: type[Model]) -> Step:
-    return Step(model, lambda scope: model.objects.filter(page__shop_id=scope.shop_id))
+    return Step(
+        model,
+        lambda scope: model.objects.filter(page__shop_id=scope.shop_id),
+        owned=lambda scope: Q(page__shop_id=scope.shop_id),
+    )
+
+
+def _usernames(scope: Scope) -> Q:
+    query = Q(pk__in=[])
+    for email in scope.emails:
+        query |= axes_username_q(email)
+    return query
 
 
 def _by_username(model: type[Model]) -> Step:
     """Connexions axes des comptes supprimés (l'identifiant est l'adresse e-mail)."""
 
-    def queryset(scope: Scope) -> QuerySet:
-        if not scope.emails:
-            return model.objects.none()
-        query = Q(pk__in=[])
-        for email in scope.emails:
-            query |= axes_username_q(email)
-        return model.objects.filter(query)
-
-    return Step(model, queryset, export=False)
+    return Step(
+        model,
+        lambda scope: model.objects.filter(_usernames(scope)),
+        export=False,
+        owned=_usernames,
+    )
 
 
 def _credit_notes(scope: Scope) -> QuerySet:
@@ -168,12 +184,21 @@ STEPS: tuple[Step, ...] = (
         OutstandingToken,
         lambda scope: OutstandingToken.objects.filter(user_id__in=scope.user_ids),
         export=False,
+        owned=lambda scope: Q(user_id__in=scope.user_ids),
     ),
     _by_username(AccessAttempt),
     _by_username(AccessLog),
     _by_username(AccessFailureLog),
-    Step(User, lambda scope: User.objects.filter(pk__in=scope.user_ids)),
-    Step(Shop, lambda scope: Shop.objects.filter(pk=scope.shop_id)),
+    Step(
+        User,
+        lambda scope: User.objects.filter(pk__in=scope.user_ids),
+        owned=lambda scope: Q(pk__in=scope.user_ids),
+    ),
+    Step(
+        Shop,
+        lambda scope: Shop.objects.filter(pk=scope.shop_id),
+        owned=lambda scope: Q(pk=scope.shop_id),
+    ),
     # En dernier : les suppressions ci-dessus en écrivent (`core.signals`).
     Step(AuditLog, lambda scope: AuditLog.objects.filter(shop_id=scope.shop_id)),
 )

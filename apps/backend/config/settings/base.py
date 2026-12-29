@@ -163,6 +163,9 @@ FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
 EMAIL_VERIFICATION_TIMEOUT = 60 * 60 * 24 * 7
 # Adresse de contact donnée en fin des e-mails envoyés aux commerçants.
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', 'support@mizan-commerce.com')
+# Exécution des suppressions de boutique programmées (apps/shops/shop_deletion_run.py).
+# Coupée par défaut ; seule la valeur exacte « true » l'active.
+SHOP_DELETION_ENABLED = os.environ.get('SHOP_DELETION_ENABLED', '') == 'true'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -400,6 +403,11 @@ CELERY_BEAT_SCHEDULE = {
     'shops-tend-data-exports': {
         'task': 'apps.shops.tasks.tend_data_exports',
         'schedule': crontab(minute='*/5'),
+    },
+    # Suppressions de boutique arrivées à échéance (SHOP_DELETION_ENABLED).
+    'shops-run-deletions': {
+        'task': 'apps.shops.tasks.run_shop_deletions',
+        'schedule': crontab(minute='*/15'),
     },
     'shops-purge-data-requests-daily': {
         'task': 'apps.shops.tasks.purge_data_requests',

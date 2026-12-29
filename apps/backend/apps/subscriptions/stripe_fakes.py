@@ -108,7 +108,7 @@ class _FakeSubscriptions(_FakeResource):
         self.listed.append(dict(params or {}))
         mine = [d for d in self.items.values() if d['customer'] == params['customer']]
         mine.sort(key=lambda d: d.get('created', 0), reverse=True)
-        return stripe.ListObject.construct_from({'object': 'list', 'data': mine}, FAKE_KEY)  # noqa: E501
+        return stripe.ListObject.construct_from({'object': 'list', 'data': mine, 'has_more': False}, FAKE_KEY)  # noqa: E501
 
 
 class _FakeInvoices:
@@ -250,6 +250,36 @@ class _FakeCreator:
         return self.calls[-1][0]
 
 
+class _FakeCheckoutSessions(_FakeCreator):
+    """Sessions Checkout : `put` en ouvre une, `list` filtre par client et statut,
+    `expire` ferme (dans `expired`)."""
+
+    def __init__(self) -> None:
+        super().__init__(stripe.checkout.Session, 'cs')
+        self.items: dict[str, dict[str, Any]] = {}
+        self.expired: list[str] = []
+
+    def put(self, session_id: str, customer: str, status: str = 'open') -> None:
+        self.items[session_id] = {
+            'id': session_id, 'object': 'checkout.session',
+            'customer': customer, 'status': status,
+        }
+
+    def list(self, params: Any = None, options: Any = None) -> Any:  # noqa: A003
+        if self.error is not None:
+            raise self.error
+        mine = [
+            d for d in self.items.values()
+            if d['customer'] == params['customer'] and d['status'] == params['status']
+        ]
+        return stripe.ListObject.construct_from({'object': 'list', 'data': mine, 'has_more': False}, FAKE_KEY)  # noqa: E501
+
+    def expire(self, session: str, params: Any = None, options: Any = None) -> Any:
+        self.expired.append(session)
+        self.items[session]['status'] = 'expired'
+        return self.resource.construct_from(self.items[session], FAKE_KEY)
+
+
 class FakeStripeClient:
     """Imite `StripeClient.v1` pour les abonnements, paiements et sessions."""
 
@@ -264,7 +294,7 @@ class FakeStripeClient:
         self.subscription_schedules = _FakeSchedules(self)
         self.charges = _FakeResource(stripe.Charge, 'charge')
         self.customers = _FakeCreator(stripe.Customer, 'cus')
-        self.checkout = SimpleNamespace(sessions=_FakeCreator(stripe.checkout.Session, 'cs'))  # noqa: E501
+        self.checkout = SimpleNamespace(sessions=_FakeCheckoutSessions())
         self.billing_portal = SimpleNamespace(
             sessions=_FakeCreator(stripe.billing_portal.Session, 'bps'),
         )
