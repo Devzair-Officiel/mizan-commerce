@@ -404,7 +404,7 @@ def test_no_shop_id_is_refused() -> None:
 
 def test_file_keys_are_read_under_the_locks() -> None:
     data = populate_shop('A')
-    known = data_removal._known_files
+    known = data_removal.known_files
 
     def under_locks(shop_id: Any) -> Any:
         assert connection.in_atomic_block
@@ -412,7 +412,7 @@ def test_file_keys_are_read_under_the_locks() -> None:
         return known(shop_id)
 
     with mock.patch.object(
-        data_removal, '_known_files', side_effect=under_locks
+        data_removal, 'known_files', side_effect=under_locks
     ) as spy:
         _remove(data['shop'])
     spy.assert_called_once()

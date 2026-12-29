@@ -6,23 +6,22 @@ boutique. Son successeur ne voit pas l'archive : elle contient la zakat du
 demandeur.
 
 Un seul export à la fois, toutes boutiques confondues, par un verrou consultatif
-PostgreSQL tenu par la connexion du worker. Un worker tué le libère aussitôt :
-une demande encore `running` quand le verrou est libre a donc perdu sa tâche.
+PostgreSQL (`core.locks`) : une demande encore `running` quand il est libre a perdu
+sa tâche.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from django.db import Error, IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core.audit import log_action
+from apps.core.locks import session_lock
 from apps.core.storage import (
     MultipartUpload,
     abort_multipart_upload,
@@ -61,7 +60,7 @@ class ArchiveNotFound(Exception):
 # ── Demande et téléchargement ────────────────────────────────────────────────
 
 
-def _owner(shop_id: UUID, user_id: UUID) -> User | None:
+def current_owner(shop_id: UUID, user_id: UUID) -> User | None:
     """Le compte s'il est propriétaire de la boutique en ce moment."""
     member = (
         ShopMember.objects.filter(
@@ -98,7 +97,7 @@ def request_export(shop_id: UUID, requester: User) -> DataRequest:
 
 def latest_export(shop_id: UUID, user: User) -> DataRequest | None:
     """Dernière demande d'export de ce propriétaire, jamais celle d'un autre."""
-    if _owner(shop_id, user.pk) is None:
+    if current_owner(shop_id, user.pk) is None:
         return None
     return DataRequest.objects.filter(
         kind=DataRequest.Kind.EXPORT, shop_id=shop_id, requester_id=user.pk
@@ -115,7 +114,7 @@ def archive_url(shop_id: UUID, user: User, request_id: UUID) -> str:
         status=Status.COMPLETED,
         expires_at__gt=timezone.now(),
     ).first()
-    if request is None or _owner(shop_id, user.pk) is None:
+    if request is None or current_owner(shop_id, user.pk) is None:
         raise ArchiveNotFound()
     _log(request, user, 'data_export_downloaded')
     name = f'mizan-export-{request.created_at:%Y-%m-%d}.zip'
@@ -136,29 +135,11 @@ def _log(request: DataRequest, user: User, action: str) -> None:
 # ── Préparation (tâche Celery) ───────────────────────────────────────────────
 
 
-@contextmanager
-def _export_lock() -> Iterator[bool]:
-    """Verrou de session, sans attente ; vrai s'il est obtenu."""
-    with connection.cursor() as cursor:
-        cursor.execute('SELECT pg_try_advisory_lock(%s)', [EXPORT_LOCK])
-        acquired = bool(cursor.fetchone()[0])
-    try:
-        yield acquired
-    finally:
-        if acquired:
-            try:
-                with connection.cursor() as cursor:
-                    cursor.execute('SELECT pg_advisory_unlock(%s)', [EXPORT_LOCK])
-            except Error:
-                # Connexion perdue : fermée, elle ne tient plus aucun verrou.
-                connection.close()
-
-
 def run_next_export() -> bool:
     """Prépare la plus ancienne demande en attente ; faux si un autre worker en
     prépare déjà une, ou s'il n'y a rien à faire."""
     exports = DataRequest.objects.filter(kind=DataRequest.Kind.EXPORT)
-    with _export_lock() as acquired:
+    with session_lock(EXPORT_LOCK) as acquired:
         if not acquired:
             return False
         for lost in exports.filter(status=Status.RUNNING):
@@ -196,7 +177,7 @@ def _prepare(request: DataRequest) -> None:
 def _upload_archive(request: DataRequest) -> bool:
     """Écrit l'archive dans le bucket ; faux si le demandeur n'est pas, ou n'est
     plus à la fin, propriétaire (boutique supprimée entre-temps comprise)."""
-    requester = _owner(request.shop_id, request.requester_id)
+    requester = current_owner(request.shop_id, request.requester_id)
     if requester is None:
         return False
     # Clé puis identifiant d'envoi enregistrés avant d'écrire : de quoi tout
@@ -208,7 +189,7 @@ def _upload_archive(request: DataRequest) -> bool:
     request.save(update_fields=['upload_id'])
     summary = write_shop_export(request.shop_id, requester, upload)
     upload.complete()
-    if _owner(request.shop_id, request.requester_id) is None:
+    if current_owner(request.shop_id, request.requester_id) is None:
         return False
     now = timezone.now()
     request.status, request.finished_at = Status.COMPLETED, now
@@ -233,7 +214,7 @@ def _fail(request: DataRequest, code: str) -> None:
 
 def _notify(request: DataRequest) -> None:
     """E-mail au demandeur, s'il est encore propriétaire."""
-    owner = _owner(request.shop_id, request.requester_id)
+    owner = current_owner(request.shop_id, request.requester_id)
     if owner is not None:
         send_export_notice(request, owner)
 
@@ -277,7 +258,7 @@ def purge(now: datetime | None = None) -> int:
         limit = now.replace(year=now.year - RETENTION_YEARS, day=28)
     deleted, _ = (
         DataRequest.objects.filter(created_at__lt=limit, object_key='')
-        .exclude(status__in=DataRequest.ACTIVE)
+        .exclude(status__in=(*DataRequest.ACTIVE, *DataRequest.DELETION_ACTIVE))
         .delete()
     )
     return deleted

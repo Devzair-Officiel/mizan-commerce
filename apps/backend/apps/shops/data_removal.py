@@ -16,6 +16,7 @@ import logging
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from axes.models import AccessAttempt, AccessFailureLog, AccessLog
 from django.db import transaction
 from django.utils import timezone
 
@@ -35,14 +36,19 @@ from apps.public_pages.models import PublicPage
 from apps.quotes.models import Quote
 from apps.subscriptions.models import Subscription
 
-from .data_registry import STEPS, Scope
+from .data_registry import STEPS, Scope, Step
 from .models import DataRequest, Shop, ShopMember
 
 logger = logging.getLogger(__name__)
 
 
 class ShopRemovalRefused(Exception):
-    """Suppression impossible en l'état ; le message dit quoi faire."""
+    """Suppression impossible en l'état ; le message dit quoi faire, `code` sert
+    à la suppression différée (`shop_deletion`)."""
+
+    def __init__(self, message: str, code: str = 'refused') -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -69,6 +75,24 @@ STRIPE_STEPS = (
     "2. Attendez le webhook : le statut de l'abonnement passe à « cancelled ».\n"
     '3. Relancez cette commande.'
 )
+
+
+MISMATCH = (
+    'Étape {label} : des lignes étrangères à cette boutique auraient été '
+    'supprimées, ou le compte ne tombe pas juste. Tout a été annulé, rien n’est '
+    'supprimé.'
+)
+# Lignes emportées par une étape sans figurer au registre : elles n'existent que
+# rattachées à une ligne déjà contrôlée.
+OWNED_CASCADES = frozenset(
+    {
+        'token_blacklist.BlacklistedToken',
+        'accounts.User_groups',
+        'accounts.User_user_permissions',
+    }
+)
+# Journaux sans clé étrangère : aucun verrou n'y retient une nouvelle ligne.
+JOURNALS = frozenset({AccessAttempt, AccessFailureLog, AccessLog, AuditLog})
 
 
 NOT_FOUND = (
@@ -102,7 +126,7 @@ def check_stripe(shop_id: UUID) -> None:
         .exclude(status=Subscription.STATUS_CANCELLED)
         .exists()
     ):
-        raise ShopRemovalRefused(STRIPE_STEPS)
+        raise ShopRemovalRefused(STRIPE_STEPS, 'subscription_active')
 
 
 def build_scope(shop_id: UUID) -> Scope:
@@ -116,7 +140,8 @@ def build_scope(shop_id: UUID) -> Scope:
         raise ShopRemovalRefused(
             "Un compte d'administration de Mizan (is_staff ou is_superuser) "
             "n'appartient "
-            "qu'à cette boutique : retirez-le de la boutique d'abord."
+            "qu'à cette boutique : retirez-le de la boutique d'abord.",
+            'staff_account',
         )
     rows = list(users.values_list('pk', 'email'))
     return Scope(
@@ -155,7 +180,7 @@ def stored_file_keys(shop_id: UUID) -> set[str]:
     return {key for key in keys if isinstance(key, str) and key}
 
 
-def _prefixes(shop_id: UUID, pages: list[UUID]) -> list[str]:
+def file_prefixes(shop_id: UUID, pages: list[UUID]) -> list[str]:
     """Préfixes d'upload, id complet et barre finale : jamais celui d'une autre
     boutique dont l'id commencerait pareil."""
     return [
@@ -168,7 +193,7 @@ def _prefixes(shop_id: UUID, pages: list[UUID]) -> list[str]:
 
 
 @dataclass
-class _Files:
+class ShopFiles:
     """Lu en base avant suppression des lignes : clés connues, préfixes."""
 
     keys: set[str]
@@ -176,7 +201,7 @@ class _Files:
     pages: list[UUID]
 
 
-def _known_files(shop_id: UUID) -> _Files:
+def known_files(shop_id: UUID) -> ShopFiles:
     pages = list(
         PublicPage.objects.filter(shop_id=shop_id)
         .order_by('pk')
@@ -189,14 +214,14 @@ def _known_files(shop_id: UUID) -> _Files:
         .exclude(object_key='')
         .values_list('object_key', flat=True)
     )
-    return _Files(
+    return ShopFiles(
         keys=stored_file_keys(shop_id) | set(archives),
-        prefixes=_prefixes(shop_id, pages),
+        prefixes=file_prefixes(shop_id, pages),
         pages=pages,
     )
 
 
-def _file_keys(files: _Files, report: RemovalReport) -> set[str]:
+def _file_keys(files: ShopFiles, report: RemovalReport) -> set[str]:
     """Clés de la base et, si le bucket se liste, fichiers orphelins des préfixes."""
     report.public_pages = list(files.pages)
     if not is_storage_configured():
@@ -236,12 +261,14 @@ def plan_shop_removal(shop_id: UUID) -> RemovalReport:
         report.counts = {
             'core.AuditLog': AuditLog.objects.filter(shop_id=shop_id).count()
         }
-    _file_keys(_known_files(shop_id), report)
+    _file_keys(known_files(shop_id), report)
     return report
 
 
-def _lock(shop_id: UUID) -> Shop:
-    """Boutique, puis articles, puis formats par id : l'ordre des verrous du stock."""
+def lock_shop(shop_id: UUID) -> Shop:
+    """Boutique, puis articles, puis formats par id (l'ordre des verrous du stock),
+    enfin les comptes des membres : aucun n'entre dans une autre boutique, ni ne
+    se connecte, pendant la suppression."""
     shop = Shop.objects.select_for_update().get(pk=shop_id)
     list(
         Product.objects.select_for_update()
@@ -255,26 +282,67 @@ def _lock(shop_id: UUID) -> Shop:
         .order_by('pk')
         .values_list('pk')
     )
+    list(
+        User.objects.select_for_update()
+        .filter(pk__in=ShopMember.objects.filter(shop_id=shop_id).values('user_id'))
+        .order_by('pk')
+        .values_list('pk')
+    )
     return shop
 
 
-def _delete_rows(shop_id: UUID, confirm_name: str, report: RemovalReport) -> _Files:
-    """Supprime les lignes ; les clés de fichiers sont lues sous les verrous,
-    juste avant : un logo ou une photo ajouté entre-temps est compris."""
+def _delete_step(step: Step, scope: Scope, report: RemovalReport) -> None:
+    """Une étape du registre ; refuse, donc annule tout, si elle touche une ligne
+    d'une autre boutique, directement ou par cascade."""
+    rows = step.queryset(scope)
+    expected = rows.count()
+    foreign = rows.exclude(step.owned(scope)).exists()
+    if foreign:
+        raise ShopRemovalRefused(MISMATCH.format(label=step.label), 'row_mismatch')
+    _total, per_model = rows.delete()
+    unexpected = {label for label, count in per_model.items() if count} - {
+        step.label,
+        *OWNED_CASCADES,
+    }
+    short = (
+        step.model not in JOURNALS and per_model.get(step.label, 0) != expected
+    )
+    if unexpected or short:
+        raise ShopRemovalRefused(MISMATCH.format(label=step.label), 'row_mismatch')
+    for label, count in per_model.items():
+        report.counts[label] = report.counts.get(label, 0) + count
+
+
+def delete_rows(shop_id: UUID, scope: Scope, report: RemovalReport) -> ShopFiles:
+    """Supprime les lignes d'une boutique verrouillée (`lock_shop`), dans la
+    transaction de l'appelant. Les clés de fichiers sont lues juste avant : un
+    logo ou une photo ajouté entre-temps est compris."""
+    check_stripe(shop_id)
+    files = known_files(shop_id)
+    for step in STEPS:
+        _delete_step(step, scope, report)
+    return files
+
+
+def delete_files(files: ShopFiles, report: RemovalReport) -> None:
+    """Supprime les fichiers, une fois les lignes validées : aucun appel réseau
+    sous les verrous."""
+    for key in sorted(_file_keys(files, report)):
+        if delete_object(key):
+            report.files_deleted += 1
+        else:
+            report.files_failed += 1
+
+
+def _delete_named_shop(
+    shop_id: UUID, confirm_name: str, report: RemovalReport
+) -> ShopFiles:
     with transaction.atomic():
-        shop = _lock(shop_id)
-        if confirm_name != shop.name:
+        if confirm_name != lock_shop(shop_id).name:
             raise ShopRemovalRefused(
                 '--confirm-name ne correspond pas exactement au nom de la boutique.'
             )
-        check_stripe(shop_id)
-        scope = build_scope(shop_id)
-        files = _known_files(shop_id)
-        for step in STEPS:
-            _total, per_model = step.queryset(scope).delete()
-            for label, count in per_model.items():
-                report.counts[label] = report.counts.get(label, 0) + count
-    return files
+        return delete_rows(shop_id, build_scope(shop_id), report)
 
 
 def remove_shop_data(
@@ -296,20 +364,14 @@ def remove_shop_data(
             raise ShopRemovalRefused(
                 '--confirm-name "<nom exact>" est obligatoire avec --execute.'
             )
-        files = _delete_rows(shop_id, confirm_name, report)
+        files = _delete_named_shop(shop_id, confirm_name, report)
     elif already_deleted:
-        files = _known_files(shop_id)
+        files = known_files(shop_id)
         _total, per_model = AuditLog.objects.filter(shop_id=shop_id).delete()
         report.counts = dict(per_model)
     else:
         raise ShopRemovalRefused(NOT_FOUND.format(shop_id=shop_id))
-    # Bucket listé après validation : aucun appel réseau sous les verrous.
-    keys = _file_keys(files, report)
-    for key in sorted(keys):
-        if delete_object(key):
-            report.files_deleted += 1
-        else:
-            report.files_failed += 1
+    delete_files(files, report)
     logger.info(
         'Données de la boutique %s supprimées le %s : '
         '%s lignes, %s fichiers, %s échecs',

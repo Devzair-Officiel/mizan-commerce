@@ -170,6 +170,12 @@ def _period_bound(
     return datetime.fromtimestamp(timestamp, tz=UTC) if timestamp is not None else None
 
 
+def period_end(remote: Any) -> datetime | None:
+    """Fin de la période payée d'un abonnement Stripe."""
+    items = list(remote['items'].data) if 'items' in remote else []
+    return _period_bound(remote, items, 'current_period_end', max)
+
+
 def _plan_from_items(remote_id: str, items: Sequence[Any]) -> SubscriptionPlan | None:
     return _plan_from_product(remote_id, items[0].price.product if items else None)
 

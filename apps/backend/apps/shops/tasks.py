@@ -2,10 +2,11 @@
 
 from celery import shared_task
 
-from . import data_requests
+from . import data_requests, shop_deletion_run
 
-# Durée maximale d'un export : à 30 min, échec propre (`timeout`) ; à 32 min, le
-# worker tue le processus et la demande passe `interrupted` au passage suivant.
+# Durée maximale d'un export ou d'un passage de suppression : à 30 min, arrêt propre
+# (`timeout`) ; à 32 min, le worker tue le processus et la demande est notée
+# `interrupted` au passage suivant.
 SOFT_TIME_LIMIT = 30 * 60
 TIME_LIMIT = SOFT_TIME_LIMIT + 120
 
@@ -35,3 +36,10 @@ def tend_data_exports() -> int:
 def purge_data_requests() -> int:
     """Tâche quotidienne : supprime les demandes de plus de 5 ans."""
     return data_requests.purge()
+
+
+@shared_task(soft_time_limit=SOFT_TIME_LIMIT, time_limit=TIME_LIMIT)
+def run_shop_deletions() -> int:
+    """Toutes les 15 minutes : boutiques dont le délai de 7 jours est écoulé,
+    fichiers restants, e-mails. Tuée en route, tout est repris au passage suivant."""
+    return shop_deletion_run.run_deletions()
