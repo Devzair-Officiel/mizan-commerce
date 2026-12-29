@@ -347,6 +347,7 @@ def _order_summary(order: Order) -> dict[str, Any]:
         'order_id': order.pk,
         'order_number': order.order_number,
         'customer_name': order.customer.display_name if order.customer else None,
+        'customer_is_erased': order.customer is not None and order.customer.is_erased,
         'created_at': order.created_at,
         'remaining': max(ZERO, order.remaining),
     }
@@ -941,7 +942,7 @@ def _linked_order(item: dict[str, Any], order: Order | None, live: bool) -> dict
     if order is None:
         summary = {
             'order_id': item['order_id'], 'order_number': None, 'customer_name': None,
-            'created_at': None, 'remaining': None,
+            'customer_is_erased': False, 'created_at': None, 'remaining': None,
         }
     else:
         summary = _order_summary(order)

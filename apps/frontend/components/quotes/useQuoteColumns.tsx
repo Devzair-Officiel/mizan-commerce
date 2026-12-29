@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import { useFormatDate, useFormatMoney, useFormatShopDate } from '@/lib/hooks/useFormat';
 import type { Quote } from '@/lib/hooks/useQuotes';
 import type { DataTableColumn } from '@/components/list/dataTableTypes';
@@ -11,13 +12,14 @@ import { QuoteStatusBadge } from './QuoteStatusBadge';
 export function useQuoteColumns(): DataTableColumn<Quote>[] {
   const t = useTranslations('quotes');
   const money = useFormatMoney();
+  const customerName = useCustomerName();
   const date = useFormatShopDate();
   const calendarDate = useFormatDate();
   const muted = 'whitespace-nowrap text-[0.8125rem] text-muted-foreground';
   return [
     { key: 'number', header: t('columns.number'), primary: true,
       cell: q => <span className="text-sm font-semibold whitespace-nowrap">{q.number ? <OrderNumber>{q.number}</OrderNumber> : t('no_number')}</span> },
-    { key: 'buyer_name', header: t('columns.buyer_name'), cell: q => <span className="text-sm font-medium">{q.buyer_name || t('no_customer')}</span> },
+    { key: 'buyer_name', header: t('columns.buyer_name'), cell: q => <span className="text-sm font-medium">{customerName(q.buyer_name, q.buyer_is_erased) || t('no_customer')}</span> },
     { key: 'sent_at', header: t('columns.sent_at'), cell: q => <span className={muted}>{q.sent_at ? date(q.sent_at, { dateStyle: 'medium' }) : '—'}</span> },
     { key: 'valid_until', header: t('columns.valid_until'),
       cell: q => <span className={muted}>{q.valid_until ? calendarDate(q.valid_until, { dateStyle: 'medium', timeZone: 'UTC' }) : '—'}</span> },

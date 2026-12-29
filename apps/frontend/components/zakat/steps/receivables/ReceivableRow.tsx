@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Pencil, Trash2 } from 'lucide-react';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import type { OrderState, OrderSummary, ReceivableItem } from '@/lib/hooks/useZakat';
 import type { ZakatFormat } from '../../useZakatFormat';
 import { PersonalTag } from '../PersonalTag';
@@ -30,6 +31,7 @@ const ICON_BUTTON = 'inline-flex size-11 shrink-0 items-center justify-center ro
  */
 export function ReceivableRow({ item, order, format, scopeMissing, onChange, onRemove, onEdit }: ReceivableRowProps) {
   const t = useTranslations('zakat.steps.receivables');
+  const label = useCustomerName()(item.label, order?.customer_is_erased);
   const linked = item.order_id !== null;
   let sub: string | null = linked ? null : t('manual_line');
   if (order?.order_number) {
@@ -42,7 +44,7 @@ export function ReceivableRow({ item, order, format, scopeMissing, onChange, onR
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3 last:border-b-0 lg:gap-x-4 lg:px-5">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-foreground">
-          <span dir="auto">{item.label}</span>
+          <span dir="auto">{label}</span>
           {item.scope === 'personal' && <PersonalTag />}
           {scopeMissing && <ScopeMissingTag />}
         </p>

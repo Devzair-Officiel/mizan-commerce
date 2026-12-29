@@ -17,7 +17,7 @@ from .pdf import build_quote_pdf, quote_pdf_filename
 from .serializers import QuoteSerializer, QuoteStatusSerializer
 
 # Lus par `QuoteSerializer` : aucune requête par devis dans une liste.
-QUOTE_RELATED = ('shop', 'invoice')
+QUOTE_RELATED = ('shop', 'invoice', 'customer')
 STATE_CHANGED = {
     'detail': 'Le statut de ce devis ne permet pas cette action : rechargez-le.',
     'code': 'invalid_status',

@@ -7,9 +7,10 @@ import { WhatsAppIcon } from '@/components/orders/detail/constants';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import type { Customer } from '@/lib/hooks/useCustomers';
 import { CustomerAddressSheet } from './CustomerAddressSheet';
+import { EraseCustomerDialog } from './erase/EraseCustomerDialog';
 import type { CustomerDetailState } from './useCustomerDetailState';
 
-/** Fenêtres de la fiche : message WhatsApp, adresse, confirmation de désactivation, rappel de relance déjà prévu. */
+/** Fenêtres de la fiche : message WhatsApp, adresse, confirmation de désactivation, effacement, rappel de relance déjà prévu. */
 export function CustomerDetailDialogs({ customer, state }: { customer: Customer; state: CustomerDetailState }) {
   const t = useTranslations('customers.detail');
   const { kind, close } = state.whatsApp;
@@ -38,6 +39,7 @@ export function CustomerDetailDialogs({ customer, state }: { customer: Customer;
         confirmLabel={t('deactivate_cta')}
         cancelLabel={t('cancel')}
       />
+      <EraseCustomerDialog customer={customer} open={state.erase.open} onOpenChange={state.erase.setOpen} />
     </>
   );
 }

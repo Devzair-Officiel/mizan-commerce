@@ -11,6 +11,7 @@ AUDIT_JOBS=2 docker compose run --rm e2e                      # 2 audits à la f
 docker compose run --rm e2e npm run audit:pages               # écrans principaux
 docker compose run --rm e2e npm run audit:customer-form       # formulaire client
 docker compose run --rm e2e npm run audit:customer-name       # nom complet des clients partout
+docker compose run --rm e2e npm run audit:customer-erase      # effacement d'un client (RGPD)
 docker compose run --rm e2e npm run audit:zakat               # zakat : accueil, réglages, assistant (choix, seuil, conflit, année prise), justificatif PDF, fiches Fondement au clavier
 docker compose run --rm e2e npm run audit:products-list       # liste Articles et services
 docker compose run --rm e2e npm run audit:product-form        # formulaire article
@@ -101,6 +102,12 @@ Code de sortie 0 = tout est conforme, 1 = au moins une vérification en échec (
   - « Karima » + « Bensouda Test » créé par le formulaire s'affiche « Karima Bensouda Test » (initiales KT) dans la liste et la fiche client, le sélecteur et le ticket d'une nouvelle commande, la liste et le détail des commandes, la recherche globale ;
   - « Karima » et « Karima Bens » le trouvent (liste des clients, recherche globale) ;
   - le nom étant unique par boutique, le client d'un passage précédent est renommé et archivé (sa commande annulée) au début et à la fin.
+- `audit-customer-erase.mjs` — effacement d'un client depuis sa fiche, à 1440px et 360px, clair et sombre, français et arabe :
+  - menu « ⋯ » → fenêtre : résumé (note supprimée, factures conservées), commande impayée signalée, focus sur « Annuler », fenêtre entière dans l'écran ;
+  - mot de passe obligatoire, incorrect (400) et trop de tentatives (429) : messages traduits ; ces deux réponses sont simulées, pour ne pas bloquer la connexion du compte d'audit ;
+  - effacement réel : retour à la liste, fiche introuvable, « Client supprimé » traduit dans la liste, le détail et la modification de sa commande, sans lien vers la fiche ;
+  - la quantité de cette commande se modifie et s'enregistre encore, et la commande reste rattachée au client effacé ;
+  - un client par configuration (l'effacement est définitif) ; sa commande est annulée à la fin.
 - `audit-products-list.mjs` — liste Articles et services à 1440px et 360px, clair et sombre, français et arabe :
   - 25 articles « Audit lot NN » (un tiers en rupture, un tiers en stock faible, un tiers en stock) créés une seule fois, réactivés au début et désactivés à la fin : la liste dépasse une page de 20 ;
   - desktop : titre et nombre total, 20 rangées et « 1 à 20 sur N », page 2 conforme à l'API, tri par l'en-tête « Prix » dans les deux sens (`aria-sort`), nombres du menu « Stock » égaux à `/products/facets/`, filtre appliqué puis retiré ;

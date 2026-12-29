@@ -1,4 +1,4 @@
-"""Effacement RGPD d'un client (`erase_customer`, bouton du lot 12c).
+"""Effacement RGPD d'un client (bouton de la fiche client et commande `erase_customer`).
 
 Le client reste en base pour ses commandes et sa fiche de fidélité : identité
 vidée, nom remplacé par `ERASED_CUSTOMER_NAME`. Factures, avoirs et devis
@@ -22,7 +22,9 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.comms.models import DocumentEmail, DocumentShareLink, PreparedMessage
+from apps.core.audit import log_action
 from apps.core.models import AuditLog
 from apps.invoices.drafts import BUYER_FIELDS
 from apps.invoices.models import Invoice, InvoiceLine
@@ -263,8 +265,14 @@ def _anonymize_audit(customer: Customer, rows: QuerySet) -> None:
 
 
 @transaction.atomic
-def erase_customer(shop_id: UUID, customer_id: UUID) -> ErasurePlan:
-    """Efface un client de la boutique `shop_id`. Sans effet s'il l'est déjà."""
+def erase_customer(
+    shop_id: UUID, customer_id: UUID, *, actor: User | None = None
+) -> ErasurePlan:
+    """Efface un client de la boutique `shop_id`. Sans effet s'il l'est déjà.
+
+    `actor` : membre à l'origine de l'effacement, pour le journal ; aucun depuis
+    la commande `erase_customer`.
+    """
     customer = _get_customer(shop_id, customer_id, lock=True)
     plan = plan_customer_erasure(shop_id, customer_id)
     if plan.already_erased:
@@ -298,6 +306,15 @@ def erase_customer(shop_id: UUID, customer_id: UUID) -> ErasurePlan:
     customer.is_active = False
     customer.erased_at = now
     customer.save()
+    # Après l'anonymisation des anciennes lignes : celle-ci n'a jamais porté le nom.
+    log_action(
+        shop_id=shop_id,
+        user=actor,
+        action='customer_erased',
+        model_name='Customer',
+        obj_id=customer.pk,
+        obj_repr=ERASED_CUSTOMER_NAME,
+    )
     logger.info(
         'Client effacé : boutique %s, client %s, %s',
         shop_id,

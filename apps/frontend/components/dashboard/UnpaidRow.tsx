@@ -15,6 +15,7 @@ function WaIcon({ size = 18 }: { size?: number }) {
   );
 }
 import { useFormatMoney, useRelativeTime } from '@/lib/hooks/useFormat';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import type { UnpaidOrder } from '@/lib/hooks/useDashboard';
 import { useCan } from '@/lib/hooks/useMe';
 
@@ -25,13 +26,14 @@ export function UnpaidRow({ order, currency }: Props) {
   const formatMoney = useFormatMoney();
   const relativeTime = useRelativeTime();
   const canMessages = useCan('messages');
+  const name = useCustomerName()(order.customer_name, order.customer_is_erased);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
     <div className="flex items-center gap-3 px-5 py-3.5">
       <Link href={`/orders/${order.id}`} className="flex-1 min-w-0 hover:opacity-80 transition-opacity">
         <p className="text-sm font-semibold text-foreground truncate">
-          {order.customer_name ?? <span className="text-muted-foreground">{t('no_customer')}</span>}
+          {name ?? <span className="text-muted-foreground">{t('no_customer')}</span>}
         </p>
         <p className="text-[0.8125rem] text-muted-foreground mt-0.5">
           {t.rich('order_ref', { number: order.order_number, num: orderNumberTag, age: relativeTime(order.created_at) })}
@@ -45,7 +47,7 @@ export function UnpaidRow({ order, currency }: Props) {
           <button
             type="button"
             onClick={() => setDialogOpen(true)}
-            aria-label={t('relancer_aria', { name: order.customer_name ?? '' })}
+            aria-label={t('relancer_aria', { name: name ?? '' })}
             className="sm:hidden h-11 w-11 rounded-full border border-border bg-card text-primary flex items-center justify-center shrink-0 hover:bg-muted transition-colors"
           >
             <WaIcon size={18} />

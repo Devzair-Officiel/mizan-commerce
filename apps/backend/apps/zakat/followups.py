@@ -119,6 +119,7 @@ class FollowUpItem:
     order_id: str | None
     order_number: str | None
     customer_name: str | None
+    customer_is_erased: bool
     label: str
     scope: str
     currency: str
@@ -253,6 +254,9 @@ def _order_fields(line: _Line) -> dict[str, Any]:
         'order_id': line.item.get('order_id'),
         'order_number': order.order_number if order else None,
         'customer_name': order.customer.display_name if order and order.customer else None,  # noqa: E501
+        'customer_is_erased': bool(
+            order and order.customer and order.customer.is_erased
+        ),
     }
 
 

@@ -35,6 +35,8 @@ export interface NewSaleForm extends NewSaleLines {
   customerId: string;
   setCustomerId: (id: string) => void;
   selectedCustomer: ReturnType<typeof useCustomer>['data'];
+  /** Client de la commande effacé (RGPD) : gardé, affiché « Client supprimé », sans fiche. */
+  customerErased: boolean;
   // notes
   notes: string;
   setNotes: (v: string) => void;
@@ -139,7 +141,9 @@ export function useNewSaleForm(options: SaleFormOptions = { mode: 'create' }): N
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
   const [createProductOpen, setCreateProductOpen] = useState(false);
 
-  const { data: selectedCustomer } = useCustomer(customerId);
+  // Client effacé : plus de fiche à lire ; la commande le garde tant qu'aucun autre n'est choisi.
+  const customerErased = !!order?.customer_is_erased && customerId === order.customer;
+  const { data: selectedCustomer } = useCustomer(customerErased ? '' : customerId);
   const lines = useNewSaleLines(initial?.items);
   const submit = useSaleSubmit(order);
 
@@ -150,7 +154,7 @@ export function useNewSaleForm(options: SaleFormOptions = { mode: 'create' }): N
   return {
     ...lines,
     mode: options.mode, isDirty,
-    customerId, setCustomerId, selectedCustomer,
+    customerId, setCustomerId, selectedCustomer, customerErased,
     notes, setNotes, showNotes, setShowNotes,
     discount, setDiscount, shipping, setShipping,
     showDiscount, setShowDiscount, showShipping, setShowShipping,

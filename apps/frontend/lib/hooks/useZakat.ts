@@ -130,6 +130,7 @@ export interface OrderSummary {
   order_id: string;
   order_number: string | null;
   customer_name: string | null;
+  customer_is_erased: boolean;
   created_at: string | null;
   remaining: string | null;
 }

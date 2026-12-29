@@ -12,6 +12,8 @@ class AuditLog(models.Model):
         ('order_status_change', 'Changement statut commande'),
         ('order_payment_change', 'Changement paiement commande'),
         ('customer_delete', 'Suppression client'),
+        # Effacement RGPD : jamais le nom, seulement l'id du client et l'auteur.
+        ('customer_erased', 'Effacement client'),
         ('product_delete', 'Suppression produit'),
         ('product_deactivate', 'Désactivation produit'),
         # Stock commun : unité et formats seulement, jamais de montant.

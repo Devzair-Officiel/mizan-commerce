@@ -214,6 +214,8 @@ export const qk = {
     summary: ['customers', 'summary'] as const,
     facets: (filters: Omit<CustomersListFilters, 'page'>) => ['customers', 'facets', filters] as const,
     detail: (id: string) => ['customers', id] as const,
+    /** Ce que l'effacement supprime, relu à chaque ouverture de la fenêtre. */
+    erasurePlan: (id: string) => ['customers', id, 'erasure'] as const,
     activity: (
       customerId: string,
       filter: string | null,

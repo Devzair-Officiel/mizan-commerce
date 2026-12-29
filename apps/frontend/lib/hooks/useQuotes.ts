@@ -38,6 +38,10 @@ export interface Quote {
   declined_at: string | null;
   seller_name: string;
   buyer_name: string;
+  /** Acheteur anonymisé (client effacé) ; un devis facturé garde son identité. */
+  buyer_is_erased: boolean;
+  /** Client effacé : plus de fiche à ouvrir. */
+  customer_is_erased: boolean;
   buyer_email: string;
   buyer_phone: string;
   currency: string;

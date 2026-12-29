@@ -38,7 +38,7 @@ export function CreditNoteDetailView({ invoice: i }: { invoice: Invoice }) {
         </div>
         <div className={`${DETAIL_COLUMN} lg:sticky lg:top-6`}>
           <DetailSlot order="max-lg:order-2"><PartyCard title={t('buyer')} name={i.buyer_name || '—'} address={i.buyer_address}
-            rightLink={i.customer ? { href: `/customers/${i.customer}`, label: t('customer_card') } : undefined}
+            rightLink={i.customer && !i.customer_is_erased ? { href: `/customers/${i.customer}`, label: t('customer_card') } : undefined}
             extras={[i.buyer_email, formatInvoicePhone(i.buyer_phone, i.buyer_country)]} /></DetailSlot>
           <DetailSlot order="max-lg:order-5"><InvoiceSellerCard invoice={i} /></DetailSlot>
         </div>

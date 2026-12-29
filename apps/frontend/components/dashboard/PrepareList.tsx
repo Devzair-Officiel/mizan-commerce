@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart } from 'lucide-react';
 import { useFormatMoney, useFormatDate, useFormatDateTime } from '@/lib/hooks/useFormat';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import { useShop } from '@/lib/hooks/useShop';
 import { SectionCard } from '@/components/ui/SectionCard';
 import type { OrderToPrepare } from '@/lib/hooks/useDashboard';
@@ -58,6 +59,7 @@ export function PrepareList({ count, items }: Props) {
   const { data: shop } = useShop();
   const currency = shop?.currency ?? 'EUR';
   const rowDate = useRowDate(t);
+  const customerName = useCustomerName();
 
   if (count === 0) {
     return (
@@ -80,7 +82,7 @@ export function PrepareList({ count, items }: Props) {
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline gap-1.5 min-w-0">
                 <span className="text-sm font-semibold text-foreground truncate">
-                  {o.customer_name ?? <span className="text-muted-foreground">{t('no_customer')}</span>}
+                  {customerName(o.customer_name, o.customer_is_erased) ?? <span className="text-muted-foreground">{t('no_customer')}</span>}
                 </span>
                 <span className="text-[0.8125rem] text-muted-foreground shrink-0"><OrderNumber>{o.order_number}</OrderNumber></span>
               </div>

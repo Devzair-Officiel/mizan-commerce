@@ -6,7 +6,9 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from apps.core.recaptcha import verify_recaptcha_token
 from apps.customers.serializers import validated_phone
 
-from .services import ensure_login_allowed, forget_login_failures
+from .services import (
+    WrongPassword, confirm_password, ensure_login_allowed, forget_login_failures,
+)
 
 User = get_user_model()
 
@@ -138,3 +140,21 @@ class LoginSerializer(TokenObtainPairSerializer):
         data = super().validate(attrs)
         forget_login_failures(request, username)
         return data
+
+
+class PasswordConfirmationSerializer(serializers.Serializer):
+    """Mot de passe redemandé avant une action irréversible (`confirm_password`).
+
+    Laisse passer `LoginLocked` : la vue répond 429 (`login_locked_response`).
+    """
+
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_password(self, value: str) -> str:
+        try:
+            confirm_password(self.context['request'], value)
+        except WrongPassword:
+            raise serializers.ValidationError(
+                'Mot de passe incorrect.', code='wrong_password'
+            ) from None
+        return value

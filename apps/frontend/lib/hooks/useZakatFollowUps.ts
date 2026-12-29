@@ -34,6 +34,7 @@ export interface FollowUpItem {
   order_id: string | null;
   order_number: string | null;
   customer_name: string | null;
+  customer_is_erased: boolean;
   label: string;
   scope: LineScope;
   currency: string;

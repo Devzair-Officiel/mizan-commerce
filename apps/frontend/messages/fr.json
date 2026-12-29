@@ -354,6 +354,7 @@
     "greeting_evening_named": "Bonsoir, {name}"
   },
   "customers": {
+    "erased_name": "Client supprimé",
     "list": {
       "title": "Clients",
       "count": "{count, plural, one {# client} other {# clients}}",
@@ -493,7 +494,42 @@
       "col_payment": "Paiement",
       "col_total": "Total",
       "record_note": "Note de la fiche client",
-      "notes_empty": "Aucune note pour ce client."
+      "notes_empty": "Aucune note pour ce client.",
+      "erase": {
+        "action": "Effacer le client",
+        "title": "Effacer {name} ?",
+        "description": "L'effacement est définitif : aucun retour en arrière n'est possible. Pour masquer ce client sans rien perdre, désactivez-le.",
+        "loading": "Chargement du résumé…",
+        "load_error": "Le résumé n'a pas pu être chargé. Fermez cette fenêtre, puis réessayez.",
+        "removed_title": "Ce qui disparaît",
+        "removed_identity": "Son nom, ses coordonnées et la note de sa fiche",
+        "counts": {
+          "notes": "{count, plural, one {# note} other {# notes}}",
+          "reminders": "{count, plural, one {# rappel} other {# rappels}}",
+          "prepared_messages": "{count, plural, one {# message préparé} other {# messages préparés}}",
+          "document_emails": "{count, plural, one {# e-mail de l'historique d'envoi} other {# e-mails de l'historique d'envoi}}",
+          "draft_invoices": "{count, plural, one {# brouillon de facture} other {# brouillons de facture}}",
+          "share_links_revoked": "{count, plural, one {# lien de partage, qui ne s'ouvrira plus} other {# liens de partage, qui ne s'ouvriront plus}}",
+          "quotes_anonymized": "{count, plural, one {Son nom sur # devis non facturé} other {Son nom sur # devis non facturés}}"
+        },
+        "kept_title": "Ce qui est conservé",
+        "kept_orders": "Ses commandes, au nom de « Client supprimé »",
+        "kept_invoices": "Ses factures et avoirs émis, avec son nom : la loi vous impose de les garder",
+        "unpaid_title": "Il reste des montants à encaisser",
+        "unpaid_invoices": "{count, plural, one {Facture} other {Factures}}",
+        "unpaid_orders": "{count, plural, one {Commande} other {Commandes}}",
+        "unpaid_others": "{count, plural, one {# autre} other {# autres}}",
+        "unpaid_hint": "Ils restent dus, mais vous n'aurez plus ses coordonnées pour le relancer.",
+        "password": "Votre mot de passe",
+        "password_required": "Saisissez votre mot de passe.",
+        "password_wrong": "Mot de passe incorrect.",
+        "too_many_attempts": "Trop de tentatives, réessayez dans quelques minutes.",
+        "failed": "Le client n'a pas pu être effacé. Réessayez.",
+        "cancel": "Annuler",
+        "submit": "Effacer définitivement",
+        "submitting": "Effacement…",
+        "done": "Client effacé"
+      }
     },
     "addressSheet": {
       "title": "Adresse",

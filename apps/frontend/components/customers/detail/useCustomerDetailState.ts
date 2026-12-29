@@ -15,10 +15,11 @@ export interface CustomerDetailActions {
   openAddress: () => void;
   confirmDeactivate: () => void;
   reactivate: () => Promise<void>;
+  confirmErase: () => void;
   pending: boolean;
 }
 
-/** État de la fiche client : fenêtres ouvertes, rappel de relance, désactivation. */
+/** État de la fiche client : fenêtres ouvertes, rappel de relance, désactivation, effacement. */
 export function useCustomerDetailState(customer: Customer) {
   const followup = useFollowupReminder();
   const deactivate = useDeactivateCustomer();
@@ -27,6 +28,7 @@ export function useCustomerDetailState(customer: Customer) {
   const [noteFormOpen, setNoteFormOpen] = useState(false);
   const [addressOpen, setAddressOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [eraseOpen, setEraseOpen] = useState(false);
 
   const actions: CustomerDetailActions = {
     openWhatsApp: setWhatsApp,
@@ -38,6 +40,7 @@ export function useCustomerDetailState(customer: Customer) {
     openAddress: () => setAddressOpen(true),
     confirmDeactivate: () => setDeactivateOpen(true),
     reactivate: async () => { await reactivate.mutateAsync(customer.id); },
+    confirmErase: () => setEraseOpen(true),
     pending: followup.pending || deactivate.isPending || reactivate.isPending,
   };
 
@@ -52,6 +55,7 @@ export function useCustomerDetailState(customer: Customer) {
       setOpen: setDeactivateOpen,
       confirm: async () => { await deactivate.mutateAsync(customer.id); },
     },
+    erase: { open: eraseOpen, setOpen: setEraseOpen },
   };
 }
 

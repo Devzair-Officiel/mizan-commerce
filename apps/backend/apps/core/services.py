@@ -197,11 +197,18 @@ def build_sales(shop: Shop, period: str, now: datetime | None = None) -> dict:
     }
 
 
-def _customer_name(row: dict) -> str | None:
-    """Nom complet du client d'une ligne `values()` (et retire ses champs), None sans client."""  # noqa: E501
-    first_name = row.pop('customer__first_name', None)
-    name = row.pop('customer__name', None)
-    return format_display_name(first_name, name) if name is not None else None
+# Champs du client lus par `values()`, consommés par `_customer_fields`.
+_CUSTOMER_COLUMNS = ('customer__first_name', 'customer__name', 'customer__erased_at')
+
+
+def _customer_fields(row: dict) -> dict[str, str | bool | None]:
+    """Client d'une ligne `values()` (et retire ses champs) : nom complet, None sans
+    client ; `customer_is_erased` pour un libellé traduit à l'écran."""
+    first_name, name, erased_at = [row.pop(key, None) for key in _CUSTOMER_COLUMNS]
+    return {
+        'customer_name': format_display_name(first_name, name) if name is not None else None,  # noqa: E501
+        'customer_is_erased': erased_at is not None,
+    }
 
 
 def _build_orders_to_prepare(shop: Shop) -> dict:
@@ -214,12 +221,11 @@ def _build_orders_to_prepare(shop: Shop) -> dict:
             'total_amount',
             'payment_status',
             'created_at',
-            'customer__first_name',
-            'customer__name',
+            *_CUSTOMER_COLUMNS,
         )[:5]  # noqa: E501
     )
     for o in rows:
-        o['customer_name'] = _customer_name(o)
+        o.update(_customer_fields(o))
 
     oldest_created_at = rows[0]['created_at'].isoformat() if rows else None
 
@@ -256,15 +262,14 @@ def _build_unpaid_orders(shop: Shop) -> dict:
             'total_amount',
             'payment_status',
             'created_at',
-            'customer__first_name',
-            'customer__name',
+            *_CUSTOMER_COLUMNS,
             'customer__phone',
             'customer_id',
             'amount_paid',
         )[:5]
     )
     for o in rows:
-        o['customer_name'] = _customer_name(o)
+        o.update(_customer_fields(o))
         o['customer_phone'] = o.pop('customer__phone', None) or ''
         cid = o.pop('customer_id', None)
         o['customer_id'] = str(cid) if cid else None
@@ -470,7 +475,7 @@ def _search_orders(shop: Shop, q: str) -> dict:
     rows = list(
         qs.values(
             'id', 'order_number', 'status', 'payment_status',
-            'total_amount', 'created_at', 'customer__first_name', 'customer__name',
+            'total_amount', 'created_at', *_CUSTOMER_COLUMNS,
         )[:_SEARCH_LIMIT]
     )
     items = []
@@ -483,7 +488,7 @@ def _search_orders(shop: Shop, q: str) -> dict:
                 'payment_status': o['payment_status'],
                 'total_amount': str(o['total_amount']),
                 'created_at': o['created_at'].isoformat(),
-                'customer_name': _customer_name(o),
+                **_customer_fields(o),
             }
         )
     return {'total': total, 'items': items}

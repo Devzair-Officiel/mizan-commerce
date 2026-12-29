@@ -19,6 +19,8 @@ export interface OrderSummary {
   payment_status_display: string;
   customer: string | null;
   customer_name: string | null;
+  /** Client effacé (RGPD) : libellé traduit par `useCustomerName`, plus de fiche. Absent sans client. */
+  customer_is_erased?: boolean;
   total_amount: string;
   amount_paid: string;
   item_count: number;

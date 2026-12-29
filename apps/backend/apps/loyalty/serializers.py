@@ -24,21 +24,26 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
 
 class LoyaltyCardListSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source='customer.display_name', read_only=True)  # noqa: E501
-    customer_phone = serializers.CharField(source='customer.phone', read_only=True)
-
-    class Meta:
-        model = LoyaltyCard
-        fields = ('id', 'customer', 'customer_name', 'customer_phone', 'points_balance', 'created_at')  # noqa: E501
-
-
-class LoyaltyCardSerializer(serializers.ModelSerializer):
-    customer_name = serializers.CharField(source='customer.display_name', read_only=True)  # noqa: E501
+    customer_is_erased = serializers.BooleanField(source='customer.is_erased', read_only=True)  # noqa: E501
     customer_phone = serializers.CharField(source='customer.phone', read_only=True)
 
     class Meta:
         model = LoyaltyCard
         fields = (
-            'id', 'customer', 'customer_name', 'customer_phone',
+            'id', 'customer', 'customer_name', 'customer_is_erased', 'customer_phone',
+            'points_balance', 'created_at',
+        )
+
+
+class LoyaltyCardSerializer(serializers.ModelSerializer):
+    customer_name = serializers.CharField(source='customer.display_name', read_only=True)  # noqa: E501
+    customer_is_erased = serializers.BooleanField(source='customer.is_erased', read_only=True)  # noqa: E501
+    customer_phone = serializers.CharField(source='customer.phone', read_only=True)
+
+    class Meta:
+        model = LoyaltyCard
+        fields = (
+            'id', 'customer', 'customer_name', 'customer_is_erased', 'customer_phone',
             'points_balance', 'total_points_earned', 'total_points_redeemed',
             'created_at', 'updated_at',
         )

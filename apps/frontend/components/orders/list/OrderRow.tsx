@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useFormatDateTime, useFormatMoney } from '@/lib/hooks/useFormat';
 import { useOrderStatusLabel } from '@/lib/orderStatusLabels';
 import { useCatalogKind } from '@/lib/hooks/useCatalogKind';
+import { useCustomerName } from '@/lib/hooks/useCustomerName';
 import { cn } from '@/lib/utils';
 import type { OrderSummary } from '@/lib/hooks/useOrders';
 import { getAlert } from './alert';
@@ -27,6 +28,7 @@ export function OrderRow({ order, bucket, first, currency }: OrderRowProps) {
   const formatDateTime = useFormatDateTime();
   const label = useOrderStatusLabel();
   const kind = useCatalogKind();
+  const name = useCustomerName()(order.customer_name, order.customer_is_erased);
 
   const cancelled = order.status === 'cancelled';
   const time = formatDateTime(order.created_at, bucket === 'today' || bucket === 'yesterday'
@@ -42,8 +44,8 @@ export function OrderRow({ order, bucket, first, currency }: OrderRowProps) {
     )}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className={cn('truncate font-semibold', !order.customer_name && 'font-medium text-muted-foreground')}>
-            {order.customer_name ?? tList('no_client')}
+          <span className={cn('truncate font-semibold', !name && 'font-medium text-muted-foreground')}>
+            {name ?? tList('no_client')}
           </span>
           <span className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground"><OrderNumber>#{order.order_number}</OrderNumber></span>
           {alert && (

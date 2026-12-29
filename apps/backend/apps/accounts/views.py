@@ -15,6 +15,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .formatting import validity_label
+from .responses import login_locked_response
 from .serializers import (
     RegisterSerializer, UserSerializer, MeSerializer, ChangePasswordSerializer,
     PasswordResetRequestSerializer, PasswordResetConfirmSerializer, LoginSerializer,
@@ -24,10 +25,6 @@ from .throttles import AuthRateThrottle, ResendEmailVerificationThrottle
 from .tokens import email_verification_token
 
 User = get_user_model()
-
-
-# Même message que le compte existe ou non : le blocage porte sur ce qui a été saisi.
-LOGIN_LOCKED_DETAIL = 'Trop de tentatives, réessayez dans quelques minutes.'
 
 
 class LoginView(TokenObtainPairView):
@@ -40,15 +37,7 @@ class LoginView(TokenObtainPairView):
         try:
             return super().post(request, *args, **kwargs)
         except LoginLocked as locked:
-            return Response(
-                {
-                    'detail': LOGIN_LOCKED_DETAIL,
-                    'code': 'too_many_attempts',
-                    'retry_after': locked.retry_after,
-                },
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-                headers={'Retry-After': str(locked.retry_after)},
-            )
+            return login_locked_response(locked)
 
 
 class RegisterView(generics.CreateAPIView):

@@ -230,6 +230,15 @@ def _order_totals(qs: QuerySet[Order]) -> tuple[ExportTotal, ...]:
     return totals
 
 
+def _customer_label(order: Order, texts: dict[str, str]) -> str:
+    """Nom complet du client ; libellé traduit s'il est effacé ou absent."""
+    if order.customer is None:
+        return texts['no_customer']
+    if order.customer.is_erased:
+        return texts['erased_customer']
+    return order.customer.display_name
+
+
 def _order_rows(qs: QuerySet[Order], shop: Shop, lang: str) -> Iterator[ExportRow]:
     """Une ligne par commande, lue par paquets.
 
@@ -239,7 +248,7 @@ def _order_rows(qs: QuerySet[Order], shop: Shop, lang: str) -> Iterator[ExportRo
     for order in qs.iterator(chunk_size=500):
         cancelled = order.status == 'cancelled'
         balance = order.total_amount - order.amount_paid
-        customer = order.customer.display_name if order.customer else texts['no_customer']  # noqa: E501
+        customer = _customer_label(order, texts)
         yield ExportRow(
             values={
                 'number': order.order_number,
