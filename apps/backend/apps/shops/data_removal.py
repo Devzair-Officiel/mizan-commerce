@@ -36,7 +36,7 @@ from apps.quotes.models import Quote
 from apps.subscriptions.models import Subscription
 
 from .data_registry import STEPS, Scope
-from .models import Shop, ShopMember
+from .models import DataRequest, Shop, ShopMember
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +159,7 @@ def _prefixes(shop_id: UUID, pages: list[UUID]) -> list[str]:
     """Préfixes d'upload, id complet et barre finale : jamais celui d'une autre
     boutique dont l'id commencerait pareil."""
     return [
+        f'exports/{shop_id}/',
         f'ocr/{shop_id}/',
         f'products/{shop_id}/',
         f'shops/{shop_id}/',
@@ -181,8 +182,15 @@ def _known_files(shop_id: UUID) -> _Files:
         .order_by('pk')
         .values_list('pk', flat=True)
     )
+    # Hors de `stored_file_keys`, qui sert aussi à l'export : une archive n'en
+    # contient jamais une autre.
+    archives = (
+        DataRequest.objects.filter(shop_id=shop_id)
+        .exclude(object_key='')
+        .values_list('object_key', flat=True)
+    )
     return _Files(
-        keys=stored_file_keys(shop_id),
+        keys=stored_file_keys(shop_id) | set(archives),
         prefixes=_prefixes(shop_id, pages),
         pages=pages,
     )

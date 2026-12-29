@@ -9,6 +9,7 @@
     "audit:customer-form": "node audit-customer-form.mjs",
     "audit:customer-name": "node audit-customer-name.mjs",
     "audit:customer-erase": "node audit-customer-erase.mjs",
+    "audit:data-export": "node audit-data-export.mjs",
     "audit:zakat": "node audit-zakat.mjs",
     "audit:products-list": "node audit-products-list.mjs",
     "audit:product-form": "node audit-product-form.mjs",

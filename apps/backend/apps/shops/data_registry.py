@@ -57,6 +57,10 @@ from .models import Shop, ShopMember
 # Données globales, partagées par toutes les boutiques : jamais exportées ni
 # supprimées avec une boutique.
 EXCLUDED: dict[str, str] = {
+    'shops.DataRequest': (
+        'Preuve des demandes RGPD : identifiants seuls, gardée 5 ans après la '
+        'suppression de la boutique.'
+    ),
     'subscriptions.StripeEvent': 'Journal des webhooks Stripe, sans boutique.',
     'subscriptions.SubscriptionPlan': 'Catalogue des formules, commun à toutes.',
 }

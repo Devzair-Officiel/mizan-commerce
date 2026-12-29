@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .data_request_views import DataExportDownloadView, DataExportView
 from .invoice_views import InvoiceExamplePdfView, InvoiceSettingsView
 
 from .views import (
@@ -18,6 +19,12 @@ urlpatterns = [
         'invoice-settings/example/',
         InvoiceExamplePdfView.as_view(),
         name='invoice-example',
+    ),
+    path('data-exports/', DataExportView.as_view(), name='data-exports'),
+    path(
+        'data-exports/<uuid:pk>/download/',
+        DataExportDownloadView.as_view(),
+        name='data-export-download',
     ),
     path('logo/', ShopLogoView.as_view(), name='shop-logo'),
     path('onboarding/', OnboardingView.as_view(), name='shop-onboarding'),

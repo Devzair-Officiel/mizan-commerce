@@ -183,6 +183,7 @@ export const qk = {
   shop: {
     all: ['shop'] as const,
     invoiceSettings: ['shop', 'invoice-settings'] as const,
+    dataExport: ['shop', 'data-export'] as const,
   },
 
   shopMembers: {

@@ -22,7 +22,7 @@ const AUDITS = [
   'common-stock-pages', 'common-stock-convert', 'product-photos', 'product-scan', 'stock', 'stock-values', 'product-sheet', 'loading', 'reminders', 'reminder-form', 'reminders-staff',
   'reminder-timezone', 'order-numbers', 'whatsapp', 'message-templates', 'sales', 'activity-export', 'exports', 'exports-stock',
   'invoice-settings', 'invoices', 'invoice-editor', 'invoice-preview', 'quotes', 'document-email', 'document-link', 'scroll-lock', 'header-bands', 'show-more', 'stock-entry-plan', 'account-menu',
-  'sidebar', 'usage', 'settings', 'team', 'profile', 'verify-email', 'legal',
+  'sidebar', 'usage', 'settings', 'data-export', 'team', 'profile', 'verify-email', 'legal',
   // Ces deux audits dépassent ensemble 10 refresh/min (limite 'auth' du backend) : subscription,
   // environ 2 min quelle que soit la matrice, sans connexion ni écriture, les sépare.
   'session-refresh', 'subscription', 'session-race',

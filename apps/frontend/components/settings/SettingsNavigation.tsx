@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Store, Users, Receipt, MessageCircle, Globe, CreditCard, LockKeyhole } from 'lucide-react';
+import { Store, Users, Receipt, MessageCircle, Globe, CreditCard, Download, LockKeyhole } from 'lucide-react';
+import { useMe } from '@/lib/hooks/useMe';
 import { featureMinPlan, usePlanGating, type Feature } from '@/lib/hooks/usePlanGating';
 import type { PlanCode } from '@/lib/hooks/useSubscription';
 
@@ -14,13 +15,15 @@ const LINKS = [
   { key: 'messages', href: '/settings/messages', icon: MessageCircle, feature: 'whatsapp' },
   { key: 'public_page', href: '/settings/public-page', icon: Globe, feature: 'public_pages' },
   { key: 'subscription', href: '/settings/subscription', icon: CreditCard },
+  { key: 'data', href: '/settings/data', icon: Download, ownerOnly: true },
 ] as const;
 
-/** Les mêmes destinations et les mêmes verrous sur desktop et mobile. */
+/** Les mêmes destinations et les mêmes verrous sur desktop et mobile ; « Mes données » : propriétaire seul. */
 export function useSettingsLinks() {
   const t = useTranslations('settings.navigation');
   const { can } = usePlanGating();
-  return LINKS.map((link) => {
+  const isOwner = useMe().data?.membership?.role === 'owner';
+  return LINKS.filter((link) => isOwner || !('ownerOnly' in link)).map((link) => {
     const feature: Feature | undefined = 'feature' in link ? link.feature : undefined;
     return { ...link, title: t(link.key), requiredPlan: feature && !can(feature) ? featureMinPlan(feature) : undefined };
   });

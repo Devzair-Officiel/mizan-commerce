@@ -164,3 +164,72 @@ class ShopMember(models.Model):
         if self.is_admin:
             return True
         return module in (self.permissions or [])
+
+
+class DataRequest(models.Model):
+    """Demande RGPD faite depuis les Paramètres : export des données (12c-2), puis
+    suppression de la boutique ou d'un compte (12c-3).
+
+    `shop_id` et `requester_id` sans clé étrangère : la ligne survit à la
+    suppression de la boutique et du compte, preuve de ce qui a été demandé et
+    fait. Ni nom, ni adresse, ni contenu. Supprimée après 5 ans
+    (`data_requests.purge`).
+    """
+
+    class Kind(models.TextChoices):
+        EXPORT = 'export', 'Export des données'
+        SHOP_DELETION = 'shop_deletion', 'Suppression de la boutique'
+        ACCOUNT_DELETION = 'account_deletion', "Suppression d'un compte"
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'En attente'
+        RUNNING = 'running', 'En cours'
+        COMPLETED = 'completed', 'Terminée'
+        FAILED = 'failed', 'Échec'
+        # Export seulement : archive supprimée (48 h écoulées ou remplacée).
+        EXPIRED = 'expired', 'Expirée'
+
+    ACTIVE = (Status.PENDING, Status.RUNNING)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    shop_id = models.UUIDField()
+    requester_id = models.UUIDField()
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    # Code court (`timeout`, `interrupted`…), jamais un message d'exception.
+    error_code = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    # ── Export ──────────────────────────────────────────────────────────────
+    expires_at = models.DateTimeField(null=True, blank=True)
+    row_count = models.PositiveIntegerField(default=0)
+    file_count = models.PositiveIntegerField(default=0)
+    missing_files = models.PositiveIntegerField(default=0)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    # Restes à supprimer du bucket, vidés une fois supprimés : l'archive et les
+    # parties d'un envoi interrompu.
+    object_key = models.CharField(max_length=200, blank=True)
+    upload_id = models.TextField(blank=True)
+
+    class Meta:
+        db_table = 'data_requests'
+        constraints = [
+            # Double clic, deux onglets : une seule demande en cours par boutique.
+            models.UniqueConstraint(
+                fields=['shop_id'],
+                condition=models.Q(kind='export', status__in=('pending', 'running')),
+                name='unique_active_export_per_shop',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['shop_id', 'kind', '-created_at']),
+            models.Index(fields=['kind', 'status', 'created_at']),
+        ]
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        return f'{self.get_kind_display()} {self.pk} ({self.status})'

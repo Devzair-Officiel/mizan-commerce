@@ -1989,7 +1989,9 @@
       "subscription": "Subscription",
       "subscription_subtitle": "Plan, trial and cancellation",
       "invoices": "Invoices",
-      "invoices_subtitle": "Appearance, legal notices and payment"
+      "invoices_subtitle": "Appearance, legal notices and payment",
+      "data": "My data",
+      "data_subtitle": "Download a copy of your data"
     },
     "messages": {
       "title": "WhatsApp messages",
@@ -2210,7 +2212,48 @@
       "public_page": "Public page",
       "subscription": "Subscription",
       "requires_plan": "{name} plan required",
-      "team_subtitle": "Members and access"
+      "team_subtitle": "Members and access",
+      "data": "My data"
+    },
+    "data": {
+      "title": "My data",
+      "subtitle": "A complete copy of your shop's data",
+      "owner_only": "This page is only available to the shop owner.",
+      "export": {
+        "title": "Download my data",
+        "description": "Get an archive of all your shop's data: products, customers, orders, invoices, photos and documents.",
+        "content_note": "It contains personal data, including your customers' details and your zakat: keep it somewhere safe.",
+        "load_failed": "The status of your export could not be loaded. Reload the page.",
+        "request": "Prepare my archive",
+        "request_again": "Prepare a new archive",
+        "download": "Download the archive",
+        "downloading": "Opening…",
+        "download_failed": "The archive could not be downloaded. Please try again.",
+        "status": {
+          "preparing": "Your archive is being prepared",
+          "completed": "Your archive is ready",
+          "failed": "Your archive could not be prepared",
+          "expired": "Your last archive is no longer available"
+        },
+        "preparing_hint": "Requested on {date}. You can leave this page: we will email you as soon as it is ready.",
+        "completed_hint": "{size}, available until {date}.",
+        "failed_hint": "Requested on {date}. Your data is not affected: you can start again.",
+        "expired_hint": "Requested on {date}. An archive is deleted after 48 hours, or as soon as you request a new one.",
+        "missing_files": "{count, plural, one {# file could not be added to the archive.} other {# files could not be added to the archive.}} Prepare a new archive; if the problem persists, contact us.",
+        "dialog_title": "Prepare an archive of your data",
+        "dialog_description": "To protect this data, confirm your password. The archive will stay available on this page for 48 hours.",
+        "replaces": "The new archive will replace the one currently available.",
+        "password": "Your password",
+        "password_required": "Enter your password.",
+        "password_wrong": "Incorrect password.",
+        "too_many_attempts": "Too many attempts, please try again later.",
+        "in_progress": "An archive is already being prepared for your shop.",
+        "unavailable": "The export is unavailable right now. Please try again later.",
+        "request_failed": "The request could not be sent. Please try again.",
+        "cancel": "Cancel",
+        "submit": "Prepare the archive",
+        "submitting": "Sending…"
+      }
     }
   },
   "onboarding": {
