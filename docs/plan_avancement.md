@@ -641,7 +641,26 @@ Spécification : `docs/specs/spec_stock_commun.md`.
     - Client effacé refusé à l'écriture (« Client introuvable. ») : commandes (création, modification), brouillons de facture et de devis, fidélité, notes, rappels, messages préparés ; brouillons, conversion de devis, fidélité, notes, rappels, messages préparés et relances automatiques verrouillent le client avant d'écrire (client d'abord, puis la ligne écrite) ; note ou rappel sur une commande d'un client effacé refusé ; envoi par e-mail et lien de partage d'un document de client effacé refusés (409 `customer_erased`) ; fiches zakat : verrou de version pour les modifications ; notes et rappels répondent pareil pour un client ou une commande d'une autre boutique ou inconnus ; la modification d'une commande refuse aussi le client d'une autre boutique (accepté jusqu'ici)
     - Journal d'activité sans identité client : brouillon supprimé (« Brouillon », anciennes lignes nettoyées — migration `core.0019`), export d'activité et relevé (« Client ») ; `test_audit_privacy` parcourt les gestes courants ; registre des demandes (5 ans, sans contenu) dans rgpd.md et la politique (§7) ; sauvegarde manuelle avant toute suppression de boutique en production (`erased_at`, unicité du nom limitée aux clients non effacés)
     - `delete_member_account <user_id> [--execute --confirm-email "…"]` : simulation par défaut (adhésions, lignes, champs auteur vidés) ; refus propriétaire et staff/superuser ; une transaction : adhésions (`remove_member`), zakat dans toutes les boutiques et son journal, jetons, connexions axes, compte ; champs auteur à NULL ; journal sans donnée personnelle
-  - [ ] 12c : écrans libre-service (Paramètres), avec délai de grâce
+  - [ ] 12c : écrans libre-service, avec délai de grâce ; plan validé le 29/12/2026, en six sous-lots
+    - [ ] 12c-1 : effacement d'un client depuis sa fiche — testé en local le 29/12/2026, **non déployé**
+      - Menu « ⋯ » de la fiche, « Effacer le client » : propriétaire et administrateurs (les employés gardent la désactivation) ; fenêtre qui résume ce qui est supprimé, avec les nombres, et ce qui est conservé, commandes et factures non soldées signalées ; mot de passe redemandé, contrôlé côté serveur, tentatives limitées
+      - `GET` et `POST /customers/{id}/erasure/` : même service que la commande `erase_customer` (`customers.erasure`), aucune règle dupliquée
+      - Journal d'activité : action `customer_erased`, sans nom — migration `core.0020` (liste des actions seulement, aucun changement en base) ; pas d'écran du journal dans ce lot
+      - Libellé « Client supprimé » traduit (fr, en, ar ; arabe à relire) dans les commandes, l'accueil, la recherche, les devis, les factures, les avoirs, la zakat, les exports et le PDF zakat ; plus de lien vers une fiche effacée. L'instantané acheteur des factures et avoirs émis reste inchangé
+      - Corrigé au passage : la commande d'un client effacé ne pouvait plus être modifiée (l'écran renvoyait le client à chaque enregistrement, le serveur refuse un client effacé)
+      - FAQ de la page d'accueil : la résiliation prend effet à la fin de la période payée, comme dans les CGV (§8)
+    - [ ] 12c-2 : « Télécharger mes données » (propriétaire) : demande enregistrée (`DataRequest`), export par Celery, envoyé par morceaux vers le bucket privé, mot de passe redemandé, lien signé créé au clic, archive gardée 48 h ; préfixe `exports/` exclu des exports et balayé à la suppression ; demandes purgées à 5 ans
+    - [ ] 12c-3 : moteur de suppression différée : délai de 7 jours, tâche Celery Beat toutes les 15 minutes, idempotente ; annulation, abonnement et propriétaire revérifiés au moment d'agir ; `remove_shop_data` séparé en deux étapes (lignes, puis fichiers), reprise des fichiers en échec
+    - [ ] 12c-4 : suppression de la boutique (propriétaire) : écran, bandeau visible de tous les membres, annulation par le propriétaire ; pendant le délai, abonnement et ajout de membre refusés, sessions Checkout expirées. **Prérequis à la mise en production : versionnage du bucket privé actif (lot 13)**, sans quoi les fichiers supprimés sont perdus
+    - [ ] 12c-5 : suppression de son compte par un membre non propriétaire (« Mon profil »), même délai
+    - [ ] 12c-6 : textes (politique §8 et §11, CGV §3, §8 et §14, FAQ), rgpd.md, déploiement (celery-beat à recréer, versionnage)
+    - Décisions du 29/12/2026 :
+      - Abonnement actif non résilié : suppression de la boutique bloquée, avec renvoi vers l'écran Abonnement. Abonnement déjà résilié, période payée en cours : demande acceptée si le propriétaire renonce expressément au temps restant, sans remboursement (CGV §11) ; l'arrêt chez Stripe se fait à l'échéance seulement
+      - Sauvegarde avant une suppression automatique, trois protections : heure exacte notée avant l'exécution (restauration à un instant donné, 30 jours) ; archivage PostgreSQL contrôlé, suppression reportée s'il est en retard ; versionnage du bucket (anciennes versions supprimées à 30 jours, 1 jour pour `exports/`). La sauvegarde manuelle reste obligatoire pour les commandes `manage.py`
+      - Registre : un e-mail au support à chaque exécution (date, type, identifiant, résultat), à reporter dans le registre tenu hors de l'application
+      - Effacer un client : propriétaire et administrateurs
+      - Membre suspendu : seule la suppression de son compte lui est ouverte
+      - CGV : textes préparés en 12c, publiés avec 12d après relecture juridique (préavis de 30 jours, §18) ; politique et FAQ mises à jour dès le 12c
   - [ ] 12d : article 14 des CGV (clause de sous-traitance), relecture juridique ; après 12b
   - [x] 12e : zakat, donnée sensible (art. 9 RGPD), traitée avec un consentement explicite et daté (art. 9.2.a), donné avant la création de tout profil ; procédure dans docs/exploitation/rgpd.md (§8) ; testé en local, déployé en production le 26/12/2026 (`535898e`)
     - Migrations `zakat.0018` (`ZakatProfile.consented_at` ; rappel zakat par e-mail désactivé par défaut) et `zakat.0019` (données : profils vierges supprimés, profil avec une seule donnée saisie conservé, retour arrière sans effet) ; seed : accord donné à youssef (rappel activé) et à amira
@@ -1196,7 +1215,7 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 
 - [ ] Suivi des erreurs : Sentry inactif, pas de DSN (tâches détaillées dans la section Monitoring).
 - [ ] Alerte du plafond horaire SMTP OVH.
-- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (procédure : docs/exploitation/sauvegardes.md).
+- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (1 jour pour `exports/`, à partir du lot 12c-2) (procédure : docs/exploitation/sauvegardes.md). **Prérequis à la mise en production du lot 12c-4** (suppression de la boutique en libre-service).
 
 ## Lot 14 : facture liée à une commande
 
