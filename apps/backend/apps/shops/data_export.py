@@ -21,6 +21,7 @@ from typing import IO, Any
 from uuid import UUID
 
 from axes.models import AccessLog
+from celery.exceptions import SoftTimeLimitExceeded
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.db.models import Model, Q, QuerySet
@@ -187,15 +188,27 @@ def _write_access_log(archive: zipfile.ZipFile, requester: User) -> int:
     return count
 
 
-def _write_files(archive: zipfile.ZipFile, shop_id: UUID) -> tuple[int, int]:
+def hit_time_limit(exc: BaseException | None) -> bool:
+    """Limite de temps de la tâche Celery ? Levée pendant un appel au bucket,
+    botocore l'enveloppe dans sa propre erreur : la chaîne est remontée."""
+    while exc is not None:
+        if isinstance(exc, SoftTimeLimitExceeded):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+def _write_files(archive: zipfile.ZipFile, keys: set[str]) -> tuple[int, int]:
     """Fichiers connus de la base ; un fichier illisible est journalisé (clé seule)."""
     if not is_storage_configured():
         return 0, 0
     written = missing = 0
-    for key in sorted(stored_file_keys(shop_id)):
+    for key in sorted(keys):
         try:
             data = download_bytes(key)
-        except Exception:
+        except Exception as exc:
+            if hit_time_limit(exc):
+                raise
             logger.exception("Fichier %s illisible pour l'export", key)
             missing += 1
             continue
@@ -230,7 +243,7 @@ tentatives de connexion échouées.
 
 @contextmanager
 def _snapshot() -> Iterator[None]:
-    """Une seule image de la base pour toute l'archive (REPEATABLE READ, lecture
+    """Une seule image de la base pour toutes les lignes (REPEATABLE READ, lecture
     seule) : une commande validée pendant l'export n'apparaît pas à moitié (ses
     lignes sans sa facture). Dans une transaction déjà ouverte, celle-ci sert."""
     if connection.in_atomic_block:
@@ -245,8 +258,7 @@ def _snapshot() -> Iterator[None]:
 
 def write_shop_export(shop_id: UUID, requester: User, out: IO[bytes]) -> ExportSummary:
     """Écrit l'archive dans `out` (flux non positionnable accepté)."""
-    with _snapshot():
-        rows, files, missing = _write_archive(shop_id, requester, out)
+    rows, files, missing = _write_archive(shop_id, requester, out)
     logger.info(
         'Export de la boutique %s le %s : %s lignes, %s fichiers, %s illisibles',
         shop_id,
@@ -258,19 +270,26 @@ def write_shop_export(shop_id: UUID, requester: User, out: IO[bytes]) -> ExportS
     return ExportSummary(rows=rows, files=files, missing_files=missing)
 
 
-def _write_archive(
-    shop_id: UUID, requester: User, out: IO[bytes]
-) -> tuple[dict[str, int], int, int]:
+def _scope(shop_id: UUID) -> Scope:
     members = ShopMember.objects.filter(shop_id=shop_id)
-    scope = Scope(
+    return Scope(
         shop_id=shop_id,
         user_ids=tuple(members.values_list('user_id', flat=True)),
         emails=(),
     )
+
+
+def _write_archive(
+    shop_id: UUID, requester: User, out: IO[bytes]
+) -> tuple[dict[str, int], int, int]:
     with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-        rows = _write_models(archive, scope, requester)
-        rows[ACCESS_LOG_LABEL] = _write_access_log(archive, requester)
-        files, missing = _write_files(archive, shop_id)
+        with _snapshot():
+            rows = _write_models(archive, _scope(shop_id), requester)
+            rows[ACCESS_LOG_LABEL] = _write_access_log(archive, requester)
+            keys = stored_file_keys(shop_id)
+        # Hors de la transaction : des milliers de photos la garderaient ouverte
+        # plusieurs minutes, et une migration attendrait qu'elle se termine.
+        files, missing = _write_files(archive, keys)
         archive.writestr(
             'README.txt',
             README.format(
@@ -279,7 +298,7 @@ def _write_archive(
                 date=timezone.now().isoformat(),
                 rows=''.join(f'  {label} : {count}\n' for label, count in rows.items()),
                 files=files,
-                missing=f' ({missing} illisibles, voir le journal)' if missing else '',
+                missing=f' ({missing} illisibles, non inclus)' if missing else '',
             ),
         )
     return rows, files, missing

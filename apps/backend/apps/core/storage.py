@@ -39,13 +39,16 @@ def upload_fileobj(fileobj, object_key: str, content_type: str) -> str:
     return object_key
 
 
-def get_signed_url(object_key: str, expires_in: int = 3600) -> str:
+def get_signed_url(
+    object_key: str, expires_in: int = 3600, *, download_name: str | None = None
+) -> str:
+    """URL de lecture limitée dans le temps ; `download_name` (ASCII, sans
+    guillemet) : le navigateur enregistre le fichier sous ce nom."""
+    params = {'Bucket': settings.AWS_STORAGE_BUCKET_NAME, 'Key': object_key}
+    if download_name:
+        params['ResponseContentDisposition'] = f'attachment; filename="{download_name}"'
     s3 = _get_s3_client()
-    return s3.generate_presigned_url(
-        'get_object',
-        Params={'Bucket': settings.AWS_STORAGE_BUCKET_NAME, 'Key': object_key},
-        ExpiresIn=expires_in,
-    )
+    return s3.generate_presigned_url('get_object', Params=params, ExpiresIn=expires_in)
 
 
 def download_bytes(object_key: str) -> bytes:
@@ -102,3 +105,83 @@ def list_object_keys(prefix: str) -> list[str]:
         return [item['Key'] for page in pages for item in page.get('Contents', [])]
     except Exception as exc:
         raise StorageListError(type(exc).__name__) from exc
+
+
+# Au moins 5 Mio par partie, sauf la dernière (S3) ; 10 000 parties au plus,
+# soit 80 Gio par fichier.
+PART_SIZE = 8 * 1024 * 1024
+_PART_CHECKSUMS = frozenset({'ChecksumCRC32', 'ChecksumCRC32C', 'ChecksumCRC64NVME'})
+
+
+class MultipartUpload:
+    """Fichier écrit au fil de l'eau dans le bucket privé, par parties : jamais
+    plus d'une partie en mémoire, aucun fichier temporaire.
+
+    Rien n'existe sous `object_key` avant `complete()`. En cas d'échec, appeler
+    `abort_multipart_upload` : les parties envoyées sont invisibles, mais facturées.
+    """
+
+    def __init__(self, object_key: str, content_type: str) -> None:
+        self._s3 = _get_s3_client()
+        self._target = {'Bucket': settings.AWS_STORAGE_BUCKET_NAME, 'Key': object_key}
+        self._buffer = bytearray()
+        self._parts: list[dict[str, object]] = []
+        created = self._s3.create_multipart_upload(
+            **self._target, ContentType=content_type, ACL='private'
+        )
+        self.upload_id: str = created['UploadId']
+        self.size = 0
+
+    def write(self, data: bytes) -> int:
+        view = memoryview(data)
+        for start in range(0, len(view), PART_SIZE):
+            self._buffer += view[start : start + PART_SIZE]
+            if len(self._buffer) >= PART_SIZE:
+                self._send(PART_SIZE)
+        return len(view)
+
+    def flush(self) -> None:
+        """Rien : une partie incomplète n'est envoyée que par `complete()`."""
+
+    def _send(self, length: int) -> None:
+        number = len(self._parts) + 1
+        sent = self._s3.upload_part(
+            **self._target,
+            UploadId=self.upload_id,
+            PartNumber=number,
+            Body=bytes(self._buffer[:length]),
+        )
+        self.size += min(length, len(self._buffer))
+        del self._buffer[:length]
+        # Sommes de contrôle calculées par boto3 : à redonner à la fin.
+        checks = {k: v for k, v in sent.items() if k in _PART_CHECKSUMS}
+        self._parts.append({'PartNumber': number, 'ETag': sent['ETag'], **checks})
+
+    def complete(self) -> None:
+        if self._buffer:
+            self._send(len(self._buffer))
+        self._s3.complete_multipart_upload(
+            **self._target,
+            UploadId=self.upload_id,
+            MultipartUpload={'Parts': self._parts},
+        )
+
+
+def abort_multipart_upload(object_key: str, upload_id: str) -> bool:
+    """Supprime les parties d'un envoi interrompu. Comme `delete_object` :
+    journalise sans lever, False sur échec ; envoi déjà terminé ou annulé : True."""
+    from botocore.exceptions import ClientError
+
+    try:
+        _get_s3_client().abort_multipart_upload(
+            Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=object_key, UploadId=upload_id
+        )
+    except ClientError as exc:
+        if exc.response.get('Error', {}).get('Code') == 'NoSuchUpload':
+            return True
+        logger.exception('Envoi interrompu non annulé pour la clé %s', object_key)
+        return False
+    except Exception:
+        logger.exception('Envoi interrompu non annulé pour la clé %s', object_key)
+        return False
+    return True

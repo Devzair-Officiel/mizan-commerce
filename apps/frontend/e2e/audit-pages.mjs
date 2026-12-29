@@ -27,6 +27,7 @@ function screens({ order, customer, product }) {
     ['plus', '/more'], ['profil', '/profile'],
     ['paramètres', '/settings'], ['paramètres factures', '/settings/invoices'], ['équipe', '/settings/team'],
     ['page publique', '/settings/public-page'], ['messages WhatsApp', '/settings/messages'], ['abonnement', '/settings/subscription'],
+    ['mes données', '/settings/data'],
   ];
 }
 

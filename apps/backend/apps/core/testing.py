@@ -5,11 +5,14 @@ du temps (vrais threads, une connexion PostgreSQL chacun).
 thread ouvre sa propre connexion et valide ses transactions.
 """
 
+import io
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 from unittest import mock
 
+from botocore.exceptions import ClientError
 from django.db import connection
 
 
@@ -115,3 +118,61 @@ def run_while_paused(
             release.set()
             holder.join(timeout=20)
     return results
+
+
+class FakeBucket:
+    """Client S3 en mémoire, à la place de `core.storage._get_s3_client`.
+
+    `calls` : opérations dans l'ordre. `broken` : opérations qui échouent.
+    """
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.uploads: dict[str, dict[int, bytes]] = {}
+        self.calls: list[str] = []
+        self.broken: set[str] = set()
+
+    def _call(self, name: str) -> None:
+        self.calls.append(name)
+        if name in self.broken:
+            raise OSError(f'{name} en panne')
+
+    def create_multipart_upload(self, **kwargs: Any) -> dict[str, str]:
+        self._call('create_multipart_upload')
+        assert kwargs['ACL'] == 'private'
+        upload_id = f'upload-{len(self.calls)}'
+        self.uploads[upload_id] = {}
+        return {'UploadId': upload_id}
+
+    def upload_part(self, **kwargs: Any) -> dict[str, str]:
+        self._call('upload_part')
+        number = kwargs['PartNumber']
+        self.uploads[kwargs['UploadId']][number] = kwargs['Body']
+        return {'ETag': f'etag-{number}', 'ChecksumCRC32': f'crc-{number}'}
+
+    def complete_multipart_upload(self, **kwargs: Any) -> None:
+        self._call('complete_multipart_upload')
+        parts = self.uploads.pop(kwargs['UploadId'])
+        listed = kwargs['MultipartUpload']['Parts']
+        assert [part['PartNumber'] for part in listed] == sorted(parts)
+        assert all(part['ChecksumCRC32'] for part in listed)
+        self.objects[kwargs['Key']] = b''.join(parts[n] for n in sorted(parts))
+
+    def abort_multipart_upload(self, **kwargs: Any) -> None:
+        self._call('abort_multipart_upload')
+        if self.uploads.pop(kwargs['UploadId'], None) is None:
+            raise ClientError({'Error': {'Code': 'NoSuchUpload'}}, 'Abort')
+
+    def get_object(self, **kwargs: Any) -> dict[str, io.BytesIO]:
+        self._call('get_object')
+        return {'Body': io.BytesIO(self.objects[kwargs['Key']])}
+
+    def delete_object(self, **kwargs: Any) -> None:
+        self._call('delete_object')
+        self.objects.pop(kwargs['Key'], None)
+
+    def generate_presigned_url(
+        self, operation: str, Params: dict[str, str], ExpiresIn: int
+    ) -> str:
+        disposition = Params.get('ResponseContentDisposition', '')
+        return f'https://bucket.test/{Params["Key"]}?t={ExpiresIn}&d={disposition}'

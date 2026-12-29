@@ -207,6 +207,8 @@ REST_FRAMEWORK = {
         'billing_checkout': '10/hour',
         'billing_portal': '10/hour',
         'billing_refresh': '30/hour',
+        # Demande d'export des données (mots de passe refusés compris).
+        'data_export': '10/hour',
     },
     'EXCEPTION_HANDLER': 'apps.core.exceptions.api_exception_handler',
 }
@@ -392,6 +394,16 @@ CELERY_BEAT_SCHEDULE = {
     'comms-purge-document-links-daily': {
         'task': 'apps.comms.tasks.purge_document_links',
         'schedule': crontab(hour=3, minute=45),
+    },
+    # « Télécharger mes données » : archives expirées supprimées, demande dont la
+    # tâche s'est perdue reprise ; purge des demandes de plus de 5 ans.
+    'shops-tend-data-exports': {
+        'task': 'apps.shops.tasks.tend_data_exports',
+        'schedule': crontab(minute='*/5'),
+    },
+    'shops-purge-data-requests-daily': {
+        'task': 'apps.shops.tasks.purge_data_requests',
+        'schedule': crontab(hour=4, minute=0),
     },
 }
 

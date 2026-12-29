@@ -649,7 +649,14 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       - Libellé « Client supprimé » traduit (fr, en, ar ; arabe à relire) dans les commandes, l'accueil, la recherche, les devis, les factures, les avoirs, la zakat, les exports et le PDF zakat ; plus de lien vers une fiche effacée. L'instantané acheteur des factures et avoirs émis reste inchangé
       - Corrigé au passage : la commande d'un client effacé ne pouvait plus être modifiée (l'écran renvoyait le client à chaque enregistrement, le serveur refuse un client effacé)
       - FAQ de la page d'accueil : la résiliation prend effet à la fin de la période payée, comme dans les CGV (§8)
-    - [ ] 12c-2 : « Télécharger mes données » (propriétaire) : demande enregistrée (`DataRequest`), export par Celery, envoyé par morceaux vers le bucket privé, mot de passe redemandé, lien signé créé au clic, archive gardée 48 h ; préfixe `exports/` exclu des exports et balayé à la suppression ; demandes purgées à 5 ans
+    - [ ] 12c-2 : « Télécharger mes données » (propriétaire) — testé en local le 29/12/2026, **non déployé**
+      - Paramètres › « Mes données », visible du propriétaire seul : mot de passe redemandé à la demande, suivi (en préparation, prête, échec, expirée), taille, échéance et fichiers manquants ; fr, en, ar (arabe à relire)
+      - `GET` et `POST /shop/data-exports/`, `POST /shop/data-exports/{id}/download/` : lien signé de 5 minutes créé au clic, jamais envoyé ni journalisé ; archive d'un autre, d'une autre boutique ou expirée : 404. Un propriétaire remplacé perd l'accès, son successeur ne voit pas l'archive (elle contient la zakat du demandeur)
+      - Table `data_requests` (migration `shops.0011`), sans clé étrangère, ni nom ni adresse, purgée à 5 ans ; elle servira aux suppressions de 12c-3
+      - Celery : même service que la commande `export_shop_data` (`write_shop_export`), envoi par morceaux de 8 Mio, un seul export à la fois toutes boutiques confondues, 30 minutes au plus. Worker tué : demande marquée en échec, les suivantes passent. E-mail « prête » ou « échec » (fr, sinon en), sans lien de téléchargement
+      - Archive supprimée après 48 h, ou dès qu'une nouvelle est demandée ; préfixe `exports/` absent des exports et balayé à la suppression de la boutique
+      - 10 demandes par heure au plus, mots de passe refusés compris
+      - **Au déploiement** : règle de cycle de vie du bucket à appliquer à la main (sauvegardes.md), puis un export réel de contrôle (rgpd.md, §4)
     - [ ] 12c-3 : moteur de suppression différée : délai de 7 jours, tâche Celery Beat toutes les 15 minutes, idempotente ; annulation, abonnement et propriétaire revérifiés au moment d'agir ; `remove_shop_data` séparé en deux étapes (lignes, puis fichiers), reprise des fichiers en échec
     - [ ] 12c-4 : suppression de la boutique (propriétaire) : écran, bandeau visible de tous les membres, annulation par le propriétaire ; pendant le délai, abonnement et ajout de membre refusés, sessions Checkout expirées. **Prérequis à la mise en production : versionnage du bucket privé actif (lot 13)**, sans quoi les fichiers supprimés sont perdus
     - [ ] 12c-5 : suppression de son compte par un membre non propriétaire (« Mon profil »), même délai
@@ -1215,7 +1222,7 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 
 - [ ] Suivi des erreurs : Sentry inactif, pas de DSN (tâches détaillées dans la section Monitoring).
 - [ ] Alerte du plafond horaire SMTP OVH.
-- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (1 jour pour `exports/`, à partir du lot 12c-2) (procédure : docs/exploitation/sauvegardes.md). **Prérequis à la mise en production du lot 12c-4** (suppression de la boutique en libre-service).
+- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (1 jour pour `exports/`, et abandon des envois inachevés, dès la mise en production du lot 12c-2) (procédure : docs/exploitation/sauvegardes.md). **Prérequis à la mise en production du lot 12c-4** (suppression de la boutique en libre-service).
 
 ## Lot 14 : facture liée à une commande
 

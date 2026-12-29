@@ -1989,7 +1989,9 @@
       "subscription": "Abonnement",
       "subscription_subtitle": "Formule, essai et résiliation",
       "invoices": "Factures",
-      "invoices_subtitle": "Apparence, mentions légales et paiement"
+      "invoices_subtitle": "Apparence, mentions légales et paiement",
+      "data": "Mes données",
+      "data_subtitle": "Télécharger une copie de vos données"
     },
     "messages": {
       "title": "Messages WhatsApp",
@@ -2210,7 +2212,48 @@
       "public_page": "Page publique",
       "subscription": "Abonnement",
       "requires_plan": "Formule {name} requise",
-      "team_subtitle": "Membres et accès"
+      "team_subtitle": "Membres et accès",
+      "data": "Mes données"
+    },
+    "data": {
+      "title": "Mes données",
+      "subtitle": "Une copie complète des données de votre boutique",
+      "owner_only": "Cette page est réservée au propriétaire de la boutique.",
+      "export": {
+        "title": "Télécharger mes données",
+        "description": "Recevez une archive de toutes les données de votre boutique : articles, clients, commandes, factures, photos et documents.",
+        "content_note": "Elle contient des données personnelles, dont celles de vos clients et votre zakat : gardez-la en lieu sûr.",
+        "load_failed": "L'état de votre export n'a pas pu être chargé. Rechargez la page.",
+        "request": "Préparer mon archive",
+        "request_again": "Préparer une nouvelle archive",
+        "download": "Télécharger l'archive",
+        "downloading": "Ouverture…",
+        "download_failed": "L'archive n'a pas pu être téléchargée. Réessayez.",
+        "status": {
+          "preparing": "Votre archive est en préparation",
+          "completed": "Votre archive est prête",
+          "failed": "Votre archive n'a pas pu être préparée",
+          "expired": "Votre dernière archive n'est plus disponible"
+        },
+        "preparing_hint": "Demandée le {date}. Vous pouvez quitter cette page : un e-mail vous préviendra dès qu'elle sera prête.",
+        "completed_hint": "{size}, disponible jusqu'au {date}.",
+        "failed_hint": "Demande du {date}. Vos données ne sont pas touchées : vous pouvez relancer la préparation.",
+        "expired_hint": "Demandée le {date}. Une archive est supprimée après 48 heures, ou dès que vous en demandez une nouvelle.",
+        "missing_files": "{count, plural, one {# fichier n'a pas pu être ajouté à l'archive.} other {# fichiers n'ont pas pu être ajoutés à l'archive.}} Préparez une nouvelle archive ; si le problème persiste, contactez-nous.",
+        "dialog_title": "Préparer une archive de vos données",
+        "dialog_description": "Pour protéger ces données, confirmez votre mot de passe. L'archive restera disponible 48 heures sur cette page.",
+        "replaces": "La nouvelle archive remplacera celle qui est disponible actuellement.",
+        "password": "Votre mot de passe",
+        "password_required": "Saisissez votre mot de passe.",
+        "password_wrong": "Mot de passe incorrect.",
+        "too_many_attempts": "Trop de tentatives, réessayez plus tard.",
+        "in_progress": "Une archive est déjà en préparation pour votre boutique.",
+        "unavailable": "L'export est indisponible pour le moment. Réessayez plus tard.",
+        "request_failed": "La demande n'a pas pu être envoyée. Réessayez.",
+        "cancel": "Annuler",
+        "submit": "Préparer l'archive",
+        "submitting": "Envoi…"
+      }
     }
   },
   "onboarding": {

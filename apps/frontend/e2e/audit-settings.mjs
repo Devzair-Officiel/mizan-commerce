@@ -7,7 +7,7 @@ import { settingsPlan, settingsGoto, settingsOverflow } from './lib/settings.mjs
 
 const report = createReport();
 const browser = await launch();
-const paths = ['/settings', '/settings/team', '/settings/invoices', '/settings/messages', '/settings/public-page', '/settings/subscription'];
+const paths = ['/settings', '/settings/team', '/settings/invoices', '/settings/messages', '/settings/public-page', '/settings/subscription', '/settings/data'];
 
 async function navigation(page, locale, label, mobile) {
   const nav = page.locator('[data-settings-nav]');
