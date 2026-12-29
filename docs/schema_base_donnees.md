@@ -1533,25 +1533,37 @@ Export de l'activité d'un client (URS-104, proposée) : une ligne `customer_act
 
 ### `data_requests`
 
-Demandes RGPD faites depuis les Paramètres (lot 12c ; migration `shops.0011`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni adresse, ni contenu. Purgée à 5 ans.
+Demandes RGPD faites depuis les Paramètres (lot 12c ; migrations `shops.0011` et `shops.0012`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni contenu ; une seule adresse, provisoire (`contact_email`). Purgée à 5 ans, sauf une suppression encore active.
 
 | Champ | Type | Contraintes | Description |
 |---|---|---|---|
 | id | UUID | PK | |
-| kind | VARCHAR(20) | NOT NULL | `export` (12c-2), `shop_deletion`, `account_deletion` (réservés à 12c-3) |
+| kind | VARCHAR(20) | NOT NULL | `export` (12c-2), `shop_deletion` (12c-3), `account_deletion` (réservé à 12c-5) |
 | shop_id | UUID | NOT NULL (sans FK) | Boutique concernée |
 | requester_id | UUID | NOT NULL (sans FK) | Compte demandeur, seul à pouvoir télécharger l'archive tant qu'il est propriétaire |
-| status | VARCHAR(10) | NOT NULL, DEFAULT 'pending' | `pending`, `running`, `completed`, `failed`, `expired` (archive échue ou remplacée) |
-| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | Code court (`timeout`, `interrupted`, `export_error`, `not_owner`), jamais un message d'exception |
+| status | VARCHAR(10) | NOT NULL, DEFAULT 'pending' | Export : `pending`, `running`, `completed`, `failed`, `expired` (archive échue ou remplacée). Suppression : `scheduled` (délai en cours, ou reportée), `running` (contrôles, boutique intacte), `cleaning` (lignes supprimées, fichiers en cours), `completed`, `failed` (refus définitif, boutique intacte), `cancelled` |
+| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | Code court, jamais un message d'exception ; listes dans `docs/exploitation/rgpd.md` (§4 pour un export, §5 pour une suppression) |
 | created_at | TIMESTAMPTZ | NOT NULL | |
 | started_at, finished_at | TIMESTAMPTZ | | |
 | expires_at | TIMESTAMPTZ | | Échéance de l'archive (48 h) |
-| row_count, file_count, missing_files | INTEGER | NOT NULL, DEFAULT 0 | Contenu de l'archive, en nombres |
+| row_count, file_count, missing_files | INTEGER | NOT NULL, DEFAULT 0 | Contenu de l'archive, en nombres ; pour une suppression, lignes et fichiers supprimés |
 | size_bytes | BIGINT | NOT NULL, DEFAULT 0 | |
 | object_key | VARCHAR(200) | NOT NULL, DEFAULT '' | Archive dans le bucket privé (`exports/<shop_id>/…`), vidé une fois supprimée ; jamais exposé |
 | upload_id | TEXT | NOT NULL, DEFAULT '' | Envoi par morceaux en cours, à annuler s'il est interrompu |
+| due_at | TIMESTAMPTZ | | Suppression : échéance, 7 jours après la demande |
+| waived_at, waived_until | TIMESTAMPTZ | | Renonciation au temps déjà payé : date de l'accord, et fin de période à laquelle le propriétaire a renoncé |
+| subscription_stopped_at | TIMESTAMPTZ | | Abonnement Stripe arrêté par la suppression, avant la fin de sa période |
+| wal_witness | VARCHAR(24) | NOT NULL, DEFAULT '' | Fichier du journal PostgreSQL qui doit être archivé avant d'agir |
+| wal_witness_at | TIMESTAMPTZ | | Quand ce fichier a été noté (valable 1 h) |
+| postponed_since | TIMESTAMPTZ | | Premier report d'une série ; au bout de 24 h, le support est prévenu |
+| support_alerted_at | TIMESTAMPTZ | | Dernière alerte au support (une par 24 h au plus, toutes demandes confondues) |
+| deleted_at | TIMESTAMPTZ | | Heure de PostgreSQL juste avant la première ligne supprimée : point de restauration |
+| page_ids | JSONB | NOT NULL, DEFAULT '[]' | Ids des pages publiques supprimées, seul moyen de retrouver leurs fichiers |
+| contact_email | VARCHAR(254) | NOT NULL, DEFAULT '' | Propriétaire à prévenir de l'issue ; vidé dès l'envoi, au plus tard après 7 jours |
+| contact_language | VARCHAR(10) | NOT NULL, DEFAULT '' | Langue de cet e-mail, vidée en même temps |
+| support_report_due | BOOLEAN | NOT NULL, DEFAULT FALSE | Compte rendu au support pas encore envoyé |
 
-**Contrainte** : `unique_active_export_per_shop`, un seul export `pending` ou `running` par boutique. **Index** : `(shop_id, kind, created_at DESC)`, `(kind, status, created_at)`.
+**Contraintes** : `unique_active_export_per_shop`, un seul export `pending` ou `running` par boutique ; `unique_active_deletion_per_shop`, une seule suppression `scheduled`, `running` ou `cleaning` par boutique. **Index** : `(shop_id, kind, created_at DESC)`, `(kind, status, created_at)`.
 
 ---
 

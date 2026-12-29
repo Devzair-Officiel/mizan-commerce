@@ -657,8 +657,18 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       - Archive supprimée après 48 h, ou dès qu'une nouvelle est demandée ; préfixe `exports/` absent des exports et balayé à la suppression de la boutique
       - 10 demandes par heure au plus, mots de passe refusés compris
       - **Au déploiement** : règle de cycle de vie du bucket à appliquer à la main (sauvegardes.md), puis un export réel de contrôle (rgpd.md, §4)
-    - [ ] 12c-3 : moteur de suppression différée : délai de 7 jours, tâche Celery Beat toutes les 15 minutes, idempotente ; annulation, abonnement et propriétaire revérifiés au moment d'agir ; `remove_shop_data` séparé en deux étapes (lignes, puis fichiers), reprise des fichiers en échec
-    - [ ] 12c-4 : suppression de la boutique (propriétaire) : écran, bandeau visible de tous les membres, annulation par le propriétaire ; pendant le délai, abonnement et ajout de membre refusés, sessions Checkout expirées. **Prérequis à la mise en production : versionnage du bucket privé actif (lot 13)**, sans quoi les fichiers supprimés sont perdus
+    - [ ] 12c-3 : moteur de suppression différée, sans écran — testé en local le 29/12/2026, **non déployé**
+      - Services `request_shop_deletion` et `cancel_shop_deletion` (propriétaire seul), délai de 7 jours, une seule demande active par boutique ; abonnement non résilié : demande refusée ; période déjà payée au-delà de l'échéance : renonciation exigée, enregistrée et datée
+      - Tâche Celery Beat toutes les 15 minutes, une boutique à la fois ; chaque changement d'état est une condition SQL. Au moment d'agir : propriétaire, export en cours, comptes, bucket et clés des fichiers, Stripe relu, archivage PostgreSQL prouvé ; puis arrêt de l'abonnement, suppression en une transaction (tout relu sous verrous), fichiers, e-mails. Worker tué à n'importe quelle étape : repris au passage suivant
+      - Interrupteur `SHOP_DELETION_ENABLED`, coupé par défaut : rien n'est supprimé, le support est prévenu s'il y a une demande échue (une fois par 24 h au plus)
+      - Isolation : chaque étape vérifie que ses lignes appartiennent à la boutique et qu'aucune autre n'est emportée par cascade, sinon tout est annulé. Vaut aussi pour la commande `delete_shop_data`
+      - E-mails (fr, sinon en) : boutique supprimée (propriétaire et membres), échec définitif (propriétaire, avec l'arrêt de l'abonnement s'il a eu lieu) ; support : compte rendu pour le registre, alerte si une demande n'avance pas
+      - Table `data_requests` : états et champs de la suppression — migration `shops.0012` ; commande `check_shop_deletion`, lecture seule
+      - **Au déploiement** : variable à ajouter aux fichiers d'environnement, celery-beat recréé, essai complet sur staging (rgpd.md, §5)
+    - [ ] 12c-4 : suppression de la boutique (propriétaire) : écran, bandeau visible de tous les membres, annulation par le propriétaire ; pendant le délai, abonnement et ajout de membre refusés, sessions Checkout expirées
+      - **Prérequis à la mise en production** : versionnage du bucket privé actif (lot 13), sans quoi les fichiers supprimés sont perdus ; **interrupteur `SHOP_DELETION_ENABLED` actif**, après l'essai sur staging, sans quoi les demandes acceptées ne s'exécutent pas
+      - E-mails restants : demande enregistrée ou annulée, veille de l'échéance
+      - À traiter : annulation après un report survenu alors que l'abonnement est déjà arrêté (la boutique reste, sans abonnement) : le dire au propriétaire
     - [ ] 12c-5 : suppression de son compte par un membre non propriétaire (« Mon profil »), même délai
     - [ ] 12c-6 : textes (politique §8 et §11, CGV §3, §8 et §14, FAQ), rgpd.md, déploiement (celery-beat à recréer, versionnage)
     - Décisions du 29/12/2026 :
