@@ -1531,6 +1531,28 @@ Scan d'emballage (URS-109, proposée) : une ligne `product_scan` par scan, cible
 
 Export de l'activité d'un client (URS-104, proposée) : une ligne `customer_activity_export` par fichier (famille `data.export`), cible le client, détails = types exportés, filtre « À encaisser », période (`from`/`to`, jours de la boutique) et nombre de lignes.
 
+### `data_requests`
+
+Demandes RGPD faites depuis les Paramètres (lot 12c ; migration `shops.0011`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni adresse, ni contenu. Purgée à 5 ans.
+
+| Champ | Type | Contraintes | Description |
+|---|---|---|---|
+| id | UUID | PK | |
+| kind | VARCHAR(20) | NOT NULL | `export` (12c-2), `shop_deletion`, `account_deletion` (réservés à 12c-3) |
+| shop_id | UUID | NOT NULL (sans FK) | Boutique concernée |
+| requester_id | UUID | NOT NULL (sans FK) | Compte demandeur, seul à pouvoir télécharger l'archive tant qu'il est propriétaire |
+| status | VARCHAR(10) | NOT NULL, DEFAULT 'pending' | `pending`, `running`, `completed`, `failed`, `expired` (archive échue ou remplacée) |
+| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | Code court (`timeout`, `interrupted`, `export_error`, `not_owner`), jamais un message d'exception |
+| created_at | TIMESTAMPTZ | NOT NULL | |
+| started_at, finished_at | TIMESTAMPTZ | | |
+| expires_at | TIMESTAMPTZ | | Échéance de l'archive (48 h) |
+| row_count, file_count, missing_files | INTEGER | NOT NULL, DEFAULT 0 | Contenu de l'archive, en nombres |
+| size_bytes | BIGINT | NOT NULL, DEFAULT 0 | |
+| object_key | VARCHAR(200) | NOT NULL, DEFAULT '' | Archive dans le bucket privé (`exports/<shop_id>/…`), vidé une fois supprimée ; jamais exposé |
+| upload_id | TEXT | NOT NULL, DEFAULT '' | Envoi par morceaux en cours, à annuler s'il est interrompu |
+
+**Contrainte** : `unique_active_export_per_shop`, un seul export `pending` ou `running` par boutique. **Index** : `(shop_id, kind, created_at DESC)`, `(kind, status, created_at)`.
+
 ---
 
 ## 18. Index et performances recommandés
