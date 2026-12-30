@@ -665,10 +665,13 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       - E-mails (fr, sinon en) : boutique supprimée (propriétaire et membres), échec définitif (propriétaire, avec l'arrêt de l'abonnement s'il a eu lieu) ; support : compte rendu pour le registre, alerte si une demande n'avance pas
       - Table `data_requests` : états et champs de la suppression — migration `shops.0012` ; commande `check_shop_deletion`, lecture seule
       - **Au déploiement** : variable à ajouter aux fichiers d'environnement, celery-beat recréé, essai complet sur staging (rgpd.md, §5)
-    - [ ] 12c-4 : suppression de la boutique (propriétaire) : écran, bandeau visible de tous les membres, annulation par le propriétaire ; pendant le délai, abonnement et ajout de membre refusés, sessions Checkout expirées
-      - **Prérequis à la mise en production** : versionnage du bucket privé actif (lot 13), sans quoi les fichiers supprimés sont perdus ; **interrupteur `SHOP_DELETION_ENABLED` actif**, après l'essai sur staging, sans quoi les demandes acceptées ne s'exécutent pas
-      - E-mails restants : demande enregistrée ou annulée, veille de l'échéance
-      - À traiter : annulation après un report survenu alors que l'abonnement est déjà arrêté (la boutique reste, sans abonnement) : le dire au propriétaire
+    - [ ] 12c-4 : suppression de la boutique (propriétaire) : écran, bandeau visible de tous les membres, annulation par le propriétaire ; pendant le délai, abonnement et ajout de membre refusés, sessions Checkout expirées — testé en local le 30/12/2026, **non déployé**
+      - **Prérequis à la mise en production** : versionnage du bucket privé actif (lot 13), sans quoi les fichiers supprimés sont perdus ; **interrupteur `SHOP_DELETION_ENABLED` actif**, après l'essai sur staging, sans quoi l'écran renvoie vers support@
+      - Écran « Données et confidentialité » : export proposé d'abord, conséquences, renonciation au temps payé, nom de la boutique et mot de passe. Interrupteur coupé : nouvelle demande refusée par le serveur, renvoi vers support@ ; bandeau et annulation toujours actifs
+      - Paiement, reprise, changement de formule, portail Stripe et ajout de membre refusés pendant le délai ; verrou PostgreSQL commun avec la demande, sans attente (409 `shop_busy`)
+      - E-mails au propriétaire (fr, sinon en) : demande, veille, annulation — migration `shops.0013`
+      - Annulation alors que l'abonnement est déjà arrêté : annoncée par le bandeau, une fenêtre et l'e-mail ; compte rendu au support
+      - Textes arabes à relire : docs/i18n/ar_a_relire_lot12.md (avec ceux des lots 12e, 12c-1 et 12c-2)
     - [ ] 12c-5 : suppression de son compte par un membre non propriétaire (« Mon profil »), même délai
     - [ ] 12c-6 : textes (politique §8 et §11, CGV §3, §8 et §14, FAQ), rgpd.md, déploiement (celery-beat à recréer, versionnage)
     - Décisions du 29/12/2026 :
@@ -1089,7 +1092,7 @@ Procédure : docs/exploitation/deploiement.md (« Premier déploiement », « Ou
 - [ ] Recette de production sur le vrai domaine
 - [x] Stripe en mode réel : compte activé, clé restreinte, webhook de production, réglages, stripe_sync_plans — paiement réel, webhook, portail, résiliation, reprise, annulation et remboursement (validé en exploitation le 27/10/2026, docs/exploitation/stripe.md)
 - [ ] Relecture juridique des CGV (articles n, p, q, s)
-- [ ] Textes arabes à faire relire (docs/i18n/ar_a_relire_lot5.md et e-mails du lot 4)
+- [ ] Textes arabes à faire relire (docs/i18n/ar_a_relire_lot5.md, docs/i18n/ar_a_relire_lot12.md et e-mails du lot 4)
 - ~~Staging arrêté après la recette de production (mémoire du VPS : 7,6 Go)~~ — scindée le 2026-10-28 : la recette de production n'est pas faite
 - [x] Staging arrêté hors validation d'une mise à jour (constaté le 27/10/2026 ; mémoire du VPS : 7,6 Go)
 - [ ] Recette de production complète
@@ -1247,4 +1250,5 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 - [ ] Liste « À corriger à part » de la passation du stock commun.
 - [ ] Zakat : le frontend ne réagit pas à un 403 zakat_consent_required en cours de session (retrait dans un autre onglet).
 - [ ] MemberFormSheet.tsx (430 lignes) : à découper.
+- [ ] Découper les fichiers de plus de 300 lignes signalés au 12c-4 (tailles au 30/12/2026) : `apps/shops/shop_deletion_run.py` (354), `apps/subscriptions/stripe_billing.py` (341), et les tests `apps/shops/test_shop_deletion.py` (690) et `apps/shops/test_shop_deletion_api.py` (351).
 - [ ] Compose de dev : le backend attend PostgreSQL (healthcheck et `depends_on` avec `condition: service_healthy`).

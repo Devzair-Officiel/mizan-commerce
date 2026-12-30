@@ -1533,7 +1533,7 @@ Export de l'activité d'un client (URS-104, proposée) : une ligne `customer_act
 
 ### `data_requests`
 
-Demandes RGPD faites depuis les Paramètres (lot 12c ; migrations `shops.0011` et `shops.0012`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni contenu ; une seule adresse, provisoire (`contact_email`). Purgée à 5 ans, sauf une suppression encore active.
+Demandes RGPD faites depuis les Paramètres (lot 12c ; migrations `shops.0011` à `shops.0013`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni contenu ; une seule adresse, provisoire (`contact_email`). Purgée à 5 ans, sauf une suppression encore active.
 
 | Champ | Type | Contraintes | Description |
 |---|---|---|---|
@@ -1562,6 +1562,8 @@ Demandes RGPD faites depuis les Paramètres (lot 12c ; migrations `shops.0011` e
 | contact_email | VARCHAR(254) | NOT NULL, DEFAULT '' | Propriétaire à prévenir de l'issue ; vidé dès l'envoi, au plus tard après 7 jours |
 | contact_language | VARCHAR(10) | NOT NULL, DEFAULT '' | Langue de cet e-mail, vidée en même temps |
 | support_report_due | BOOLEAN | NOT NULL, DEFAULT FALSE | Compte rendu au support pas encore envoyé |
+| notice_due | VARCHAR(10) | NOT NULL, DEFAULT '' | E-mail à envoyer au propriétaire tant que la boutique existe : `requested`, `reminder` ou `cancelled` ; vidé à l'envoi |
+| reminded_at | TIMESTAMPTZ | | Rappel de la veille mis en file (un seul par demande) |
 
 **Contraintes** : `unique_active_export_per_shop`, un seul export `pending` ou `running` par boutique ; `unique_active_deletion_per_shop`, une seule suppression `scheduled`, `running` ou `cleaning` par boutique. **Index** : `(shop_id, kind, created_at DESC)`, `(kind, status, created_at)`.
 
