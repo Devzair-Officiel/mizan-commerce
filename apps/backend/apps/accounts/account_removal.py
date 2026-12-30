@@ -1,4 +1,5 @@
-"""Suppression du compte d'un membre à sa demande (RGPD) : `delete_member_account`.
+"""Suppression du compte d'un membre à sa demande (RGPD) : `delete_member_account`,
+et `account_deletion_run` quand la demande vient de « Mon profil ».
 
 En une transaction : le compte est retiré de chaque boutique (`remove_member`,
 profil et fiches zakat de la boutique compris), ses lignes de journal zakat, ses
@@ -40,7 +41,12 @@ class AccountNotFound(Exception):
 
 
 class AccountRemovalRefused(Exception):
-    """Suppression impossible en l'état ; le message dit quoi faire."""
+    """Suppression impossible en l'état ; le message dit quoi faire, `code` le
+    résume pour la suppression demandée depuis l'application."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -63,11 +69,12 @@ def _get_user(user_id: UUID, *, lock: bool) -> User:
         raise AccountNotFound() from None
 
 
-def _check(user: User) -> None:
+def check_removable(user: User) -> None:
     if user.is_staff or user.is_superuser:
         raise AccountRemovalRefused(
             "Compte d'administration de Mizan (is_staff ou is_superuser) : retirez "
-            "ces droits d'abord, dans l'administration."
+            "ces droits d'abord, dans l'administration.",
+            'staff_account',
         )
     _refuse_owner(
         ShopMember.objects.filter(user=user, role=ShopMember.ROLE_OWNER)
@@ -81,7 +88,8 @@ def _refuse_owner(owned: Iterable[UUID]) -> None:
         raise AccountRemovalRefused(
             'Ce compte est propriétaire de la boutique '
             + ', '.join(str(pk) for pk in owned)
-            + ' : sa suppression passe par delete_shop_data.'
+            + ' : sa suppression passe par delete_shop_data.',
+            'owner_account',
         )
 
 
@@ -128,7 +136,7 @@ def _plan(user: User) -> AccountRemovalPlan:
 def plan_account_removal(user_id: UUID) -> AccountRemovalPlan:
     """Simulation : ce que `remove_member_account` ferait ; refus compris."""
     user = _get_user(user_id, lock=False)
-    _check(user)
+    check_removable(user)
     return _plan(user)
 
 
@@ -137,16 +145,17 @@ def remove_member_account(user_id: UUID, confirm_email: str) -> AccountRemovalPl
     """Supprime le compte ; `confirm_email` : son adresse, à la casse près, sauf
     si un autre compte porte la même adresse à la casse près."""
     user = _get_user(user_id, lock=True)
-    _check(user)
+    check_removable(user)
     confirm = confirm_email.strip()
     # Un autre compte à la même adresse à la casse près : adresse exacte exigée.
     twin = User.objects.filter(email__iexact=user.email).exclude(pk=user.pk).exists()
     if confirm != user.email if twin else confirm.casefold() != user.email.casefold():
         raise AccountRemovalRefused(
-            "--confirm-email ne correspond pas à l'adresse de ce compte."
+            "--confirm-email ne correspond pas à l'adresse de ce compte.",
+            'email_mismatch',
         )
     # Adhésions verrouillées puis relues : un compte devenu propriétaire depuis
-    # `_check` est refusé proprement, sans trace de `remove_member`.
+    # `check_removable` est refusé proprement, sans trace de `remove_member`.
     members = list(
         ShopMember.objects.select_for_update(of=('self',))
         .filter(user=user)

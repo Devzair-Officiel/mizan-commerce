@@ -40,7 +40,7 @@ class DeletionDisabled(Exception):
 
 
 class DeletionInProgress(Exception):
-    """Une demande de suppression est déjà active pour cette boutique."""
+    """Une demande de suppression est déjà active pour cette boutique ou ce compte."""
 
 
 class WaiverRequired(Exception):
@@ -117,7 +117,7 @@ def _schedule(shop_id: UUID, requester: User, accepted: datetime | None) -> Data
                 notice_due=DataRequest.Notice.REQUESTED,
             )
             _log(request, requester, 'shop_deletion_requested')
-            _notify_soon()
+            notify_soon()
     except IntegrityError as exc:
         raise DeletionInProgress() from exc
     return request
@@ -152,7 +152,7 @@ def cancel_shop_deletion(shop_id: UUID, user: User) -> DataRequest | None:
         request.support_report_due = request.subscription_stopped_at is not None
         request.save(update_fields=['subscription_stopped_at', 'support_report_due'])
         _log(request, user, 'shop_deletion_cancelled')
-        _notify_soon()
+        notify_soon()
     return request
 
 
@@ -171,7 +171,7 @@ def stopped_at(request: DataRequest) -> datetime | None:
 # ── Outils ───────────────────────────────────────────────────────────────────
 
 
-def _notify_soon() -> None:
+def notify_soon() -> None:
     """E-mail dès la validation ; courtier en panne, le passage suivant de
     `run_deletions` l'envoie."""
     from .tasks import send_shop_deletion_notices
@@ -192,11 +192,9 @@ def _log(request: DataRequest, user: User, action: str) -> None:
 
 def move(request: DataRequest, before: Status, after: Status, **fields: Any) -> bool:
     """Seule façon de changer d'état ; vrai si la demande était bien `before`."""
-    moved = (
-        deletions()
-        .filter(pk=request.pk, shop_id=request.shop_id, status=before)
-        .update(status=after, **fields)
-    )
+    moved = DataRequest.objects.filter(
+        pk=request.pk, kind=request.kind, shop_id=request.shop_id, status=before
+    ).update(status=after, **fields)
     if moved:
         request.refresh_from_db()
     return bool(moved)

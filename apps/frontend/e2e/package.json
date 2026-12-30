@@ -11,6 +11,7 @@
     "audit:customer-erase": "node audit-customer-erase.mjs",
     "audit:data-export": "node audit-data-export.mjs",
     "audit:shop-deletion": "node audit-shop-deletion.mjs",
+    "audit:account-deletion": "node audit-account-deletion.mjs",
     "audit:zakat": "node audit-zakat.mjs",
     "audit:products-list": "node audit-products-list.mjs",
     "audit:product-form": "node audit-product-form.mjs",

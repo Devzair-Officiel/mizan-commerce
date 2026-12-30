@@ -59,8 +59,8 @@ from .models import Shop, ShopMember
 EXCLUDED: dict[str, str] = {
     'shops.DataRequest': (
         'Preuve des demandes RGPD, gardée 5 ans après la suppression de la '
-        'boutique : identifiants, dates et nombres. Adresse du propriétaire '
-        "effacée dès l'envoi du compte rendu."
+        'boutique ou du compte : identifiants, dates et nombres. Adresse du '
+        "demandeur effacée dès l'envoi du compte rendu."
     ),
     'subscriptions.StripeEvent': 'Journal des webhooks Stripe, sans boutique.',
     'subscriptions.SubscriptionPlan': 'Catalogue des formules, commun à toutes.',

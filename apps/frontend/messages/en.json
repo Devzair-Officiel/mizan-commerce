@@ -3565,7 +3565,52 @@
     "change_password": "Change password",
     "subtitle": "Your personal details and password",
     "info_description": "Your personal contact details.",
-    "password_description": "Choose a password with at least 8 characters."
+    "password_description": "Choose a password with at least 8 characters.",
+    "deletion": {
+      "title": "Delete my account",
+      "description": "Your account is deleted 7 days after your request. Until then nothing changes and you can cancel. After that, the deletion is permanent.",
+      "open": "Delete my account",
+      "load_failed": "Your account's status could not be loaded. Reload the page.",
+      "blocked": {
+        "owner_account": "You own your shop: your account is deleted along with it.",
+        "staff_account": "This account cannot be deleted from the app. Write to us at <mail></mail>.",
+        "no_shop": "Your account is not linked to any shop. To delete it, write to us at <mail></mail> from your account's email address.",
+        "disabled": "Deletion is not yet available from the app. To delete your account, write to us at <mail></mail> from your account's email address."
+      },
+      "owner_link": "Delete my shop",
+      "pending": {
+        "scheduled": "Your account will be permanently deleted from {date}.",
+        "overdue": "The permanent deletion of your account, planned for {date}, can happen at any time.",
+        "running": "Your account is being deleted.",
+        "hint": "Until then, your access does not change. The shop owner can still change your permissions or remove you from the team: your request remains valid.",
+        "now_owner": "You now own a shop: this deletion will not take place as long as you do."
+      },
+      "cancel_cta": "Cancel deletion",
+      "cancelled": "Deletion cancelled. Your account is kept.",
+      "cancel_failed": "The deletion could not be cancelled. Please try again.",
+      "nothing_to_cancel": "This deletion can no longer be cancelled, or already has been.",
+      "dialog_title": "Delete your account?",
+      "dialog_description": "It will be permanently deleted in 7 days. You can cancel until then. An email confirms your request.",
+      "effects": {
+        "access": "You will no longer be able to sign in, and you will no longer be part of the team.",
+        "zakat": "Your zakat data is deleted.",
+        "kept": "The sales and documents you entered stay with the shop, without your name as author.",
+        "owner": "The shop owner is told once the deletion is done, not before."
+      },
+      "password": "Your password",
+      "keep": "Keep my account",
+      "submit": "Schedule deletion",
+      "submitting": "Sending…",
+      "errors": {
+        "password_required": "Enter your password.",
+        "password_wrong": "Incorrect password.",
+        "disabled": "Deletion is no longer available from the app.",
+        "in_progress": "Your account is already scheduled for deletion.",
+        "not_here": "This account can no longer be deleted here. Reload the page.",
+        "too_many_attempts": "Too many attempts, please try again later.",
+        "request_failed": "The request could not be sent. Please try again."
+      }
+    }
   },
   "invoices": {
     "payment": "{state, select, paid {Paid} partial {Partial — {amount}} cancelled {Cancelled} credited {Credited} other {Unpaid}}",

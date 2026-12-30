@@ -1,9 +1,10 @@
 """Suppression différée d'une boutique : exécution à l'échéance.
 
-Lancée par la tâche Beat `run_shop_deletions` ; ne supprime que si
-`SHOP_DELETION_ENABLED` vaut `true`. `running` veut toujours dire « boutique
-intacte », `cleaning` « lignes supprimées, fichiers en cours » : le passage de
-l'un à l'autre est dans la transaction qui supprime les lignes.
+Lancée par la tâche Beat `run_shop_deletions`, avec celle des comptes
+(`accounts.account_deletion_run`) ; ne supprime que si `SHOP_DELETION_ENABLED`
+vaut `true`. `running` veut toujours dire « boutique intacte », `cleaning`
+« lignes supprimées, fichiers en cours » : le passage de l'un à l'autre est dans la
+transaction qui supprime les lignes.
 
 Une boutique à la fois, sous un verrou de session : une demande `running` quand il
 est libre a perdu son worker. Contrôles : `shop_deletion_checks` ; e-mails :
@@ -13,17 +14,19 @@ est libre a perdu son worker. Contrôles : `shop_deletion_checks` ; e-mails :
 from __future__ import annotations
 
 import logging
-import traceback
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from django.db import connection, transaction
-from django.db.models import F, Value
-from django.db.models.functions import Coalesce
+from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
+from apps.accounts.account_deletion_notices import (
+    send_account_notices,
+    send_account_outcomes,
+)
+from apps.accounts.account_deletion_run import run_due_accounts
 from apps.core.locks import session_lock
-from apps.core.wal_archiving import archiver_state
 from apps.subscriptions.stripe_closure import (
     ClosureRefused,
     ClosureUnavailable,
@@ -32,7 +35,6 @@ from apps.subscriptions.stripe_closure import (
     subscriptions_to_stop,
 )
 
-from .data_export import hit_time_limit
 from .data_removal import (
     RemovalReport,
     ShopFiles,
@@ -42,6 +44,19 @@ from .data_removal import (
     file_prefixes,
     lock_shop,
 )
+from .deletion_engine import (
+    Superseded,
+    database_time,
+    forget_contacts,
+    lock_request,
+    log_failure,
+    note_witness,
+    postpone,
+    recover_lost,
+    run_due,
+    start,
+)
+from .deletion_mail import queue_reminders, shop_owner
 from .models import DataRequest, Shop, ShopMember
 from .shop_deletion import deletions, is_enabled, move, stopped_at
 from .shop_deletion_checks import (
@@ -53,7 +68,6 @@ from .shop_deletion_checks import (
     check_file_keys,
     check_no_export,
     check_owner,
-    witness_expired,
 )
 from .shop_deletion_notices import (
     Recipient,
@@ -61,12 +75,11 @@ from .shop_deletion_notices import (
     send_pending_notices,
     warn_support,
 )
-from .shop_deletion_owner import queue_reminders, send_owner_notices
+from .shop_deletion_owner import send_owner_notices
 
 logger = logging.getLogger(__name__)
 
 Status = DataRequest.Status
-CONTACT_LIFETIME = timedelta(days=7)
 # Un envoi de fichier commencé avant la suppression a fini depuis longtemps.
 SETTLE_TIME = timedelta(minutes=10)
 # Clé du verrou « une suppression à la fois » : nombre arbitraire, propre à cet
@@ -74,35 +87,30 @@ SETTLE_TIME = timedelta(minutes=10)
 DELETION_LOCK = 7_301_202_613
 
 
-class _Superseded(Exception):
-    """La demande n'est plus à ce worker (verrou perdu) : ne rien faire."""
-
-
 def run_deletions(now: datetime | None = None) -> int:
-    """Un passage : demandes échues, fichiers restants, puis e-mails. Renvoie le
-    nombre de boutiques supprimées. Interrupteur coupé, rien n'est supprimé."""
+    """Un passage : demandes échues (comptes, boutiques), fichiers restants, puis
+    e-mails. Renvoie le nombre de boutiques supprimées. Interrupteur coupé, rien
+    n'est supprimé."""
     now = now or timezone.now()
     with session_lock(DELETION_LOCK) as acquired:
         if not acquired:
             return 0
-        _recover_lost(now)
+        recover_lost(now)
         deleted = 0
         if is_enabled():
+            # Quelques lignes par compte : avant les boutiques, qui peuvent être
+            # longues.
+            run_due_accounts(now)
             _resume_cleaning(now)
-            deleted = _run_due(now)
-        _forget_contacts(now)
+            deleted = run_due(deletions(), _attempt, now)
+        forget_contacts(now)
         queue_reminders(now)
         send_owner_notices()
+        send_account_notices()
         send_pending_notices()
+        send_account_outcomes()
         warn_support(now, enabled=is_enabled())
     return deleted
-
-
-def _recover_lost(now: datetime) -> None:
-    """Worker mort avant la validation : PostgreSQL a tout annulé, la demande
-    redevient programmée et tout sera recontrôlé."""
-    for request in deletions().filter(status=Status.RUNNING):
-        _postpone(request, 'interrupted', now)
 
 
 def _resume_cleaning(now: datetime) -> None:
@@ -110,46 +118,25 @@ def _resume_cleaning(now: datetime) -> None:
         try:
             _clean(request, now)
         except Exception as exc:
-            _log_failure(request, exc)
-
-
-def _run_due(now: datetime) -> int:
-    """Demandes échues, la moins récemment essayée d'abord : une demande bloquée
-    ne retient pas les autres."""
-    due = (
-        deletions()
-        .filter(status=Status.SCHEDULED, due_at__lte=now)
-        .order_by(F('started_at').asc(nulls_first=True), 'due_at')
-    )
-    deleted = 0
-    for request in list(due):
-        try:
-            deleted += _attempt(request, now)
-        except Exception as exc:
-            _log_failure(request, exc)
-            timeout = hit_time_limit(exc)
-            _postpone(request, 'timeout' if timeout else 'unexpected_error', now)
-            if timeout:
-                break
-    return deleted
+            log_failure(request, exc)
 
 
 def _attempt(request: DataRequest, now: datetime) -> bool:
     """Contrôles, arrêt chez Stripe, suppression, fichiers ; vrai si la boutique
     est supprimée."""
-    if not move(request, Status.SCHEDULED, Status.RUNNING, started_at=timezone.now()):
+    if not start(request):
         return False
     try:
         _check(request, now)
         _stop_subscription(request, now)
         members = _delete_shop(request)
     except (DeletionPostponed, ClosureUnavailable) as exc:
-        _postpone(request, exc.code, now)
+        postpone(request, exc.code, now)
         return False
     except (DeletionRefused, ClosureRefused) as exc:
         _fail(request, exc.code)
         return False
-    except _Superseded:
+    except Superseded:
         return False
     # Adresses des membres en mémoire seulement : envoi tout de suite.
     notify_members(request, members)
@@ -166,17 +153,8 @@ def _check(request: DataRequest, now: datetime) -> None:
     check_bucket(shop_id, check_file_keys(shop_id).pages)
     expire_checkouts(shop_id)
     subscriptions_to_stop(shop_id, request.waived_until, now)
-    _note_witness(request, now)
+    note_witness(request, now)
     check_archiving(request.wal_witness, request.wal_witness_at, now)
-
-
-def _note_witness(request: DataRequest, now: datetime) -> None:
-    """Note le fichier WAL en cours s'il n'y en a pas de récent : vérifié à un
-    passage suivant."""
-    state = archiver_state()
-    if witness_expired(state, request.wal_witness, request.wal_witness_at, now):
-        request.wal_witness, request.wal_witness_at = state.current_wal, now
-        request.save(update_fields=['wal_witness', 'wal_witness_at'])
 
 
 def _stop_subscription(request: DataRequest, now: datetime) -> None:
@@ -216,7 +194,7 @@ def _delete_shop(request: DataRequest) -> list[Recipient]:
 def _delete_locked(request: DataRequest) -> list[Recipient]:
     """Tout ce qui a pu changer depuis les contrôles est relu sous les verrous."""
     shop_id = request.shop_id
-    _lock_request(request)
+    lock_request(request)
     lock_shop(shop_id)
     owner = check_owner(shop_id, request.requester_id)
     check_no_export(shop_id)
@@ -225,7 +203,7 @@ def _delete_locked(request: DataRequest) -> list[Recipient]:
     if not is_enabled():
         raise DeletionPostponed('disabled')
     members = _members(request, scope.user_ids)
-    moment = _database_time()
+    moment = database_time()
     report = RemovalReport(shop_id=shop_id, shop_found=True)
     delete_rows(shop_id, scope, report)
     if not move(
@@ -240,27 +218,8 @@ def _delete_locked(request: DataRequest) -> list[Recipient]:
         error_code='',
         postponed_since=None,
     ):
-        raise _Superseded()
+        raise Superseded()
     return members
-
-
-def _lock_request(request: DataRequest) -> None:
-    held = (
-        deletions()
-        .select_for_update()
-        .filter(pk=request.pk, status=Status.RUNNING, started_at=request.started_at)
-        .first()
-    )
-    if held is None:
-        raise _Superseded()
-
-
-def _database_time() -> datetime:
-    """Horloge de PostgreSQL, celle d'une restauration à un instant donné ; `now()`
-    donnerait le début de la transaction."""
-    with connection.cursor() as cursor:
-        cursor.execute('SELECT clock_timestamp()')
-        return cursor.fetchone()[0]
 
 
 def _members(request: DataRequest, deleted_ids: tuple[UUID, ...]) -> list[Recipient]:
@@ -302,24 +261,9 @@ def _clean(request: DataRequest, now: datetime) -> None:
         )
 
 
-def _postpone(request: DataRequest, code: str, now: datetime) -> None:
-    if move(
-        request,
-        Status.RUNNING,
-        Status.SCHEDULED,
-        error_code=code,
-        postponed_since=Coalesce('postponed_since', Value(now)),
-    ):
-        logger.warning('Suppression %s reportée : %s', request.pk, code)
-
-
 def _fail(request: DataRequest, code: str) -> None:
     """Refus définitif : boutique intacte, propriétaire actuel et support prévenus."""
-    owner = (
-        ShopMember.objects.filter(shop_id=request.shop_id, role=ShopMember.ROLE_OWNER)
-        .select_related('user')
-        .first()
-    )
+    owner = shop_owner(request.shop_id)
     if move(
         request,
         Status.RUNNING,
@@ -333,22 +277,3 @@ def _fail(request: DataRequest, code: str) -> None:
         support_report_due=True,
     ):
         logger.warning('Suppression %s refusée : %s', request.pk, code)
-
-
-def _forget_contacts(now: datetime) -> None:
-    """Adresse gardée 7 jours au plus, même si l'envoi n'a jamais abouti."""
-    limit = now - CONTACT_LIFETIME
-    deletions().exclude(contact_email='').alias(
-        since=Coalesce('deleted_at', 'finished_at')
-    ).filter(since__lte=limit).update(contact_email='', contact_language='')
-
-
-def _log_failure(request: DataRequest, exc: Exception) -> None:
-    """Type et emplacement, jamais le message : une erreur PostgreSQL cite les
-    valeurs des lignes."""
-    logger.error(
-        'Suppression %s : %s\n%s',
-        request.pk,
-        type(exc).__name__,
-        ''.join(traceback.format_tb(exc.__traceback__)),
-    )

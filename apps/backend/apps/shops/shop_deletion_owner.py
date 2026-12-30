@@ -1,38 +1,31 @@
 """E-mails au propriétaire tant que la boutique existe : demande enregistrée,
 rappel de la veille, annulation.
 
-Le message à envoyer est noté sur la demande (`notice_due`), dans la transaction
-qui la change, et réservé par un `UPDATE` avant l'envoi : deux workers n'envoient
-pas deux fois le même. Échec d'envoi : remis en attente pour le passage suivant.
-L'adresse est relue à l'envoi, celle du propriétaire du moment.
+Envoi : `deletion_mail`. L'adresse est relue à l'envoi, celle du propriétaire du
+moment.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime
 
 from django.conf import settings
-from django.utils import translation
-from django.utils.formats import date_format
 
 from apps.subscriptions.models import Subscription
 
+from .deletion_mail import (
+    FALLBACK_LANGUAGE,
+    Message,
+    local_date,
+    send_queued,
+    shop_owner,
+)
 from .models import DataRequest, ShopMember
 from .shop_deletion import deletions
-from .shop_deletion_notices import FALLBACK_LANGUAGE, send_email
 
 Notice = DataRequest.Notice
-Status = DataRequest.Status
-REMINDER_BEFORE = timedelta(hours=24)
-DATE_FORMATS = {'fr': r'j F Y à G \h i', 'en': 'j F Y, H:i'}
 DATA_PAGE = '/settings/data'
 SUBSCRIPTION_PAGE = '/settings/subscription'
-EXPECTED = {
-    Notice.REQUESTED: Status.SCHEDULED,
-    Notice.REMINDER: Status.SCHEDULED,
-    Notice.CANCELLED: Status.CANCELLED,
-}
 
 TEXTS: dict[str, dict[str, str]] = {
     'fr': {
@@ -131,41 +124,14 @@ TEXTS: dict[str, dict[str, str]] = {
 }
 
 
-def queue_reminders(now: datetime) -> int:
-    """Un seul rappel par demande, dans les 24 heures qui précèdent l'échéance."""
-    return (
-        deletions()
-        .filter(
-            status=Status.SCHEDULED,
-            reminded_at=None,
-            due_at__gt=now,
-            due_at__lte=now + REMINDER_BEFORE,
-        )
-        .update(notice_due=Notice.REMINDER, reminded_at=now)
-    )
-
-
 def send_owner_notices() -> int:
     """Messages en attente ; renvoie le nombre d'e-mails partis."""
-    return sum(_send_one(request) for request in deletions().exclude(notice_due=''))
+    return send_queued(deletions(), _owner_message)
 
 
-def _send_one(request: DataRequest) -> bool:
-    notice = request.notice_due
-    rows = deletions().filter(pk=request.pk, status=request.status)
-    if not rows.filter(notice_due=notice).update(notice_due=''):
-        return False
-    owner = (
-        ShopMember.objects.filter(shop_id=request.shop_id, role=ShopMember.ROLE_OWNER)
-        .select_related('user', 'shop')
-        .first()
-    )
-    if owner is None or request.status != EXPECTED[Notice(notice)]:
-        return False
-    sent = send_email(owner.user.email, *_message(request, owner), request.pk)
-    if not sent:
-        rows.filter(notice_due='').update(notice_due=notice)
-    return sent
+def _owner_message(request: DataRequest) -> Message | None:
+    owner = shop_owner(request.shop_id)
+    return (owner.user.email, *_message(request, owner)) if owner else None
 
 
 def _message(request: DataRequest, owner: ShopMember) -> tuple[str, str]:
@@ -180,16 +146,17 @@ def _message(request: DataRequest, owner: ShopMember) -> tuple[str, str]:
         Notice.CANCELLED: _cancelled_parts(request, ending),
     }[Notice(notice)]
     base = settings.FRONTEND_URL.rstrip('/')
+    zone = owner.shop.timezone
     values = {
         'shop': owner.shop.name,
-        'due': _date(request.due_at, owner, language),
-        'paid_until': _date(
+        'due': local_date(request.due_at, zone, language),
+        'paid_until': local_date(
             ending if notice == Notice.CANCELLED else request.waived_until,
-            owner,
+            zone,
             language,
         ),
-        'waived_until': _date(request.waived_until, owner, language),
-        'stopped': _date(request.subscription_stopped_at, owner, language),
+        'waived_until': local_date(request.waived_until, zone, language),
+        'stopped': local_date(request.subscription_stopped_at, zone, language),
         'data_url': base + DATA_PAGE,
         'subscription_url': base + SUBSCRIPTION_PAGE,
         'email': settings.SUPPORT_EMAIL,
@@ -220,13 +187,3 @@ def _ends_at(subscription: Subscription | None) -> datetime | None:
     ):
         return None
     return subscription.current_period_end
-
-
-def _date(moment: datetime | None, owner: ShopMember, language: str) -> str:
-    """Heure de la boutique, fuseau indiqué."""
-    if moment is None:
-        return ''
-    zone = owner.shop.timezone
-    with translation.override(language):
-        local = date_format(moment.astimezone(ZoneInfo(zone)), DATE_FORMATS[language])
-    return f'{local} ({zone})'

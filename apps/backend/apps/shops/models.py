@@ -168,12 +168,13 @@ class ShopMember(models.Model):
 
 class DataRequest(models.Model):
     """Demande RGPD faite depuis les Paramètres : export des données
-    (`data_requests`), suppression de la boutique (`shop_deletion`) ou d'un compte.
+    (`data_requests`), suppression de la boutique (`shop_deletion`) ; ou depuis « Mon
+    profil » : suppression de son compte (`accounts.account_deletion`).
 
     `shop_id` et `requester_id` sans clé étrangère : la ligne survit à la
     suppression de la boutique et du compte, preuve de ce qui a été demandé et
-    fait. Ni nom ni contenu ; une adresse, celle du propriétaire à prévenir, le
-    temps de l'envoi (`contact_email`). Supprimée après 5 ans
+    fait. Ni nom ni contenu ; une adresse, celle du demandeur à prévenir, le temps
+    de l'envoi (`contact_email`). Supprimée après 5 ans
     (`data_requests.purge`).
     """
 
@@ -189,8 +190,8 @@ class DataRequest(models.Model):
         FAILED = 'failed', 'Échec'
         # Export seulement : archive supprimée (48 h écoulées ou remplacée).
         EXPIRED = 'expired', 'Expirée'
-        # Suppression seulement. `running` : boutique encore intacte ;
-        # `cleaning` : lignes supprimées, fichiers en cours.
+        # Suppression seulement. `running` : boutique ou compte encore intact ;
+        # `cleaning` (boutique) : lignes supprimées, fichiers en cours.
         SCHEDULED = 'scheduled', 'Programmée'
         CLEANING = 'cleaning', 'Fichiers en cours de suppression'
         CANCELLED = 'cancelled', 'Annulée'
@@ -199,6 +200,8 @@ class DataRequest(models.Model):
         REQUESTED = 'requested', 'Demande enregistrée'
         REMINDER = 'reminder', 'Rappel de la veille'
         CANCELLED = 'cancelled', 'Demande annulée'
+        # Compte supprimé : au propriétaire de la boutique, une fois.
+        OWNER = 'owner', 'Fin, au propriétaire'
 
     ACTIVE = (Status.PENDING, Status.RUNNING)
     DELETION_ACTIVE = (Status.SCHEDULED, Status.RUNNING, Status.CLEANING)
@@ -227,7 +230,7 @@ class DataRequest(models.Model):
     object_key = models.CharField(max_length=200, blank=True)
     upload_id = models.TextField(blank=True)
 
-    # ── Suppression (`shop_deletion`) ───────────────────────────────────────
+    # ── Suppression (boutique ou compte) ────────────────────────────────────
     due_at = models.DateTimeField(null=True, blank=True)
     # Renonciation au temps déjà payé : quand, et jusqu'à quelle fin de période.
     waived_at = models.DateTimeField(null=True, blank=True)
@@ -240,7 +243,8 @@ class DataRequest(models.Model):
     # Premier report d'une série : au bout de 24 h, le support est prévenu.
     postponed_since = models.DateTimeField(null=True, blank=True)
     support_alerted_at = models.DateTimeField(null=True, blank=True)
-    # E-mail à envoyer au propriétaire tant que la boutique existe, vidé à l'envoi.
+    # E-mail à envoyer au demandeur avant l'échéance, ou au propriétaire de la
+    # boutique après la suppression d'un compte ; vidé à l'envoi.
     notice_due = models.CharField(max_length=10, choices=Notice.choices, blank=True)
     reminded_at = models.DateTimeField(null=True, blank=True)
     # Heure de PostgreSQL juste avant la première suppression : point de
@@ -248,7 +252,7 @@ class DataRequest(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True)
     # Pages publiques supprimées : seul moyen de retrouver leurs fichiers.
     page_ids = models.JSONField(default=list, blank=True)
-    # Propriétaire à prévenir, son compte pouvant avoir disparu : vidés dès
+    # Demandeur à prévenir, son compte pouvant avoir disparu : vidés dès
     # l'envoi, au plus tard après 7 jours.
     contact_email = models.EmailField(blank=True)
     contact_language = models.CharField(max_length=10, blank=True)
@@ -270,6 +274,14 @@ class DataRequest(models.Model):
                     status__in=('scheduled', 'running', 'cleaning'),
                 ),
                 name='unique_active_deletion_per_shop',
+            ),
+            models.UniqueConstraint(
+                fields=['requester_id'],
+                condition=models.Q(
+                    kind='account_deletion',
+                    status__in=('scheduled', 'running', 'cleaning'),
+                ),
+                name='unique_active_account_deletion',
             ),
         ]
         indexes = [

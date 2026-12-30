@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { FloatingInput } from '@/components/ui/floating-fields';
 import { PhoneCountrySelect } from '@/components/form/PhoneCountrySelect';
 import { EmailVerificationBanner } from '@/components/account/EmailVerificationBanner';
+import { AccountDeletionCard } from '@/components/account/deletion/AccountDeletionCard';
 import { ProfileHeader } from '@/components/account/ProfileHeader';
 import { SectionCard } from '@/components/ui/SectionCard';
 import {
@@ -241,6 +242,7 @@ export default function ProfilePage() {
             </div>
           </SectionCard>
         </div>
+        <AccountDeletionCard />
       </div>
     </div>
   );

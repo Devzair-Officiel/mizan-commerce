@@ -282,6 +282,8 @@ export const qk = {
     all: ['me'] as const,
     /** Écran « Accès suspendu » : l'accès est-il revenu ? */
     access: ['me', 'access'] as const,
+    /** Suppression de son propre compte. */
+    deletion: ['me', 'deletion'] as const,
   },
 
   zakat: {

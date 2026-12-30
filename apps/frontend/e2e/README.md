@@ -14,6 +14,7 @@ docker compose run --rm e2e npm run audit:customer-name       # nom complet des 
 docker compose run --rm e2e npm run audit:customer-erase      # effacement d'un client (RGPD)
 docker compose run --rm e2e npm run audit:data-export         # « Télécharger mes données » (RGPD, API simulée)
 docker compose run --rm e2e npm run audit:shop-deletion       # « Supprimer ma boutique », bandeau et restrictions (RGPD, API simulée)
+docker compose run --rm e2e npm run audit:account-deletion    # « Supprimer mon compte » : Mon profil et Accès suspendu (RGPD, API simulée)
 docker compose run --rm e2e npm run audit:zakat               # zakat : accueil, réglages, assistant (choix, seuil, conflit, année prise), justificatif PDF, fiches Fondement au clavier
 docker compose run --rm e2e npm run audit:products-list       # liste Articles et services
 docker compose run --rm e2e npm run audit:product-form        # formulaire article
@@ -119,7 +120,13 @@ Code de sortie 0 = tout est conforme, 1 = au moins une vérification en échec (
   - interrupteur coupé → support@ ; abonnement en cours → lien vers Abonnement ; aucun bouton dans les deux cas ;
   - fenêtre de demande : focus sur le titre, rien de coupé au bord, export proposé d'abord, renonciation obligatoire et à redonner si la date change, refus 400, 409, 429 et 503 traduits ;
   - pendant le délai : un seul bandeau, sans annulation pour un administrateur ou un employé ; Abonnement et Équipe sans les actions suspendues, refus du serveur traduit ;
-  - annulation : échec, réussite même interrupteur coupé, suppression déjà commencée, abonnement déjà arrêté (bandeau, puis fenêtre avec support@).
+  - annulation : échec, réussite même interrupteur coupé, suppression déjà commencée, abonnement déjà arrêté (bandeau, puis fenêtre avec support@) ;
+  - demande faite dans un autre onglet : la fenêtre se ferme, et ne se rouvre pas après l'annulation.
+- `audit-account-deletion.mjs` — « Supprimer mon compte » (Mon profil et écran « Accès suspendu »), à 1440px et 360px, clair et sombre, français et arabe. Forme de la réponse lue sur l'API réelle (propriétaire et employée d'audit) ; demande et annulation simulées : aucun compte supprimé, aucun e-mail :
+  - propriétaire → lien vers la suppression de la boutique ; compte d'administration, sans boutique ou interrupteur coupé → support@ ; aucun bouton dans ces cas ;
+  - fenêtre de demande : conséquences annoncées, mot de passe obligatoire et seul envoyé, refus 400, 409, 429 et 500 traduits ;
+  - pendant le délai : date, ce qui reste possible, annulation (échec, réussite même interrupteur coupé ou retiré de l'équipe, suppression déjà commencée), membre devenu propriétaire ;
+  - membre suspendu : « Mon profil » renvoie vers « Accès suspendu », où seules la déconnexion et la suppression du compte sont proposées.
 - `audit-products-list.mjs` — liste Articles et services à 1440px et 360px, clair et sombre, français et arabe :
   - 25 articles « Audit lot NN » (un tiers en rupture, un tiers en stock faible, un tiers en stock) créés une seule fois, réactivés au début et désactivés à la fin : la liste dépasse une page de 20 ;
   - desktop : titre et nombre total, 20 rangées et « 1 à 20 sur N », page 2 conforme à l'API, tri par l'en-tête « Prix » dans les deux sens (`aria-sort`), nombres du menu « Stock » égaux à `/products/facets/`, filtre appliqué puis retiré ;
