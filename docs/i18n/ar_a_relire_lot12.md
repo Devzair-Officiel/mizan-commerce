@@ -1,7 +1,7 @@
 # Arabe à relire : lot 12 (données personnelles)
 
-Textes arabes des lots 12e, 12c-1, 12c-2 et 12c-4, pas encore relus par un
-arabophone. État au 30 décembre 2026 : 152 textes.
+Textes arabes des lots 12e, 12c-1, 12c-2, 12c-4 et 12c-5, pas encore relus par un
+arabophone. État au 30 décembre 2026 : 186 textes.
 
 **Comment répondre** : donner le numéro de la ligne et le texte corrigé. Une ligne
 sans remarque est considérée comme bonne. La dernière colonne sert seulement à
@@ -14,22 +14,22 @@ dans `apps/backend/apps/exports/texts.py`, clé `erased_customer`).
 - `#` est remplacé par un nombre. Les textes qui en dépendent ont une forme par nombre (**1**, **2**, **3 à 10**…), à vérifier chacune.
 - Le français est le texte affiché dans l'application, pas une traduction mot à mot de l'arabe.
 
-**Pour voir les écrans** : passer l'application en arabe. La demande de suppression
-(12c-4) ne s'ouvre que si `SHOP_DELETION_ENABLED` est actif ; sinon, la carte
-affiche seulement le texte 12c-4-13. Les e-mails de ces lots n'existent
+**Pour voir les écrans** : passer l'application en arabe. Les demandes de
+suppression (12c-4 et 12c-5) ne s'ouvrent que si `SHOP_DELETION_ENABLED` est actif ;
+sinon, leurs cartes affichent seulement les textes 12c-4-13 et 12c-5-08. Les e-mails de ces lots n'existent
 qu'en français et en anglais : rien à relire.
 
 ## Points à trancher en premier
 
 Doutes relevés en préparant la liste, sans avis d'arabophone à ce jour.
 
-- **Tutoiement ou pluriel de politesse** : la zakat (12e) et la confirmation de l'écran Équipe s'adressent à une seule personne (« موافقتك »), comme le reste du module zakat. Les lots 12c utilisent le pluriel (« متجركم »). Faut-il unifier ?
+- **Tutoiement ou pluriel de politesse** : la zakat (12e) et la confirmation de l'écran Équipe s'adressent à une seule personne (« موافقتك »), comme le reste du module zakat. Les lots 12c utilisent le pluriel (« متجركم »). Faut-il unifier ? L'écart se voit sur l'écran « Accès suspendu » : le texte existant est au singulier (« وصولك »), la carte ajoutée juste dessous au pluriel (12c-5-01 et suivants).
 - **12c-1-22** : « واحد آخر » est au masculin, mais la ligne sert aussi pour des factures (« فاتورة », féminin).
 - **12e-26** et **12e-21** : « البيانات » doit désigner les justificatifs de zakat (« بيان » ailleurs dans l'application), mais peut se lire « les données ».
 - **12e-26** : « حسابه » désigne ici le calcul de zakat ; ne se confond-il pas avec le compte de l'utilisateur ?
-- **« Programmé »** se dit de trois façons : « مجدوَل » (12c-4-36), « مقرر » (12c-4-10) et, dans l'abonnement (lot 5), « مُبرمج ». Laquelle garder ?
-- **12c-4-48** : « إلغاء الحذف » annule la suppression. Est-ce clair, sachant que « إلغاء » sert aussi à résilier l'abonnement (12c-4-14) ?
-- **Effacer ou supprimer** : « محو » pour un client et pour la zakat, « حذف » pour une boutique. L'écart est voulu en français ; est-il naturel en arabe ? Les deux verbes se mêlent dans 12e-15 (« سيُحذف », alors que le bouton dit « محو »).
+- **« Programmé »** se dit de trois façons : « مجدوَل » (12c-4-36, 12c-5-31), « مقرر » (12c-4-10, 12c-5-10) et, dans l'abonnement (lot 5), « مُبرمج ». Laquelle garder ?
+- **12c-4-48** et **12c-5-14** : « إلغاء الحذف » annule la suppression. Est-ce clair, sachant que « إلغاء » sert aussi à résilier l'abonnement (12c-4-14) ?
+- **Effacer ou supprimer** : « محو » pour un client et pour la zakat, « حذف » pour une boutique ou un compte (et pour la zakat supprimée avec lui, 12c-5-21). L'écart est voulu en français ; est-il naturel en arabe ? Les deux verbes se mêlent dans 12e-15 (« سيُحذف », alors que le bouton dit « محو »).
 - **12c-4-22** : le propriétaire renonce à un temps payé, sans remboursement. « أتنازل » doit être sans équivoque, car cet accord est enregistré.
 
 ## Lot 12e : accord pour la zakat
@@ -251,3 +251,54 @@ Doutes relevés en préparant la liste, sans avis d'arabophone à ce jour.
 | 12c-4-58 | حذف المتجر مجدوَل: الدفع وتغيير الباقة معلّقان. لاستعادتهما، ألغوا الحذف. | Suppression de la boutique programmée : le paiement et les changements de formule sont suspendus. Pour les retrouver, annulez la suppression. | Paramètres › Abonnement, au-dessus des formules | `settings.subscription.lock_deletion` |
 | 12c-4-59 | حذف متجركم مجدوَل، لذلك هذا الإجراء معلّق. ألغوا الحذف لاستعادته. | La suppression de votre boutique est programmée : cette action est suspendue. Annulez la suppression pour la retrouver. | Paramètres › Abonnement, message après un refus | `settings.subscription.errors.deletion_pending`<br>`settings.subscription.change.errors.deletion_pending` |
 | 12c-4-60 | حذف المتجر مجدوَل: إضافة الأعضاء معلّقة. | La suppression de la boutique est programmée : l'ajout de membres est suspendu. | Paramètres › Équipe, sous « Ajouter un membre » ; aussi dans la fenêtre d'ajout | `team.errors.deletion_pending` |
+
+## Lot 12c-5 : supprimer mon compte
+
+### Mon profil, carte « Supprimer mon compte » (aussi sur l'écran « Accès suspendu »)
+
+| N° | Arabe | Sens en français | Où le voir | Clé |
+|---|---|---|---|---|
+| 12c-5-01 | حذف حسابي | Supprimer mon compte | Titre de la carte, et bouton qui ouvre la fenêtre | `profile.deletion.title`<br>`profile.deletion.open` |
+| 12c-5-02 | يُحذف حسابكم بعد 7 أيام من طلبكم. حتى ذلك الحين لا يتغير شيء ويمكنكم الإلغاء. بعدها يكون الحذف نهائيًا. | Votre compte est supprimé 7 jours après votre demande. D'ici là, rien ne change et vous pouvez annuler. Ensuite, la suppression est définitive. | Texte de la carte | `profile.deletion.description` |
+| 12c-5-03 | تعذّر تحميل حالة حسابكم. أعيدوا تحميل الصفحة. | L'état de votre compte n'a pas pu être chargé. Rechargez la page. | Carte, si le chargement échoue | `profile.deletion.load_failed` |
+| 12c-5-04 | أنتم مالك المتجر: يُحذف حسابكم معه. | Vous êtes propriétaire de votre boutique : votre compte est supprimé avec elle. | Carte, vue par un propriétaire | `profile.deletion.blocked.owner_account` |
+| 12c-5-05 | حذف متجري | Supprimer ma boutique | Même carte, lien vers la suppression de la boutique | `profile.deletion.owner_link` |
+| 12c-5-06 | لا يمكن حذف هذا الحساب من داخل التطبيق. راسلونا على support@mizan-commerce.com. | Ce compte ne peut pas être supprimé depuis l'application. Écrivez-nous à support@mizan-commerce.com. | Carte, compte d'administration de Mizan | `profile.deletion.blocked.staff_account` |
+| 12c-5-07 | حسابكم غير مرتبط بأي متجر. لحذفه، راسلونا على support@mizan-commerce.com من البريد الإلكتروني لحسابكم. | Votre compte n'est rattaché à aucune boutique. Pour le supprimer, écrivez-nous à support@mizan-commerce.com depuis l'adresse e-mail de votre compte. | Carte, compte retiré de sa boutique | `profile.deletion.blocked.no_shop` |
+| 12c-5-08 | الحذف من داخل التطبيق غير متاح بعد. لحذف حسابكم، راسلونا على support@mizan-commerce.com من البريد الإلكتروني لحسابكم. | La suppression n'est pas encore possible depuis l'application. Pour supprimer votre compte, écrivez-nous à support@mizan-commerce.com depuis l'adresse e-mail de votre compte. | Carte, tant que la suppression n'est pas ouverte dans l'application | `profile.deletion.blocked.disabled` |
+
+### Même carte, pendant les 7 jours
+
+| N° | Arabe | Sens en français | Où le voir | Clé |
+|---|---|---|---|---|
+| 12c-5-09 | سيُحذف حسابكم نهائيًا ابتداءً من {date}. | Votre compte sera supprimé définitivement à partir du {date}. | Avant l'échéance | `profile.deletion.pending.scheduled` |
+| 12c-5-10 | الحذف النهائي لحسابكم، الذي كان مقررًا في {date}، قد يتم في أي لحظة. | La suppression définitive de votre compte, prévue le {date}, peut avoir lieu à tout moment. | Échéance passée | `profile.deletion.pending.overdue` |
+| 12c-5-11 | جارٍ حذف حسابكم. | La suppression de votre compte est en cours. | Suppression commencée | `profile.deletion.pending.running` |
+| 12c-5-12 | حتى ذلك الحين، لا تتغير صلاحياتكم. يبقى بإمكان مالك المتجر تعديل صلاحياتكم أو إزالتكم من الفريق: طلبكم يظل قائمًا. | D'ici là, vos accès ne changent pas. Le propriétaire de la boutique peut toujours modifier vos droits ou vous retirer de l'équipe : votre demande reste valable. | Sous la date, en gris | `profile.deletion.pending.hint` |
+| 12c-5-13 | أصبحتم الآن مالك متجر: لن يتم هذا الحذف ما دمتم كذلك. | Vous êtes maintenant propriétaire d'une boutique : cette suppression n'aura pas lieu tant que vous l'êtes. | Sous la date, si le membre est devenu propriétaire entre-temps | `profile.deletion.pending.now_owner` |
+| 12c-5-14 | إلغاء الحذف | Annuler la suppression | Bouton | `profile.deletion.cancel_cta` |
+| 12c-5-15 | أُلغي الحذف. حسابكم محفوظ. | Suppression annulée. Votre compte est conservé. | Message après l'annulation | `profile.deletion.cancelled` |
+| 12c-5-16 | تعذّر إلغاء الحذف. أعيدوا المحاولة. | La suppression n'a pas pu être annulée. Réessayez. | Si l'annulation échoue | `profile.deletion.cancel_failed` |
+| 12c-5-17 | لم يعد بالإمكان إلغاء هذا الحذف، أو أنه أُلغي من قبل. | Cette suppression ne peut plus être annulée, ou l'a déjà été. | Annulation trop tardive ou déjà faite | `profile.deletion.nothing_to_cancel` |
+
+### Fenêtre de demande
+
+| N° | Arabe | Sens en français | Où le voir | Clé |
+|---|---|---|---|---|
+| 12c-5-18 | هل تريدون حذف حسابكم؟ | Supprimer votre compte ? | Titre | `profile.deletion.dialog_title` |
+| 12c-5-19 | سيُحذف نهائيًا بعد 7 أيام. يمكنكم الإلغاء حتى ذلك الحين. ستصلكم رسالة إلكترونية تؤكد طلبكم. | Il sera supprimé définitivement dans 7 jours. Vous pouvez annuler jusque-là. Un e-mail confirme votre demande. | Sous le titre | `profile.deletion.dialog_description` |
+| 12c-5-20 | لن تتمكنوا من تسجيل الدخول بعد ذلك، ولن تكونوا ضمن الفريق. | Vous ne pourrez plus vous connecter, et vous ne ferez plus partie de l'équipe. | Liste des conséquences | `profile.deletion.effects.access` |
+| 12c-5-21 | تُحذف بيانات الزكاة الخاصة بكم. | Vos données zakat sont supprimées. | Liste des conséquences | `profile.deletion.effects.zakat` |
+| 12c-5-22 | المبيعات والمستندات التي أدخلتموها تبقى للمتجر، دون ذكر اسمكم. | Les ventes et documents que vous avez saisis restent à la boutique, sans votre nom comme auteur. | Liste des conséquences | `profile.deletion.effects.kept` |
+| 12c-5-23 | يُبلَّغ مالك المتجر بعد إتمام الحذف، وليس قبله. | Le propriétaire de la boutique est prévenu une fois la suppression faite, pas avant. | Liste des conséquences | `profile.deletion.effects.owner` |
+| 12c-5-24 | كلمة المرور الخاصة بكم | Votre mot de passe | Champ | `profile.deletion.password` |
+| 12c-5-25 | الاحتفاظ بحسابي | Garder mon compte | Bouton | `profile.deletion.keep` |
+| 12c-5-26 | جدولة الحذف | Programmer la suppression | Bouton rouge | `profile.deletion.submit` |
+| 12c-5-27 | جارٍ الإرسال… | Envoi… | Bouton rouge, pendant l'envoi | `profile.deletion.submitting` |
+| 12c-5-28 | أدخلوا كلمة المرور. | Saisissez votre mot de passe. | Sous le champ, vide | `profile.deletion.errors.password_required` |
+| 12c-5-29 | كلمة المرور غير صحيحة. | Mot de passe incorrect. | Sous le champ, après un refus | `profile.deletion.errors.password_wrong` |
+| 12c-5-30 | لم يعد الحذف متاحًا من داخل التطبيق. | La suppression n'est plus possible depuis l'application. | Refus : suppression fermée entre-temps | `profile.deletion.errors.disabled` |
+| 12c-5-31 | حذف حسابكم مجدوَل بالفعل. | La suppression de votre compte est déjà programmée. | Refus : demande déjà faite | `profile.deletion.errors.in_progress` |
+| 12c-5-32 | لم يعد بالإمكان حذف هذا الحساب هنا. أعيدوا تحميل الصفحة. | Ce compte ne peut plus être supprimé ici. Rechargez la page. | Refus : devenu propriétaire, administrateur de Mizan ou sans boutique entre-temps | `profile.deletion.errors.not_here` |
+| 12c-5-33 | محاولات كثيرة جدًا، أعيدوا المحاولة لاحقًا. | Trop de tentatives, réessayez plus tard. | Refus : trop d'essais | `profile.deletion.errors.too_many_attempts` |
+| 12c-5-34 | تعذّر إرسال الطلب. أعيدوا المحاولة. | La demande n'a pas pu être envoyée. Réessayez. | Autre échec | `profile.deletion.errors.request_failed` |

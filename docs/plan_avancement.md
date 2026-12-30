@@ -672,7 +672,12 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       - E-mails au propriétaire (fr, sinon en) : demande, veille, annulation — migration `shops.0013`
       - Annulation alors que l'abonnement est déjà arrêté : annoncée par le bandeau, une fenêtre et l'e-mail ; compte rendu au support
       - Textes arabes à relire : docs/i18n/ar_a_relire_lot12.md (avec ceux des lots 12e, 12c-1 et 12c-2)
-    - [ ] 12c-5 : suppression de son compte par un membre non propriétaire (« Mon profil »), même délai
+    - [ ] 12c-5 : suppression de son compte par un membre non propriétaire (« Mon profil »), même délai — testé en local le 30/12/2026, **non déployé**
+      - Mot de passe redemandé, 7 jours annulables, même moteur, même interrupteur `SHOP_DELETION_ENABLED` et même service que la commande `delete_member_account` ; propriétaire renvoyé vers la suppression de sa boutique
+      - Membres suspendus : seules la lecture, la demande et l'annulation de cette suppression leur sont ouvertes (carte sur l'écran « Accès suspendu »)
+      - Pendant le délai, rien ne change pour le membre ; le propriétaire peut modifier ses droits ou le retirer, sans effet sur la demande
+      - À l'échéance, tout est relu : devenu propriétaire ou administrateur de Mizan, demande close et compte intact ; retiré de l'équipe, compte supprimé quand même
+      - E-mails (fr, sinon en) : demande, annulation, veille et fin au membre ; fin seulement au propriétaire, sans nommer le membre — migration `shops.0014`
     - [ ] 12c-6 : textes (politique §8 et §11, CGV §3, §8 et §14, FAQ), rgpd.md, déploiement (celery-beat à recréer, versionnage)
     - Décisions du 29/12/2026 :
       - Abonnement actif non résilié : suppression de la boutique bloquée, avec renvoi vers l'écran Abonnement. Abonnement déjà résilié, période payée en cours : demande acceptée si le propriétaire renonce expressément au temps restant, sans remboursement (CGV §11) ; l'arrêt chez Stripe se fait à l'échéance seulement
@@ -1250,5 +1255,5 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 - [ ] Liste « À corriger à part » de la passation du stock commun.
 - [ ] Zakat : le frontend ne réagit pas à un 403 zakat_consent_required en cours de session (retrait dans un autre onglet).
 - [ ] MemberFormSheet.tsx (430 lignes) : à découper.
-- [ ] Découper les fichiers de plus de 300 lignes signalés au 12c-4 (tailles au 30/12/2026) : `apps/shops/shop_deletion_run.py` (354), `apps/subscriptions/stripe_billing.py` (341), et les tests `apps/shops/test_shop_deletion.py` (690) et `apps/shops/test_shop_deletion_api.py` (351).
+- [ ] Découper les fichiers de plus de 300 lignes signalés aux 12c-4 et 12c-5 (tailles au 30/12/2026) : `apps/subscriptions/stripe_billing.py` (341), et les tests `apps/shops/test_shop_deletion.py` (690), `apps/accounts/test_account_deletion.py` (408) et `apps/shops/test_shop_deletion_api.py` (351). `apps/shops/shop_deletion_run.py` est repassé à 279 lignes au 12c-5.
 - [ ] Compose de dev : le backend attend PostgreSQL (healthcheck et `depends_on` avec `condition: service_healthy`).
