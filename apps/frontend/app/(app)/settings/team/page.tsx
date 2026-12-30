@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useMe } from '@/lib/hooks/useMe';
 import { useLimitGuard } from '@/lib/hooks/usePlanUsage';
+import { useDeletionPending } from '@/lib/hooks/useShopDeletion';
 import {
   useShopMembers,
   useDeleteShopMember,
@@ -34,6 +35,7 @@ function TeamContent() {
   const t = useTranslations('team');
   const [formMode, setFormMode] = useState<FormMode | null>(null);
   const memberGuard = useLimitGuard('members');
+  const deleting = useDeletionPending();
 
   return (
     <>
@@ -42,6 +44,7 @@ function TeamContent() {
         <section className="lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border lg:bg-card">
           <TeamMembersHeader action={
             <Button type="button" aria-label={t('add_member')} className="h-11 rounded-full px-3 lg:px-5 active:scale-[0.98]"
+              disabled={deleting} aria-describedby={deleting ? 'team-suspended' : undefined}
               onClick={(event) => {
                 memberGuard.onClick(event);
                 if (!event.defaultPrevented) setFormMode({ kind: 'create' });
@@ -50,6 +53,7 @@ function TeamContent() {
               <span className="hidden lg:inline">{t('add_member')}</span>
             </Button>
           } />
+          {deleting && <p id="team-suspended" className="mt-4 text-sm text-muted-foreground lg:mt-0 lg:px-5 lg:py-4">{t('errors.deletion_pending')}</p>}
           <MemberList onEdit={(member) => setFormMode({ kind: 'edit', member })} />
           <TeamAvailablePlaces />
         </section>

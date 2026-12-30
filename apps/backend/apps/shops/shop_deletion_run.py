@@ -17,7 +17,6 @@ import traceback
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Coalesce
@@ -25,7 +24,6 @@ from django.utils import timezone
 
 from apps.core.locks import session_lock
 from apps.core.wal_archiving import archiver_state
-from apps.subscriptions.models import Subscription
 from apps.subscriptions.stripe_closure import (
     ClosureRefused,
     ClosureUnavailable,
@@ -45,7 +43,7 @@ from .data_removal import (
     lock_shop,
 )
 from .models import DataRequest, Shop, ShopMember
-from .shop_deletion import deletions, move
+from .shop_deletion import deletions, is_enabled, move, stopped_at
 from .shop_deletion_checks import (
     DeletionPostponed,
     DeletionRefused,
@@ -63,6 +61,7 @@ from .shop_deletion_notices import (
     send_pending_notices,
     warn_support,
 )
+from .shop_deletion_owner import queue_reminders, send_owner_notices
 
 logger = logging.getLogger(__name__)
 
@@ -79,10 +78,6 @@ class _Superseded(Exception):
     """La demande n'est plus à ce worker (verrou perdu) : ne rien faire."""
 
 
-def is_enabled() -> bool:
-    return settings.SHOP_DELETION_ENABLED is True
-
-
 def run_deletions(now: datetime | None = None) -> int:
     """Un passage : demandes échues, fichiers restants, puis e-mails. Renvoie le
     nombre de boutiques supprimées. Interrupteur coupé, rien n'est supprimé."""
@@ -96,6 +91,8 @@ def run_deletions(now: datetime | None = None) -> int:
             _resume_cleaning(now)
             deleted = _run_due(now)
         _forget_contacts(now)
+        queue_reminders(now)
+        send_owner_notices()
         send_pending_notices()
         warn_support(now, enabled=is_enabled())
     return deleted
@@ -186,7 +183,7 @@ def _stop_subscription(request: DataRequest, now: datetime) -> None:
     """Dernière étape avant la suppression : plus aucun prélèvement possible."""
     to_stop = subscriptions_to_stop(request.shop_id, request.waived_until, now)
     stop_subscriptions(request.shop_id, to_stop, f'mizan-deletion-{request.pk}')
-    request.subscription_stopped_at = _stopped_at(request) or (
+    request.subscription_stopped_at = stopped_at(request) or (
         timezone.now() if to_stop else None
     )
     request.save(update_fields=['subscription_stopped_at'])
@@ -330,24 +327,12 @@ def _fail(request: DataRequest, code: str) -> None:
         error_code=code,
         finished_at=timezone.now(),
         postponed_since=None,
-        subscription_stopped_at=_stopped_at(request),
+        subscription_stopped_at=stopped_at(request),
         contact_email=owner.user.email if owner else '',
         contact_language=owner.user.language if owner else '',
         support_report_due=True,
     ):
         logger.warning('Suppression %s refusée : %s', request.pk, code)
-
-
-def _stopped_at(request: DataRequest) -> datetime | None:
-    """Arrêt chez Stripe, même si le worker est mort avant de le noter : le temps
-    payé court encore, mais la boutique n'a plus d'abonnement."""
-    if request.subscription_stopped_at or request.waived_until is None:
-        return request.subscription_stopped_at
-    ended = Subscription.objects.filter(
-        shop_id=request.shop_id, stripe_subscription_id=''
-    ).first()
-    early = ended and ended.cancelled_at and ended.cancelled_at < request.waived_until
-    return ended.cancelled_at if early else None
 
 
 def _forget_contacts(now: datetime) -> None:

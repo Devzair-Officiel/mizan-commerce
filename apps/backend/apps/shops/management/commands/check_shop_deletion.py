@@ -25,7 +25,7 @@ from apps.shops.shop_deletion_checks import (
     check_no_export,
     check_owner,
 )
-from apps.shops.shop_deletion_run import is_enabled
+from apps.shops.shop_deletion import is_enabled
 from apps.subscriptions.stripe_closure import (
     ClosureRefused,
     ClosureUnavailable,

@@ -212,6 +212,7 @@ REST_FRAMEWORK = {
         'billing_refresh': '30/hour',
         # Demande d'export des données (mots de passe refusés compris).
         'data_export': '10/hour',
+        'shop_deletion': '10/hour',
     },
     'EXCEPTION_HANDLER': 'apps.core.exceptions.api_exception_handler',
 }

@@ -39,6 +39,8 @@ interface StripePlanSummaryProps {
   subscription: Subscription;
   /** Formule en vigueur, lue dans la grille (montant selon le rythme). */
   plan: SubscriptionPlan | undefined;
+  /** Suppression de la boutique demandée : l'état reste affiché, sans aucune action. */
+  suspended: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ interface StripePlanSummaryProps {
  * portail de paiement ; bandeau de résiliation programmée (reprise), de paiement échoué ou de
  * changement de formule programmé (annulable ; il remplace la ligne de renouvellement).
  */
-export function StripePlanSummary({ subscription, plan }: StripePlanSummaryProps) {
+export function StripePlanSummary({ subscription, plan, suspended }: StripePlanSummaryProps) {
   const t = useTranslations('settings.subscription');
   const formatDate = useFormatDate();
   const formatMoney = useFormatMoney();
@@ -57,7 +59,7 @@ export function StripePlanSummary({ subscription, plan }: StripePlanSummaryProps
   const pastDue = subscription.status === 'past_due';
   const scheduled = subscription.cancel_at_period_end && !pastDue;
   const change = pastDue || scheduled ? null : subscription.scheduled_change;
-  const manage = subscription.can_manage;
+  const manage = subscription.can_manage && !suspended;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -76,10 +78,10 @@ export function StripePlanSummary({ subscription, plan }: StripePlanSummaryProps
         <BillingNotice kind="cancel_scheduled" text={t('cancel_scheduled', { date: date(subscription.current_period_end) })}
           action={manage ? { label: t('resume_cta'), onClick: keep, pending: resumeBusy } : undefined} />
       )}
-      {change && <ScheduledChangeNotice subscription={subscription} change={change} />}
+      {change && <ScheduledChangeNotice subscription={subscription} change={change} canUndo={manage} />}
       {pastDue && (
         <BillingNotice kind="past_due" text={t('past_due', { date: date(subscription.grace_ends_at) })}
-          hint={manage ? undefined : t('past_due_owner')}
+          hint={subscription.can_manage ? undefined : t('past_due_owner')}
           action={manage ? { label: t('past_due_cta'), onClick: openPortal, pending: portalBusy } : undefined} />
       )}
       {manage && !pastDue && subscription.has_billing_customer && (
@@ -89,7 +91,7 @@ export function StripePlanSummary({ subscription, plan }: StripePlanSummaryProps
           {t('portal_cta')}
         </Button>
       )}
-      {!manage && !pastDue && <p className="text-xs text-muted-foreground">{t('owner_only')}</p>}
+      {!subscription.can_manage && !pastDue && <p className="text-xs text-muted-foreground">{t('owner_only')}</p>}
       {error && <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">{t(`errors.${error}`)}</p>}
     </div>
   );

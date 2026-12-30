@@ -18,7 +18,7 @@ const LINKS = [
   { key: 'data', href: '/settings/data', icon: Download, ownerOnly: true },
 ] as const;
 
-/** Les mêmes destinations et les mêmes verrous sur desktop et mobile ; « Mes données » : propriétaire seul. */
+/** Les mêmes destinations et les mêmes verrous sur desktop et mobile ; « Données et confidentialité » : propriétaire seul. */
 export function useSettingsLinks() {
   const t = useTranslations('settings.navigation');
   const { can } = usePlanGating();
@@ -51,8 +51,7 @@ export function SettingsNavigation() {
       {links.map(({ href, icon: Icon, title, requiredPlan }) => (
         <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}
           className="flex min-h-11 flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[current=page]:bg-secondary aria-[current=page]:font-semibold aria-[current=page]:text-secondary-foreground">
-          <Icon className="size-4.5 shrink-0" aria-hidden />
-          <span>{title}</span>
+          <span className="flex min-w-0 items-center gap-2"><Icon className="size-4.5 shrink-0" aria-hidden />{title}</span>
           <span className="ms-auto"><SettingsPlanLock plan={requiredPlan} /></span>
         </Link>
       ))}

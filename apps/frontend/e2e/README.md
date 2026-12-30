@@ -13,6 +13,7 @@ docker compose run --rm e2e npm run audit:customer-form       # formulaire clien
 docker compose run --rm e2e npm run audit:customer-name       # nom complet des clients partout
 docker compose run --rm e2e npm run audit:customer-erase      # effacement d'un client (RGPD)
 docker compose run --rm e2e npm run audit:data-export         # « Télécharger mes données » (RGPD, API simulée)
+docker compose run --rm e2e npm run audit:shop-deletion       # « Supprimer ma boutique », bandeau et restrictions (RGPD, API simulée)
 docker compose run --rm e2e npm run audit:zakat               # zakat : accueil, réglages, assistant (choix, seuil, conflit, année prise), justificatif PDF, fiches Fondement au clavier
 docker compose run --rm e2e npm run audit:products-list       # liste Articles et services
 docker compose run --rm e2e npm run audit:product-form        # formulaire article
@@ -109,11 +110,16 @@ Code de sortie 0 = tout est conforme, 1 = au moins une vérification en échec (
   - effacement réel : retour à la liste, fiche introuvable, « Client supprimé » traduit dans la liste, le détail et la modification de sa commande, sans lien vers la fiche ;
   - la quantité de cette commande se modifie et s'enregistre encore, et la commande reste rattachée au client effacé ;
   - un client par configuration (l'effacement est définitif) ; sa commande est annulée à la fin.
-- `audit-data-export.mjs` — « Télécharger mes données » (Paramètres › Mes données), à 1440px et 360px, clair et sombre, français et arabe. API simulée : aucun export préparé, aucun e-mail, aucun mot de passe refusé compté sur le compte d'audit :
+- `audit-data-export.mjs` — « Télécharger mes données » (Paramètres › Données et confidentialité), à 1440px et 360px, clair et sombre, français et arabe. API simulée : aucun export préparé, aucun e-mail, aucun mot de passe refusé compté sur le compte d'audit :
   - fenêtre de demande : focus sur le mot de passe, champ obligatoire, refus 400, 409, 429 et 503 traduits, seul le mot de passe est envoyé ;
   - suivi : « en préparation » puis « prête » sans recharger la page, relecture arrêtée ensuite, fichiers manquants signalés, échec et expiration expliqués ;
   - téléchargement : lien demandé au clic seulement, page conservée ; archive expirée au moment du clic → état relu, bouton retiré ;
   - administrateur non propriétaire (profil simulé) : entrée absente des réglages, page « réservée au propriétaire », aucun appel à l'API.
+- `audit-shop-deletion.mjs` — « Supprimer ma boutique » (Paramètres › Données et confidentialité), à 1440px et 360px, clair et sombre, français et arabe. API simulée : aucune demande enregistrée, aucune boutique supprimée, aucun e-mail ; tout appel de suppression imprévu est coupé et fait échouer l'audit :
+  - interrupteur coupé → support@ ; abonnement en cours → lien vers Abonnement ; aucun bouton dans les deux cas ;
+  - fenêtre de demande : focus sur le titre, rien de coupé au bord, export proposé d'abord, renonciation obligatoire et à redonner si la date change, refus 400, 409, 429 et 503 traduits ;
+  - pendant le délai : un seul bandeau, sans annulation pour un administrateur ou un employé ; Abonnement et Équipe sans les actions suspendues, refus du serveur traduit ;
+  - annulation : échec, réussite même interrupteur coupé, suppression déjà commencée, abonnement déjà arrêté (bandeau, puis fenêtre avec support@).
 - `audit-products-list.mjs` — liste Articles et services à 1440px et 360px, clair et sombre, français et arabe :
   - 25 articles « Audit lot NN » (un tiers en rupture, un tiers en stock faible, un tiers en stock) créés une seule fois, réactivés au début et désactivés à la fin : la liste dépasse une page de 20 ;
   - desktop : titre et nombre total, 20 rangées et « 1 à 20 sur N », page 2 conforme à l'API, tri par l'en-tête « Prix » dans les deux sens (`aria-sort`), nombres du menu « Stock » égaux à `/products/facets/`, filtre appliqué puis retiré ;

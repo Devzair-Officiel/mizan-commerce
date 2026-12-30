@@ -14,13 +14,15 @@ import { notify } from '@/lib/notify';
 interface ScheduledChangeNoticeProps {
   subscription: Subscription;
   change: ScheduledChange;
+  /** Propriétaire, hors suppression de la boutique demandée. */
+  canUndo: boolean;
 }
 
 /**
  * « Passage à … le … » : changement de formule programmé en fin de période, annulable d'un geste
  * par le propriétaire (sans confirmation : la formule actuelle se renouvelle, rien n'est débité).
  */
-export function ScheduledChangeNotice({ subscription, change }: ScheduledChangeNoticeProps) {
+export function ScheduledChangeNotice({ subscription, change, canUndo }: ScheduledChangeNoticeProps) {
   const t = useTranslations('settings.subscription');
   const formatDate = useFormatDate();
   const label = usePlanLabel();
@@ -51,7 +53,7 @@ export function ScheduledChangeNotice({ subscription, change }: ScheduledChangeN
           date: at ? formatDate(at, { day: 'numeric', month: 'long', year: 'numeric' }) : '',
           current: label(subscription.effective_plan_code, subscription.billing_interval),
         })}
-        action={subscription.can_manage ? { label: t('change.cancel_cta'), onClick: undo, pending: cancel.isPending, variant: 'outline' } : undefined} />
+        action={canUndo ? { label: t('change.cancel_cta'), onClick: undo, pending: cancel.isPending, variant: 'outline' } : undefined} />
       {error && <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">{t(`change.errors.${error}`)}</p>}
     </div>
   );

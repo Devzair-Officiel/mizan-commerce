@@ -9,7 +9,7 @@ import type { PlanCode, Subscription, SubscriptionPlan } from '@/lib/hooks/useSu
 import { freeMonthsPerYear, RECOMMENDED_PLAN, type BillingPeriod } from '@/lib/plan-pricing';
 
 /** Pourquoi les CTA de la grille sont inactifs : membre non propriétaire, impayé ou résiliation à annuler d'abord. */
-export type PlanPickerLock = 'owner_only' | 'lock_past_due' | 'lock_cancel_scheduled';
+export type PlanPickerLock = 'owner_only' | 'lock_past_due' | 'lock_cancel_scheduled' | 'lock_deletion';
 
 interface PlanPickerProps {
   plans: SubscriptionPlan[];

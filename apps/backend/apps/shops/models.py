@@ -195,6 +195,11 @@ class DataRequest(models.Model):
         CLEANING = 'cleaning', 'Fichiers en cours de suppression'
         CANCELLED = 'cancelled', 'Annulée'
 
+    class Notice(models.TextChoices):
+        REQUESTED = 'requested', 'Demande enregistrée'
+        REMINDER = 'reminder', 'Rappel de la veille'
+        CANCELLED = 'cancelled', 'Demande annulée'
+
     ACTIVE = (Status.PENDING, Status.RUNNING)
     DELETION_ACTIVE = (Status.SCHEDULED, Status.RUNNING, Status.CLEANING)
 
@@ -235,6 +240,9 @@ class DataRequest(models.Model):
     # Premier report d'une série : au bout de 24 h, le support est prévenu.
     postponed_since = models.DateTimeField(null=True, blank=True)
     support_alerted_at = models.DateTimeField(null=True, blank=True)
+    # E-mail à envoyer au propriétaire tant que la boutique existe, vidé à l'envoi.
+    notice_due = models.CharField(max_length=10, choices=Notice.choices, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
     # Heure de PostgreSQL juste avant la première suppression : point de
     # restauration.
     deleted_at = models.DateTimeField(null=True, blank=True)
