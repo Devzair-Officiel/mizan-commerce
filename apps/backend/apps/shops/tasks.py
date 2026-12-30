@@ -2,6 +2,8 @@
 
 from celery import shared_task
 
+from apps.accounts.account_deletion_notices import send_account_notices
+
 from . import data_requests, shop_deletion_owner, shop_deletion_run
 
 # Durée maximale d'un export ou d'un passage de suppression : à 30 min, arrêt propre
@@ -40,12 +42,13 @@ def purge_data_requests() -> int:
 
 @shared_task(soft_time_limit=SOFT_TIME_LIMIT, time_limit=TIME_LIMIT)
 def run_shop_deletions() -> int:
-    """Toutes les 15 minutes : boutiques dont le délai de 7 jours est écoulé,
-    fichiers restants, e-mails. Tuée en route, tout est repris au passage suivant."""
+    """Toutes les 15 minutes : comptes et boutiques dont le délai de 7 jours est
+    écoulé, fichiers restants, e-mails. Tuée en route, tout est repris au passage
+    suivant."""
     return shop_deletion_run.run_deletions()
 
 
 @shared_task(soft_time_limit=SOFT_TIME_LIMIT, time_limit=TIME_LIMIT)
 def send_shop_deletion_notices() -> int:
     """Juste après une demande ou une annulation ; sinon, `run_shop_deletions`."""
-    return shop_deletion_owner.send_owner_notices()
+    return shop_deletion_owner.send_owner_notices() + send_account_notices()

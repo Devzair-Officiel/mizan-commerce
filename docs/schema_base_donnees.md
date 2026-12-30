@@ -1533,16 +1533,16 @@ Export de l'activité d'un client (URS-104, proposée) : une ligne `customer_act
 
 ### `data_requests`
 
-Demandes RGPD faites depuis les Paramètres (lot 12c ; migrations `shops.0011` à `shops.0013`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni contenu ; une seule adresse, provisoire (`contact_email`). Purgée à 5 ans, sauf une suppression encore active.
+Demandes RGPD faites depuis les Paramètres ou « Mon profil » (lot 12c ; migrations `shops.0011` à `shops.0014`). Sans clé étrangère : la ligne survit à la suppression de la boutique et du compte. Ni nom, ni contenu ; une seule adresse, provisoire (`contact_email`). Purgée à 5 ans, sauf une suppression encore active.
 
 | Champ | Type | Contraintes | Description |
 |---|---|---|---|
 | id | UUID | PK | |
-| kind | VARCHAR(20) | NOT NULL | `export` (12c-2), `shop_deletion` (12c-3), `account_deletion` (réservé à 12c-5) |
-| shop_id | UUID | NOT NULL (sans FK) | Boutique concernée |
-| requester_id | UUID | NOT NULL (sans FK) | Compte demandeur, seul à pouvoir télécharger l'archive tant qu'il est propriétaire |
-| status | VARCHAR(10) | NOT NULL, DEFAULT 'pending' | Export : `pending`, `running`, `completed`, `failed`, `expired` (archive échue ou remplacée). Suppression : `scheduled` (délai en cours, ou reportée), `running` (contrôles, boutique intacte), `cleaning` (lignes supprimées, fichiers en cours), `completed`, `failed` (refus définitif, boutique intacte), `cancelled` |
-| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | Code court, jamais un message d'exception ; listes dans `docs/exploitation/rgpd.md` (§4 pour un export, §5 pour une suppression) |
+| kind | VARCHAR(20) | NOT NULL | `export` (12c-2), `shop_deletion` (12c-3), `account_deletion` (12c-5) |
+| shop_id | UUID | NOT NULL (sans FK) | Boutique concernée ; pour un compte, celle du membre à la demande, puis celle qu'il quitte à la suppression |
+| requester_id | UUID | NOT NULL (sans FK) | Compte demandeur, seul à pouvoir télécharger l'archive tant qu'il est propriétaire ; pour `account_deletion`, le compte à supprimer |
+| status | VARCHAR(10) | NOT NULL, DEFAULT 'pending' | Export : `pending`, `running`, `completed`, `failed`, `expired` (archive échue ou remplacée). Suppression : `scheduled` (délai en cours, ou reportée), `running` (contrôles, boutique ou compte intact), `cleaning` (boutique seulement : lignes supprimées, fichiers en cours), `completed`, `failed` (refus définitif, boutique ou compte intact), `cancelled` |
+| error_code | VARCHAR(40) | NOT NULL, DEFAULT '' | Code court, jamais un message d'exception ; listes dans `docs/exploitation/rgpd.md` (§4 pour un export, §5 pour une boutique, §7 pour un compte) |
 | created_at | TIMESTAMPTZ | NOT NULL | |
 | started_at, finished_at | TIMESTAMPTZ | | |
 | expires_at | TIMESTAMPTZ | | Échéance de l'archive (48 h) |
@@ -1559,13 +1559,13 @@ Demandes RGPD faites depuis les Paramètres (lot 12c ; migrations `shops.0011` �
 | support_alerted_at | TIMESTAMPTZ | | Dernière alerte au support (une par 24 h au plus, toutes demandes confondues) |
 | deleted_at | TIMESTAMPTZ | | Heure de PostgreSQL juste avant la première ligne supprimée : point de restauration |
 | page_ids | JSONB | NOT NULL, DEFAULT '[]' | Ids des pages publiques supprimées, seul moyen de retrouver leurs fichiers |
-| contact_email | VARCHAR(254) | NOT NULL, DEFAULT '' | Propriétaire à prévenir de l'issue ; vidé dès l'envoi, au plus tard après 7 jours |
+| contact_email | VARCHAR(254) | NOT NULL, DEFAULT '' | Demandeur à prévenir de l'issue ; vidé dès l'envoi, au plus tard après 7 jours |
 | contact_language | VARCHAR(10) | NOT NULL, DEFAULT '' | Langue de cet e-mail, vidée en même temps |
 | support_report_due | BOOLEAN | NOT NULL, DEFAULT FALSE | Compte rendu au support pas encore envoyé |
-| notice_due | VARCHAR(10) | NOT NULL, DEFAULT '' | E-mail à envoyer au propriétaire tant que la boutique existe : `requested`, `reminder` ou `cancelled` ; vidé à l'envoi |
+| notice_due | VARCHAR(10) | NOT NULL, DEFAULT '' | E-mail à envoyer : `requested`, `reminder` ou `cancelled` au demandeur, avant la suppression ; `owner` au propriétaire de la boutique, une fois le compte d'un membre supprimé ; vidé à l'envoi |
 | reminded_at | TIMESTAMPTZ | | Rappel de la veille mis en file (un seul par demande) |
 
-**Contraintes** : `unique_active_export_per_shop`, un seul export `pending` ou `running` par boutique ; `unique_active_deletion_per_shop`, une seule suppression `scheduled`, `running` ou `cleaning` par boutique. **Index** : `(shop_id, kind, created_at DESC)`, `(kind, status, created_at)`.
+**Contraintes** : `unique_active_export_per_shop`, un seul export `pending` ou `running` par boutique ; `unique_active_deletion_per_shop`, une seule suppression `scheduled`, `running` ou `cleaning` par boutique ; `unique_active_account_deletion`, la même règle par compte (`requester_id`). **Index** : `(shop_id, kind, created_at DESC)`, `(kind, status, created_at)`.
 
 ---
 

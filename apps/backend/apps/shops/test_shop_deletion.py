@@ -79,7 +79,7 @@ class DeletionMixin:
             'apps.subscriptions.stripe_closure.get_client': lambda: self.stripe,
             'apps.subscriptions.stripe_billing.get_client': lambda: self.stripe,
             f'apps.shops.shop_deletion_checks.{state}': lambda: self.archiver,
-            f'apps.shops.shop_deletion_run.{state}': lambda: self.archiver,
+            f'apps.shops.deletion_engine.{state}': lambda: self.archiver,
         }.items():
             patcher = mock.patch(target, value)
             patcher.start()
@@ -609,7 +609,7 @@ class NoticeTest(DeletionMixin, TestCase):
 
     def test_owner_notice_is_retried_then_forgotten_after_seven_days(self) -> None:
         request = self._due(self.data)
-        target = 'apps.shops.shop_deletion_notices.EmailMessage.send'
+        target = 'apps.shops.deletion_mail.EmailMessage.send'
         with (
             mock.patch(target, side_effect=OSError(self.owner.email)),
             self.assertLogs('apps.shops', 'WARNING') as logs,
@@ -641,7 +641,7 @@ class NoticeTest(DeletionMixin, TestCase):
 
     def test_failed_alert_is_retried(self) -> None:
         self._due(self.data)
-        target = 'apps.shops.shop_deletion_notices.EmailMessage.send'
+        target = 'apps.shops.deletion_mail.EmailMessage.send'
         with override_settings(SHOP_DELETION_ENABLED=False):
             with mock.patch(target, side_effect=OSError):
                 run_deletions()

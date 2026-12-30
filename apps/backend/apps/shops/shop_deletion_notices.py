@@ -10,25 +10,20 @@ base ; celle du propriétaire l'est le temps de l'envoi (`contact_email`), rées
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.core.mail import EmailMessage, get_connection
 from django.db.models import Max, Q
 
 from apps.accounts.models import User
 
+from .deletion_engine import all_deletions
+from .deletion_mail import FALLBACK_LANGUAGE, send_email, send_outcomes, utc
 from .models import DataRequest
 from .shop_deletion import deletions
 
-logger = logging.getLogger(__name__)
-
 Status = DataRequest.Status
-FALLBACK_LANGUAGE = 'en'
-SMTP_TIMEOUT = 30
 ALERT_INTERVAL = timedelta(hours=24)
 # Au-delà, un report ou un nettoyage ne se règle plus tout seul.
 STUCK_AFTER = timedelta(hours=24)
@@ -144,14 +139,7 @@ def notify_members(request: DataRequest, members: list[Recipient]) -> None:
 
 def send_pending_notices() -> None:
     """Messages pas encore partis : propriétaire, puis compte rendu au support."""
-    for request in deletions().exclude(contact_email=''):
-        if _notify_owner(request):
-            deletions().filter(pk=request.pk).update(
-                contact_email='', contact_language=''
-            )
-    for request in deletions().filter(support_report_due=True):
-        if send_email(settings.SUPPORT_EMAIL, *support_report(request), request.pk):
-            deletions().filter(pk=request.pk).update(support_report_due=False)
+    send_outcomes(deletions(), _notify_owner, support_report)
 
 
 def _notify_owner(request: DataRequest) -> bool:
@@ -201,25 +189,25 @@ def support_report(request: DataRequest) -> tuple[str, str]:
         'Type : suppression de boutique, demandée depuis les Paramètres',
         f'Résultat : {outcome}',
         f'Boutique : {request.shop_id}',
-        f'Demande : {request.pk}, faite le {_utc(request.created_at)}',
+        f'Demande : {request.pk}, faite le {utc(request.created_at)}',
     ]
     if done:
         pages = ', '.join(request.page_ids) or 'aucune'
         lines += [
-            f'Supprimée le : {_utc(request.deleted_at)} (point de restauration)',
+            f'Supprimée le : {utc(request.deleted_at)} (point de restauration)',
             f'Lignes : {request.row_count} ; fichiers : {request.file_count}',
             f'Pages publiques : {pages}',
         ]
     elif cancelled:
-        lines.append(f'Annulée le : {_utc(request.finished_at)}')
+        lines.append(f'Annulée le : {utc(request.finished_at)}')
     else:
         lines += [
-            f'Refusée le : {_utc(request.finished_at)}',
+            f'Refusée le : {utc(request.finished_at)}',
             f'Code : {request.error_code}',
         ]
     lines.append(
         f'Abonnement Stripe arrêté par la suppression : '
-        f'{_utc(stopped) if stopped else "non"}'
+        f'{utc(stopped) if stopped else "non"}'
     )
     if stopped and not done:
         lines += [
@@ -239,11 +227,11 @@ def warn_support(now: datetime, *, enabled: bool) -> bool:
     )
     if not enabled:
         blocked |= Q(status=Status.SCHEDULED, due_at__lte=now)
-    stuck = list(deletions().filter(blocked).order_by('due_at'))
-    last = deletions().aggregate(last=Max('support_alerted_at'))['last']
+    stuck = list(all_deletions().filter(blocked).order_by('due_at'))
+    last = all_deletions().aggregate(last=Max('support_alerted_at'))['last']
     if not stuck or (last is not None and last > now - ALERT_INTERVAL):
         return False
-    rows = deletions().filter(pk__in=[request.pk for request in stuck])
+    rows = all_deletions().filter(pk__in=[request.pk for request in stuck])
     # Noté avant l'envoi : un worker tué ici saute un jour, sans doubler l'alerte.
     rows.update(support_alerted_at=now)
     sent = send_email(settings.SUPPORT_EMAIL, *_alert(stuck, enabled), stuck[0].pk)
@@ -253,7 +241,7 @@ def warn_support(now: datetime, *, enabled: bool) -> bool:
 
 
 def _alert(stuck: list[DataRequest], enabled: bool) -> tuple[str, str]:
-    lines = ['Suppressions de boutique qui n’avancent pas (rgpd.md, §5) :', '']
+    lines = ['Suppressions qui n’avancent pas (rgpd.md, §5 et §7) :', '']
     if not enabled:
         lines[:0] = [
             "L'interrupteur SHOP_DELETION_ENABLED est coupé : aucune suppression "
@@ -267,30 +255,7 @@ def _alert(stuck: list[DataRequest], enabled: bool) -> tuple[str, str]:
             else f'reportée, code {request.error_code or "-"}'
         )
         lines.append(
-            f'- demande {request.pk}, boutique {request.shop_id}, échue le '
-            f'{_utc(request.due_at)} : {state}'
+            f'- {request.get_kind_display()} : demande {request.pk}, boutique '
+            f'{request.shop_id}, échue le {utc(request.due_at)} : {state}'
         )
-    return '[Mizan] Suppressions de boutique en attente', '\n'.join(lines) + '\n'
-
-
-def _utc(moment: datetime) -> str:
-    """Forme attendue par `restore.sh --time`, qui refuse les fractions : à la
-    seconde, arrondie vers le bas, donc avant la suppression."""
-    return moment.astimezone(UTC).strftime('%Y-%m-%d %H:%M:%S+00:00')
-
-
-def send_email(to: str, subject: str, body: str, request_id: UUID) -> bool:
-    """Un échec est journalisé sans adresse ni contenu."""
-    try:
-        EmailMessage(
-            subject=subject,
-            body=body,
-            to=[to],
-            connection=get_connection(timeout=SMTP_TIMEOUT),
-        ).send()
-    except Exception as exc:
-        logger.warning(
-            'Suppression %s : e-mail non envoyé (%s)', request_id, type(exc).__name__
-        )
-        return False
-    return True
+    return '[Mizan] Suppressions en attente', '\n'.join(lines) + '\n'

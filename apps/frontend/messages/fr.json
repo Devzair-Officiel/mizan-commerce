@@ -3565,7 +3565,52 @@
     "change_password": "Modifier le mot de passe",
     "subtitle": "Vos informations personnelles et votre mot de passe",
     "info_description": "Vos coordonnées personnelles.",
-    "password_description": "Choisissez un mot de passe d’au moins 8 caractères."
+    "password_description": "Choisissez un mot de passe d’au moins 8 caractères.",
+    "deletion": {
+      "title": "Supprimer mon compte",
+      "description": "Votre compte est supprimé 7 jours après votre demande. D'ici là, rien ne change et vous pouvez annuler. Ensuite, la suppression est définitive.",
+      "open": "Supprimer mon compte",
+      "load_failed": "L'état de votre compte n'a pas pu être chargé. Rechargez la page.",
+      "blocked": {
+        "owner_account": "Vous êtes propriétaire de votre boutique : votre compte est supprimé avec elle.",
+        "staff_account": "Ce compte ne peut pas être supprimé depuis l'application. Écrivez-nous à <mail></mail>.",
+        "no_shop": "Votre compte n'est rattaché à aucune boutique. Pour le supprimer, écrivez-nous à <mail></mail> depuis l'adresse e-mail de votre compte.",
+        "disabled": "La suppression n'est pas encore possible depuis l'application. Pour supprimer votre compte, écrivez-nous à <mail></mail> depuis l'adresse e-mail de votre compte."
+      },
+      "owner_link": "Supprimer ma boutique",
+      "pending": {
+        "scheduled": "Votre compte sera supprimé définitivement à partir du {date}.",
+        "overdue": "La suppression définitive de votre compte, prévue le {date}, peut avoir lieu à tout moment.",
+        "running": "La suppression de votre compte est en cours.",
+        "hint": "D'ici là, vos accès ne changent pas. Le propriétaire de la boutique peut toujours modifier vos droits ou vous retirer de l'équipe : votre demande reste valable.",
+        "now_owner": "Vous êtes maintenant propriétaire d'une boutique : cette suppression n'aura pas lieu tant que vous l'êtes."
+      },
+      "cancel_cta": "Annuler la suppression",
+      "cancelled": "Suppression annulée. Votre compte est conservé.",
+      "cancel_failed": "La suppression n'a pas pu être annulée. Réessayez.",
+      "nothing_to_cancel": "Cette suppression ne peut plus être annulée, ou l'a déjà été.",
+      "dialog_title": "Supprimer votre compte ?",
+      "dialog_description": "Il sera supprimé définitivement dans 7 jours. Vous pouvez annuler jusque-là. Un e-mail confirme votre demande.",
+      "effects": {
+        "access": "Vous ne pourrez plus vous connecter, et vous ne ferez plus partie de l'équipe.",
+        "zakat": "Vos données zakat sont supprimées.",
+        "kept": "Les ventes et documents que vous avez saisis restent à la boutique, sans votre nom comme auteur.",
+        "owner": "Le propriétaire de la boutique est prévenu une fois la suppression faite, pas avant."
+      },
+      "password": "Votre mot de passe",
+      "keep": "Garder mon compte",
+      "submit": "Programmer la suppression",
+      "submitting": "Envoi…",
+      "errors": {
+        "password_required": "Saisissez votre mot de passe.",
+        "password_wrong": "Mot de passe incorrect.",
+        "disabled": "La suppression n'est plus possible depuis l'application.",
+        "in_progress": "La suppression de votre compte est déjà programmée.",
+        "not_here": "Ce compte ne peut plus être supprimé ici. Rechargez la page.",
+        "too_many_attempts": "Trop de tentatives, réessayez plus tard.",
+        "request_failed": "La demande n'a pas pu être envoyée. Réessayez."
+      }
+    }
   },
   "invoices": {
     "payment": "{state, select, paid {Payée} partial {Partiel — {amount}} cancelled {Annulée} credited {Créditée} other {Non payée}}",

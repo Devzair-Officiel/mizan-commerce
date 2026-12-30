@@ -4,7 +4,9 @@ Une boutique qui quitte Boutique garde ses employés et ses admins, mais ils ne
 peuvent plus rien faire : chaque requête authentifiée est refusée avec le code
 `staff_suspended_plan`, quelle que soit la vue. La connexion (`/auth/login/`) et le
 rafraîchissement du jeton n'authentifient pas : ils réussissent, et l'app affiche
-l'écran « Accès suspendu » à la première requête refusée.
+l'écran « Accès suspendu » à la première requête refusée. Seule exception : la
+suppression de son propre compte (`accounts.account_deletion_views`), sur JWT
+standard ; `test_account_deletion_api` vérifie qu'aucune autre route n'est ouverte.
 """
 
 from __future__ import annotations

@@ -129,7 +129,7 @@ def test_account_turned_owner_meanwhile_is_refused_cleanly(
     user, shop = ctx['user'], ctx['shops'][1]
     ShopMember.objects.filter(user=user, shop=shop).update(role=ShopMember.ROLE_OWNER)
     with (
-        mock.patch('apps.accounts.account_removal._check'),
+        mock.patch('apps.accounts.account_removal.check_removable'),
         pytest.raises(CommandError, match=f'{shop.pk} : sa suppression'),
     ):
         call_command(

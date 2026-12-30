@@ -187,6 +187,26 @@ async function checkRace(page, state, label, locale) {
     `${label} : ajout refusé par le serveur, message traduit`);
 }
 
+/** Demande faite dans un autre onglet : la fenêtre se ferme, et ne se rouvre pas après l'annulation. */
+async function checkElsewhere(page, state, label, locale) {
+  const t = (key) => msg(locale, `settings.data.deletion.${key}`);
+  Object.assign(state, { enabled: true, deletion: null, cancelRefusal: null, subscription: { blocked: false, paid_until: null } });
+  await settingsGoto(page, PAGE);
+  await visibleButton(page, t('open')).click();
+  const dialog = page.getByRole('dialog').filter({ hasText: t('dialog_title') });
+  await dialog.locator('input[name=shop_name]').fill('Boutique audit');
+  await dialog.locator('input[name=password]').fill(PASSWORD);
+  state.refusal = refusal(409, { code: 'deletion_in_progress' });
+  state.deletion = deletion();
+  await dialog.getByRole('button', { name: t('submit'), exact: true }).click();
+  report.check(await shown(page.locator('[data-deletion-block=pending]')) && await page.getByRole('dialog').count() === 0,
+    `${label} : déjà demandée ailleurs, fenêtre fermée, demande affichée`);
+  state.refusal = null;
+  await page.locator(BANNER).getByRole('button', { name: msg(locale, 'layout.deletion.cancel_cta'), exact: true }).click();
+  await page.locator('[data-deletion-block=pending]').waitFor({ state: 'detached' });
+  report.check(!(await shown(dialog, 1000)) && await shown(visibleButton(page, t('open'))), `${label} : annulée, la fenêtre ne se rouvre pas`);
+}
+
 const browser = await launch();
 try {
   for (const viewport of VIEWPORTS) {
@@ -216,6 +236,7 @@ try {
         await checkMembers(page, setPalette, label, locale);
         await checkCancel(page, state, label, locale, shot);
         await checkRace(page, state, label, locale);
+        await checkElsewhere(page, state, label, locale);
       } catch (error) {
         report.check(false, `${label} : parcours interrompu — ${error.message.split('\n')[0]}`);
       } finally {
