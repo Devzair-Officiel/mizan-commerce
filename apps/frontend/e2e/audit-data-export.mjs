@@ -1,5 +1,5 @@
 /**
- * Audit de « Télécharger mes données » (Paramètres › Mes données), à 1440px et 360px, clair et
+ * Audit de « Télécharger mes données » (Paramètres › Données et confidentialité), à 1440px et 360px, clair et
  * sombre, français et arabe. L'API est simulée : aucun export préparé, aucun e-mail envoyé, aucun
  * mot de passe refusé compté sur le compte d'audit. Demande (erreurs 400, 409, 429, 503), suivi
  * relu sans recharger la page, archive prête, incomplète, expirée ou en échec, téléchargement par
@@ -128,7 +128,7 @@ async function checkAdmin(page, state, setPalette, label, locale) {
     `${label} : administrateur, page réservée au propriétaire, aucun appel`);
   await settingsGoto(page, '/settings');
   report.check(await page.locator('a[href="/settings/subscription"]').count() > 0 && await page.locator('a[href="/settings/data"]').count() === 0,
-    `${label} : administrateur, « Mes données » absente des réglages`);
+    `${label} : administrateur, « Données et confidentialité » absente des réglages`);
   setPalette({});
 }
 

@@ -9,6 +9,10 @@ l'identifiant client Stripe, posé ici sous condition SQL. Toute erreur Stripe
 devient `PaymentProviderError` ; le journal ne garde que le type d'erreur et le
 code Stripe, jamais le message brut. Les URL de retour viennent uniquement de
 `settings.FRONTEND_URL`.
+
+Suppression de la boutique programmée : paiement, reprise, changement de formule
+et portail (il permet de reprendre un abonnement) sont refusés ; la résiliation et
+l'actualisation restent possibles (`shops.deletion_guard`).
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ import stripe
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+
+from apps.shops.deletion_guard import suspended_during_deletion
 
 from .exceptions import (
     AlreadySubscribed,
@@ -192,6 +198,7 @@ def _checkout_params(
     }
 
 
+@suspended_during_deletion
 def create_checkout_session(
     shop: Shop, owner: User, plan_code: str, interval: str,
 ) -> str:
@@ -208,6 +215,7 @@ def create_checkout_session(
     return session.url
 
 
+@suspended_during_deletion
 def create_portal_session(shop: Shop) -> str:
     """Portail client Stripe (moyen de paiement, factures) ; renvoie son URL."""
     client = _client()
@@ -276,6 +284,7 @@ def _resume_params(remote: Any) -> dict[str, Any] | None:
     return None
 
 
+@suspended_during_deletion
 def resume_subscription(shop: Shop) -> Subscription:
     """Annule une résiliation programmée ; refusé si rien n'est programmé."""
     client = _client()
@@ -318,6 +327,7 @@ def refresh_subscription(shop: Shop) -> Subscription:
     return _subscription_of(shop)
 
 
+@suspended_during_deletion
 def change_plan(shop: Shop, plan_code: str) -> Subscription:
     """POST /change/ avec `plan_code` : seul le retour sur Découverte passe ici.
 

@@ -12,6 +12,7 @@ import type { BillingInterval, PlanCode, Subscription } from '@/lib/hooks/useSub
 /** Messages traduits des erreurs de facturation (`settings.subscription.errors.{clé}`). */
 export type BillingErrorKey =
   | 'already_subscribed' | 'unavailable' | 'throttled'
+  | 'deletion_pending' | 'shop_busy'
   | 'checkout_failed' | 'portal_failed' | 'cancel_failed' | 'resume_failed';
 
 /** Code stable renvoyé par le serveur (`BillingError` : `{detail, code}`) ; jamais le message brut. */
@@ -25,6 +26,8 @@ const CODE_KEYS: Partial<Record<string, BillingErrorKey>> = {
   already_subscribed: 'already_subscribed',
   billing_disabled: 'unavailable',
   catalog_not_synced: 'unavailable',
+  shop_deletion_pending: 'deletion_pending',
+  shop_busy: 'shop_busy',
 };
 
 /** Erreur → clé de traduction : code connu, sinon statut (503 indisponible, 429 sans code), sinon `fallback`. */
@@ -145,7 +148,7 @@ export function amountChangedPreview(error: unknown): PlanChangePreview | null {
 export type PlanChangeErrorKey =
   | 'payment_failed' | 'change_not_supported' | 'payment_overdue' | 'cancellation_scheduled'
   | 'no_change' | 'use_checkout' | 'nothing_scheduled' | 'unavailable' | 'owner_only' | 'throttled'
-  | 'change_failed' | 'cancel_change_failed';
+  | 'deletion_pending' | 'shop_busy' | 'change_failed' | 'cancel_change_failed';
 
 const PLAN_CHANGE_CODES: Partial<Record<string, PlanChangeErrorKey>> = {
   payment_failed: 'payment_failed',
@@ -158,6 +161,8 @@ const PLAN_CHANGE_CODES: Partial<Record<string, PlanChangeErrorKey>> = {
   nothing_scheduled: 'nothing_scheduled',
   billing_disabled: 'unavailable',
   catalog_not_synced: 'unavailable',
+  shop_deletion_pending: 'deletion_pending',
+  shop_busy: 'shop_busy',
 };
 
 const PLAN_CHANGE_STATUSES: Partial<Record<number, PlanChangeErrorKey>> = { 403: 'owner_only', 429: 'throttled', 503: 'unavailable' };

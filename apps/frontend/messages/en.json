@@ -231,6 +231,25 @@
       "trial_end": "Your free trial ends on {date} at {time}.",
       "trial_end_cta": "Choose a plan",
       "dismiss": "Dismiss"
+    },
+    "deletion": {
+      "scheduled": "This shop will be permanently deleted from {date}.",
+      "overdue": "The permanent deletion of this shop, planned for {date}, can happen at any time.",
+      "running": "This shop is being deleted.",
+      "owner_cancels": "Only the shop owner can cancel.",
+      "subscription_stopped": "Your paid subscription has already been stopped: cancelling keeps your shop but does not restore it.",
+      "cancel_cta": "Cancel deletion",
+      "cancelled": "Deletion cancelled. Your shop is kept.",
+      "cancel_failed": "The deletion could not be cancelled. Please try again.",
+      "nothing_to_cancel": "This deletion can no longer be cancelled, or already has been.",
+      "stopped": {
+        "title": "Deletion cancelled",
+        "kept": "Your shop is kept. No data was deleted.",
+        "subscription": "Your paid subscription, however, had already been stopped to prepare the deletion. You will not be charged again, and your shop is now on the Discovery plan.",
+        "paid_time": "Before paying again, write to us at <mail></mail> about the time you had already paid for.",
+        "plans": "See the plans",
+        "close": "Got it"
+      }
     }
   },
   "dashboard": {
@@ -1797,7 +1816,9 @@
     "errors": {
       "create_error": "Could not create this member. Check the email and password.",
       "update_error": "Could not save these changes.",
-      "delete_error": "Could not remove this member."
+      "delete_error": "Could not remove this member.",
+      "deletion_pending": "The shop is scheduled for deletion: adding members is suspended.",
+      "shop_busy": "Another action is in progress on your shop. Please try again in a moment."
     },
     "readonly_title": "Current members",
     "readonly_note": "Without the Boutique plan, these members can no longer sign in. Their accounts and access are kept.",
@@ -1990,7 +2011,7 @@
       "subscription_subtitle": "Plan, trial and cancellation",
       "invoices": "Invoices",
       "invoices_subtitle": "Appearance, legal notices and payment",
-      "data": "My data",
+      "data": "Data and privacy",
       "data_subtitle": "Download a copy of your data"
     },
     "messages": {
@@ -2130,6 +2151,7 @@
       "owner_only": "Only the shop owner can change the subscription.",
       "lock_past_due": "Settle the last payment first.",
       "lock_cancel_scheduled": "Undo the cancellation first.",
+      "lock_deletion": "Shop deletion scheduled: payments and plan changes are suspended. Cancel the deletion to get them back.",
       "renewal_line": "Next renewal on {date} · {amount}",
       "portal_cta": "Manage payment and invoices",
       "cancel_scheduled": "Cancellation scheduled: you keep full access until {date}, then your shop moves to Discovery. Your data is kept.",
@@ -2148,7 +2170,9 @@
         "checkout_failed": "Something went wrong; no payment was made.",
         "portal_failed": "Unable to open the payment page right now. Please try again later.",
         "cancel_failed": "Unable to cancel right now. Please try again later.",
-        "resume_failed": "Unable to keep your subscription right now. Please try again later."
+        "resume_failed": "Unable to keep your subscription right now. Please try again later.",
+        "deletion_pending": "Your shop is scheduled for deletion, so this action is suspended. Cancel the deletion to get it back.",
+        "shop_busy": "Another action is in progress on your shop. Please try again in a moment."
       },
       "checkout_return": {
         "confirming": "We're confirming your payment…",
@@ -2199,7 +2223,9 @@
           "owner_only": "Only the shop owner can change the subscription.",
           "throttled": "Too many attempts, please try again in a few minutes.",
           "change_failed": "Something went wrong; no payment was made.",
-          "cancel_change_failed": "Unable to cancel this change right now. Please try again later."
+          "cancel_change_failed": "Unable to cancel this change right now. Please try again later.",
+          "deletion_pending": "Your shop is scheduled for deletion, so this action is suspended. Cancel the deletion to get it back.",
+          "shop_busy": "Another action is in progress on your shop. Please try again in a moment."
         }
       }
     },
@@ -2213,11 +2239,11 @@
       "subscription": "Subscription",
       "requires_plan": "{name} plan required",
       "team_subtitle": "Members and access",
-      "data": "My data"
+      "data": "Data and privacy"
     },
     "data": {
-      "title": "My data",
-      "subtitle": "A complete copy of your shop's data",
+      "title": "Data and privacy",
+      "subtitle": "A copy of your data, and deleting your shop",
       "owner_only": "This page is only available to the shop owner.",
       "export": {
         "title": "Download my data",
@@ -2253,6 +2279,53 @@
         "cancel": "Cancel",
         "submit": "Prepare the archive",
         "submitting": "Sending…"
+      },
+      "deletion": {
+        "title": "Delete my shop",
+        "description": "Your shop is deleted 7 days after your request. Until then it works normally and you can cancel. After that, the deletion is permanent.",
+        "effects": {
+          "data": "Everything in it is deleted: items, customers, orders, stock, public page, photos and zakat.",
+          "accounts": "Your account and your members' accounts are deleted too, unless they are used in another shop.",
+          "invoices": "Your invoices go with it: keep a copy, your accounting obligations may require it.",
+          "receipts": "Also download your Mizan subscription invoices from the Subscription page: they will no longer be available there after your request."
+        },
+        "load_failed": "Your shop's status could not be loaded. Reload the page.",
+        "open": "Delete my shop",
+        "pending_title": "Deletion planned from {date}",
+        "running_title": "Deletion in progress",
+        "pending_hint": "To keep your shop, use “Cancel deletion” at the top of the page. Until then, payments, plan changes and adding members are suspended.",
+        "disabled": "Deletion is not yet available from the app. To delete your shop, write to us at <mail></mail> from your account's email address.",
+        "subscription_active": "Your subscription is active. Cancel it first, then come back to this page.",
+        "subscription_link": "Manage my subscription",
+        "dialog_title": "Delete your shop?",
+        "dialog_description": "It will be permanently deleted in 7 days, with all its data. You can cancel until then.",
+        "export_first": "Download a copy of your data first: it cannot be recovered afterwards.",
+        "export_ready": "An archive of your data is ready. Have you downloaded the file?",
+        "export_cta": "Prepare my archive",
+        "waiver_text": "Your subscription is paid until {date}. The time left after the deletion is lost, without a refund.",
+        "waiver_ack": "I give up the time paid until {date}",
+        "shop_name": "Shop name, to confirm: {name}",
+        "password": "Your password",
+        "cancel": "Keep my shop",
+        "submit": "Schedule deletion",
+        "submitting": "Sending…",
+        "requested": "Deletion scheduled. A confirmation email is on its way.",
+        "errors": {
+          "shop_name_required": "Enter the shop name.",
+          "shop_name_wrong": "This name does not match the shop's name.",
+          "password_required": "Enter your password.",
+          "password_wrong": "Incorrect password.",
+          "waiver_required": "Tick this box to continue.",
+          "waiver_changed": "Your subscription's end date has changed. Check it, then tick the box again.",
+          "disabled": "Deletion is no longer available from the app.",
+          "in_progress": "Your shop is already scheduled for deletion.",
+          "subscription_active": "Your subscription is active. Cancel it first.",
+          "shop_busy": "Another action is in progress on your shop. Please try again in a moment.",
+          "too_many_attempts": "Too many attempts, please try again later.",
+          "owner_only": "Only the owner can delete the shop.",
+          "unavailable": "Your subscription could not be checked. Please try again later.",
+          "request_failed": "The request could not be sent. Please try again."
+        }
       }
     }
   },

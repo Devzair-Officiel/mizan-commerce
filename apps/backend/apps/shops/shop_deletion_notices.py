@@ -1,5 +1,6 @@
-"""E-mails de la suppression différée d'une boutique : propriétaire, membres,
-support.
+"""E-mails de la suppression différée d'une boutique, une fois décidée :
+propriétaire, membres, support. Demande, rappel et annulation :
+`shop_deletion_owner`.
 
 Ni nom de boutique ni donnée supprimée. Propriétaire et membres en français ou en
 anglais (repli), support en français. L'adresse d'un membre n'est jamais écrite en
@@ -149,7 +150,7 @@ def send_pending_notices() -> None:
                 contact_email='', contact_language=''
             )
     for request in deletions().filter(support_report_due=True):
-        if _send(settings.SUPPORT_EMAIL, *support_report(request), request.pk):
+        if send_email(settings.SUPPORT_EMAIL, *support_report(request), request.pk):
             deletions().filter(pk=request.pk).update(support_report_due=False)
 
 
@@ -176,7 +177,7 @@ def _send_texts(
     texts = TEXTS.get(to.language, TEXTS[FALLBACK_LANGUAGE])
     body = [texts[key] for key in ('greeting', *parts)]
     body.append(texts['support'].format(email=settings.SUPPORT_EMAIL))
-    return _send(to.email, texts[subject], '\n\n'.join(body) + '\n', request.pk)
+    return send_email(to.email, texts[subject], '\n\n'.join(body) + '\n', request.pk)
 
 
 # ── Support ──────────────────────────────────────────────────────────────────
@@ -185,12 +186,20 @@ def _send_texts(
 def support_report(request: DataRequest) -> tuple[str, str]:
     """Compte rendu à reporter au registre des demandes : ids, dates, nombres."""
     done = request.status == Status.COMPLETED
+    cancelled = request.status == Status.CANCELLED
+    outcome = (
+        'supprimée'
+        if done
+        else 'annulée par le propriétaire, boutique intacte'
+        if cancelled
+        else 'échec définitif, boutique intacte'
+    )
     stopped = request.subscription_stopped_at
     lines = [
         'À reporter au registre des demandes RGPD (rgpd.md, §2).',
         '',
         'Type : suppression de boutique, demandée depuis les Paramètres',
-        f'Résultat : {"supprimée" if done else "échec définitif, boutique intacte"}',
+        f'Résultat : {outcome}',
         f'Boutique : {request.shop_id}',
         f'Demande : {request.pk}, faite le {_utc(request.created_at)}',
     ]
@@ -201,6 +210,8 @@ def support_report(request: DataRequest) -> tuple[str, str]:
             f'Lignes : {request.row_count} ; fichiers : {request.file_count}',
             f'Pages publiques : {pages}',
         ]
+    elif cancelled:
+        lines.append(f'Annulée le : {_utc(request.finished_at)}')
     else:
         lines += [
             f'Refusée le : {_utc(request.finished_at)}',
@@ -216,7 +227,7 @@ def support_report(request: DataRequest) -> tuple[str, str]:
             "ATTENTION : l'abonnement est arrêté alors que la boutique existe "
             'toujours. Voir avec le propriétaire : le rétablir ou rembourser.',
         ]
-    result = 'faite' if done else 'en échec'
+    result = 'faite' if done else 'annulée' if cancelled else 'en échec'
     return f'[Mizan] Suppression de boutique {result}', '\n'.join(lines) + '\n'
 
 
@@ -235,7 +246,7 @@ def warn_support(now: datetime, *, enabled: bool) -> bool:
     rows = deletions().filter(pk__in=[request.pk for request in stuck])
     # Noté avant l'envoi : un worker tué ici saute un jour, sans doubler l'alerte.
     rows.update(support_alerted_at=now)
-    sent = _send(settings.SUPPORT_EMAIL, *_alert(stuck, enabled), stuck[0].pk)
+    sent = send_email(settings.SUPPORT_EMAIL, *_alert(stuck, enabled), stuck[0].pk)
     if not sent:
         rows.update(support_alerted_at=None)
     return sent
@@ -268,7 +279,7 @@ def _utc(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime('%Y-%m-%d %H:%M:%S+00:00')
 
 
-def _send(to: str, subject: str, body: str, request_id: UUID) -> bool:
+def send_email(to: str, subject: str, body: str, request_id: UUID) -> bool:
     """Un échec est journalisé sans adresse ni contenu."""
     try:
         EmailMessage(

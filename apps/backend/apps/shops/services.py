@@ -15,6 +15,7 @@ from apps.subscriptions.limits import enforce_member_limit
 from apps.subscriptions.permissions import shop_has_feature
 from apps.zakat.services import delete_member_zakat_data
 
+from .deletion_guard import refuse_during_deletion
 from .models import Shop, ShopMember
 
 SHOP_LOGO_MAX_SIZE_MB = 5
@@ -144,10 +145,12 @@ def create_staff_member(
 
     Raises ``ValidationError`` si l'email est déjà utilisé sur la boutique, si
     les permissions contiennent des modules inconnus ou si la formule n'admet
-    plus de membre.
+    plus de membre ; ``ShopDeletionPending`` si la suppression de la boutique est
+    programmée.
     """
     User = get_user_model()
     perms = _validate_permissions(permissions)
+    refuse_during_deletion(shop.pk)
     enforce_member_limit(shop)
 
     user, created = User.objects.get_or_create(

@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING, Any
 import stripe
 from rest_framework import serializers
 
+from apps.shops.deletion_guard import suspended_during_deletion
+
 from .exceptions import (
     AmountChanged,
     CancellationScheduled,
@@ -129,6 +131,7 @@ def preview_plan_change(shop: Shop, plan_code: str, interval: str) -> dict[str, 
     return _preview(client, change, _now())
 
 
+@suspended_during_deletion
 def apply_plan_change(
     shop: Shop, plan_code: str, interval: str,
     expected_amount: str | None, proration_date: int | None,
@@ -143,6 +146,7 @@ def apply_plan_change(
     return _subscription_of(shop)
 
 
+@suspended_during_deletion
 def cancel_scheduled_change(shop: Shop) -> Subscription:
     """Abandonne le changement programmé ; l'abonnement continue tel quel."""
     client = _client()

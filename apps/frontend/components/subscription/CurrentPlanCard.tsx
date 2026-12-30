@@ -14,6 +14,8 @@ interface CurrentPlanCardProps {
   /** Formule en vigueur, lue dans la grille (prix). */
   plan: SubscriptionPlan | undefined;
   isTrial: boolean;
+  /** Suppression de la boutique demandée : ni paiement, ni reprise, ni changement. */
+  suspended: boolean;
   onChoosePlan: (code: PlanCode, period: BillingPeriod) => void;
 }
 
@@ -40,7 +42,7 @@ function TrialBar({ day, total, end }: { day: number; total: number; end: string
  * et le seul CTA « Garder Boutique », à droite sur desktop, sous le texte sur mobile (inactif pour
  * un membre qui n'est pas le propriétaire). Abonnement Stripe : `StripePlanSummary`.
  */
-export function CurrentPlanCard({ subscription, plan, isTrial, onChoosePlan }: CurrentPlanCardProps) {
+export function CurrentPlanCard({ subscription, plan, isTrial, suspended, onChoosePlan }: CurrentPlanCardProps) {
   const t = useTranslations('settings.subscription');
   const formatDate = useFormatDate();
   const formatMoney = useFormatMoney();
@@ -49,13 +51,13 @@ export function CurrentPlanCard({ subscription, plan, isTrial, onChoosePlan }: C
   const price = plan ? formatMoney(plan.price_amount, plan.currency, { maximumFractionDigits: 0 }) : '';
   const end = subscription.current_period_end;
   const progress = isTrial ? trialProgress(subscription) : null;
-  const showCta = isTrial && plan;
+  const showCta = isTrial && plan && !suspended;
 
   if (subscription.stripe_managed) {
     return (
       <SectionCard title={t('current_plan')}>
         <div className="flex p-5" data-current-plan={code} data-stripe-managed>
-          <StripePlanSummary subscription={subscription} plan={plan} />
+          <StripePlanSummary subscription={subscription} plan={plan} suspended={suspended} />
         </div>
       </SectionCard>
     );

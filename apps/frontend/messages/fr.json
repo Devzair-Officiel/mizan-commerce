@@ -231,6 +231,25 @@
       "trial_end": "Votre essai gratuit se termine {date} à {time}.",
       "trial_end_cta": "Choisir une formule",
       "dismiss": "Masquer"
+    },
+    "deletion": {
+      "scheduled": "Cette boutique sera supprimée définitivement à partir du {date}.",
+      "overdue": "La suppression définitive de cette boutique, prévue le {date}, peut avoir lieu à tout moment.",
+      "running": "La suppression de cette boutique est en cours.",
+      "owner_cancels": "Seul le propriétaire de la boutique peut annuler.",
+      "subscription_stopped": "Votre abonnement payant est déjà arrêté : annuler garde votre boutique, mais ne le rétablit pas.",
+      "cancel_cta": "Annuler la suppression",
+      "cancelled": "Suppression annulée. Votre boutique est conservée.",
+      "cancel_failed": "La suppression n'a pas pu être annulée. Réessayez.",
+      "nothing_to_cancel": "Cette suppression ne peut plus être annulée, ou l'a déjà été.",
+      "stopped": {
+        "title": "Suppression annulée",
+        "kept": "Votre boutique est conservée. Aucune donnée n'a été supprimée.",
+        "subscription": "Votre abonnement payant, lui, avait déjà été arrêté pour préparer la suppression. Plus rien ne sera prélevé, et votre boutique est passée à la formule Découverte.",
+        "paid_time": "Avant de payer de nouveau, écrivez-nous à <mail></mail> au sujet du temps déjà payé.",
+        "plans": "Voir les formules",
+        "close": "J'ai compris"
+      }
     }
   },
   "dashboard": {
@@ -1797,7 +1816,9 @@
     "errors": {
       "create_error": "Impossible de créer ce membre. Vérifiez l'email et le mot de passe.",
       "update_error": "Impossible d'enregistrer ces changements.",
-      "delete_error": "Impossible de retirer ce membre."
+      "delete_error": "Impossible de retirer ce membre.",
+      "deletion_pending": "La suppression de la boutique est programmée : l'ajout de membres est suspendu.",
+      "shop_busy": "Une autre action est en cours sur votre boutique. Réessayez dans un instant."
     },
     "readonly_title": "Membres actuels",
     "readonly_note": "Sans la formule Boutique, ces membres ne peuvent plus se connecter. Leurs comptes et leurs accès sont conservés.",
@@ -1990,7 +2011,7 @@
       "subscription_subtitle": "Formule, essai et résiliation",
       "invoices": "Factures",
       "invoices_subtitle": "Apparence, mentions légales et paiement",
-      "data": "Mes données",
+      "data": "Données et confidentialité",
       "data_subtitle": "Télécharger une copie de vos données"
     },
     "messages": {
@@ -2130,6 +2151,7 @@
       "owner_only": "Seul le propriétaire de la boutique peut modifier l'abonnement.",
       "lock_past_due": "Réglez d'abord le dernier paiement.",
       "lock_cancel_scheduled": "Annulez d'abord la résiliation.",
+      "lock_deletion": "Suppression de la boutique programmée : le paiement et les changements de formule sont suspendus. Pour les retrouver, annulez la suppression.",
       "renewal_line": "Prochain renouvellement le {date} · {amount}",
       "portal_cta": "Gérer le paiement et les factures",
       "cancel_scheduled": "Résiliation programmée : votre accès reste complet jusqu'au {date}, puis votre boutique passera sur Découverte. Vos données sont conservées.",
@@ -2148,7 +2170,9 @@
         "checkout_failed": "Une erreur est survenue, aucun paiement n'a été effectué.",
         "portal_failed": "Impossible d'ouvrir l'espace de paiement pour le moment. Réessayez plus tard.",
         "cancel_failed": "Impossible de résilier pour le moment. Réessayez plus tard.",
-        "resume_failed": "Impossible de garder votre abonnement pour le moment. Réessayez plus tard."
+        "resume_failed": "Impossible de garder votre abonnement pour le moment. Réessayez plus tard.",
+        "deletion_pending": "La suppression de votre boutique est programmée : cette action est suspendue. Annulez la suppression pour la retrouver.",
+        "shop_busy": "Une autre action est en cours sur votre boutique. Réessayez dans un instant."
       },
       "checkout_return": {
         "confirming": "Nous confirmons votre paiement…",
@@ -2199,7 +2223,9 @@
           "owner_only": "Seul le propriétaire de la boutique peut modifier l'abonnement.",
           "throttled": "Trop de tentatives, réessayez dans quelques minutes.",
           "change_failed": "Une erreur est survenue, aucun paiement n'a été effectué.",
-          "cancel_change_failed": "Impossible d'annuler ce changement pour le moment. Réessayez plus tard."
+          "cancel_change_failed": "Impossible d'annuler ce changement pour le moment. Réessayez plus tard.",
+          "deletion_pending": "La suppression de votre boutique est programmée : cette action est suspendue. Annulez la suppression pour la retrouver.",
+          "shop_busy": "Une autre action est en cours sur votre boutique. Réessayez dans un instant."
         }
       }
     },
@@ -2213,11 +2239,11 @@
       "subscription": "Abonnement",
       "requires_plan": "Formule {name} requise",
       "team_subtitle": "Membres et accès",
-      "data": "Mes données"
+      "data": "Données et confidentialité"
     },
     "data": {
-      "title": "Mes données",
-      "subtitle": "Une copie complète des données de votre boutique",
+      "title": "Données et confidentialité",
+      "subtitle": "Copie de vos données et suppression de votre boutique",
       "owner_only": "Cette page est réservée au propriétaire de la boutique.",
       "export": {
         "title": "Télécharger mes données",
@@ -2253,6 +2279,53 @@
         "cancel": "Annuler",
         "submit": "Préparer l'archive",
         "submitting": "Envoi…"
+      },
+      "deletion": {
+        "title": "Supprimer ma boutique",
+        "description": "Votre boutique est supprimée 7 jours après votre demande. D'ici là, elle fonctionne normalement et vous pouvez annuler. Ensuite, la suppression est définitive.",
+        "effects": {
+          "data": "Tout ce qu'elle contient est supprimé : articles, clients, commandes, stock, page publique, photos et zakat.",
+          "accounts": "Votre compte et ceux de vos membres sont supprimés aussi, sauf s'ils servent dans une autre boutique.",
+          "invoices": "Vos factures disparaissent avec elle : gardez-en une copie, vos obligations comptables peuvent l'exiger.",
+          "receipts": "Téléchargez aussi vos factures d'abonnement Mizan depuis la page Abonnement : elles n'y seront plus accessibles après votre demande."
+        },
+        "load_failed": "L'état de votre boutique n'a pas pu être chargé. Rechargez la page.",
+        "open": "Supprimer ma boutique",
+        "pending_title": "Suppression prévue à partir du {date}",
+        "running_title": "Suppression en cours",
+        "pending_hint": "Pour garder votre boutique, utilisez « Annuler la suppression » en haut de la page. D'ici là, le paiement, les changements de formule et l'ajout de membres sont suspendus.",
+        "disabled": "La suppression n'est pas encore possible depuis l'application. Pour supprimer votre boutique, écrivez-nous à <mail></mail> depuis l'adresse e-mail de votre compte.",
+        "subscription_active": "Votre abonnement est en cours. Résiliez-le d'abord, puis revenez sur cette page.",
+        "subscription_link": "Gérer mon abonnement",
+        "dialog_title": "Supprimer votre boutique ?",
+        "dialog_description": "Elle sera supprimée définitivement dans 7 jours, avec toutes ses données. Vous pouvez annuler jusque-là.",
+        "export_first": "Téléchargez d'abord une copie de vos données : elles ne pourront pas être récupérées ensuite.",
+        "export_ready": "Une archive de vos données est prête. Avez-vous bien téléchargé ce fichier ?",
+        "export_cta": "Préparer mon archive",
+        "waiver_text": "Votre abonnement est payé jusqu'au {date}. Le temps restant après la suppression est perdu, sans remboursement.",
+        "waiver_ack": "Je renonce au temps payé jusqu'au {date}",
+        "shop_name": "Nom de la boutique, pour confirmer : {name}",
+        "password": "Votre mot de passe",
+        "cancel": "Garder ma boutique",
+        "submit": "Programmer la suppression",
+        "submitting": "Envoi…",
+        "requested": "Suppression programmée. Un e-mail de confirmation vous est envoyé.",
+        "errors": {
+          "shop_name_required": "Saisissez le nom de la boutique.",
+          "shop_name_wrong": "Ce nom ne correspond pas à celui de la boutique.",
+          "password_required": "Saisissez votre mot de passe.",
+          "password_wrong": "Mot de passe incorrect.",
+          "waiver_required": "Cochez cette case pour continuer.",
+          "waiver_changed": "La date de fin de votre abonnement a changé. Vérifiez-la, puis cochez de nouveau.",
+          "disabled": "La suppression n'est plus possible depuis l'application.",
+          "in_progress": "Une suppression est déjà programmée pour votre boutique.",
+          "subscription_active": "Votre abonnement est en cours. Résiliez-le d'abord.",
+          "shop_busy": "Une autre action est en cours sur votre boutique. Réessayez dans un instant.",
+          "too_many_attempts": "Trop de tentatives, réessayez plus tard.",
+          "owner_only": "Seul le propriétaire peut supprimer la boutique.",
+          "unavailable": "Votre abonnement n'a pas pu être vérifié. Réessayez plus tard.",
+          "request_failed": "La demande n'a pas pu être envoyée. Réessayez."
+        }
       }
     }
   },

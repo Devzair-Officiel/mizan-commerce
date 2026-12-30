@@ -35,7 +35,7 @@ class DeletionWorkerTest(DeletionMixin, TransactionTestCase):
         self.request = self._due(self.data)
 
     def _cancel(self) -> bool:
-        return cancel_shop_deletion(self.shop.pk, self.owner)
+        return cancel_shop_deletion(self.shop.pk, self.owner) is not None
 
     def test_cancel_during_the_checks_comes_too_late(self) -> None:
         results = run_while_paused(

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { FloatingInput } from '@/components/ui/floating-fields';
 import { PhoneCountrySelect } from '@/components/form/PhoneCountrySelect';
+import { billingErrorCode } from '@/lib/hooks/useBilling';
 import { TOGGLEABLE_MODULES, type ModuleKey } from '@/lib/hooks/useMe';
 import { useCatalogKind } from '@/lib/hooks/useCatalogKind';
 import {
@@ -135,6 +136,9 @@ function CreateForm({ onClose }: { onClose: () => void }) {
       });
       onClose();
     } catch (err) {
+      const code = billingErrorCode(err);
+      if (code === 'shop_deletion_pending') return setServerError(t('errors.deletion_pending'));
+      if (code === 'shop_busy') return setServerError(t('errors.shop_busy'));
       const message =
         err instanceof ApiError
           ? extractError(err.data) ?? t('errors.create_error')

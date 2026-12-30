@@ -25,12 +25,14 @@ import { PlanActivity } from '@/components/subscription/PlanActivity';
 import { PlanPicker, type PlanPickerLock } from '@/components/subscription/PlanPicker';
 import { UpgradeSheet } from '@/components/subscription/UpgradeSheet';
 import { SectionsSkeleton } from '@/components/ui/SectionsSkeleton';
+import { useDeletionPending } from '@/lib/hooks/useShopDeletion';
 import { usePlans, useSubscription, type PlanCode, type Subscription } from '@/lib/hooks/useSubscription';
 import type { BillingPeriod } from '@/lib/plan-pricing';
 
-/** CTA de la grille inactifs : réservés au propriétaire ; abonné Stripe en impayé ou en résiliation programmée. */
-function planLock(subscription: Subscription): PlanPickerLock | null {
+/** CTA de la grille inactifs : réservés au propriétaire ; abonné Stripe en impayé ou en résiliation programmée ; suppression de la boutique demandée. */
+function planLock(subscription: Subscription, deleting: boolean): PlanPickerLock | null {
   if (!subscription.can_manage) return 'owner_only';
+  if (deleting) return 'lock_deletion';
   if (!subscription.stripe_managed) return null;
   if (subscription.status === 'past_due') return 'lock_past_due';
   return subscription.cancel_at_period_end ? 'lock_cancel_scheduled' : null;
@@ -41,6 +43,7 @@ export default function SubscriptionPage() {
   const subscription = useSubscription();
   const plans = usePlans();
   const [choice, setChoice] = useState<{ code: PlanCode; period: BillingPeriod } | null>(null);
+  const deleting = useDeletionPending();
   const sub = subscription.data;
   const grid = plans.data;
   const chosen = choice && grid?.find((plan) => plan.code === choice.code);
@@ -63,9 +66,9 @@ export default function SubscriptionPage() {
         <div className="flex flex-col gap-6 px-4 pt-4 pb-32">
           <Suspense fallback={null}><CheckoutReturn /></Suspense>
           <CurrentPlanCard subscription={sub} plan={grid.find((plan) => plan.code === sub.effective_plan_code)}
-            isTrial={isTrial} onChoosePlan={onChoosePlan} />
+            isTrial={isTrial} suspended={deleting} onChoosePlan={onChoosePlan} />
           <PlanActivity subscription={sub} freePlan={grid.find((plan) => plan.code === 'free')} scheduledPlan={scheduledPlan || undefined} />
-          <PlanPicker plans={grid} subscription={sub} isTrial={isTrial} lock={planLock(sub)} onChoosePlan={onChoosePlan} />
+          <PlanPicker plans={grid} subscription={sub} isTrial={isTrial} lock={planLock(sub, deleting)} onChoosePlan={onChoosePlan} />
           {sub.effective_plan_code !== 'free' && <CancelPlan subscription={sub} />}
         </div>
       )}

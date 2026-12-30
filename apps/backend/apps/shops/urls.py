@@ -2,6 +2,7 @@ from django.urls import path
 
 from .data_request_views import DataExportDownloadView, DataExportView
 from .invoice_views import InvoiceExamplePdfView, InvoiceSettingsView
+from .shop_deletion_views import ShopDeletionCancelView, ShopDeletionView
 
 from .views import (
     AdminShopListView,
@@ -25,6 +26,12 @@ urlpatterns = [
         'data-exports/<uuid:pk>/download/',
         DataExportDownloadView.as_view(),
         name='data-export-download',
+    ),
+    path('deletion/', ShopDeletionView.as_view(), name='shop-deletion'),
+    path(
+        'deletion/cancel/',
+        ShopDeletionCancelView.as_view(),
+        name='shop-deletion-cancel',
     ),
     path('logo/', ShopLogoView.as_view(), name='shop-logo'),
     path('onboarding/', OnboardingView.as_view(), name='shop-onboarding'),

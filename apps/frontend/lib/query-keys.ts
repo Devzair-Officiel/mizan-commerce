@@ -184,6 +184,7 @@ export const qk = {
     all: ['shop'] as const,
     invoiceSettings: ['shop', 'invoice-settings'] as const,
     dataExport: ['shop', 'data-export'] as const,
+    deletion: ['shop', 'deletion'] as const,
   },
 
   shopMembers: {

@@ -40,6 +40,7 @@ from .data_requests import purge
 from .factories import DataRequestFactory, ShopDeletionFactory
 from .models import DataRequest, Shop, ShopMember
 from .shop_deletion import (
+    DeletionDisabled,
     DeletionInProgress,
     NotShopOwner,
     WaiverRequired,
@@ -48,7 +49,7 @@ from .shop_deletion import (
 )
 from .shop_deletion_notices import support_report
 from .shop_deletion_run import run_deletions
-from .tasks import run_shop_deletions
+from .tasks import run_shop_deletions, send_shop_deletion_notices
 from .test_data_removal import populate_shop
 
 Status = DataRequest.Status
@@ -76,12 +77,17 @@ class DeletionMixin:
         for target, value in {
             'apps.core.storage._get_s3_client': lambda: self.bucket,
             'apps.subscriptions.stripe_closure.get_client': lambda: self.stripe,
+            'apps.subscriptions.stripe_billing.get_client': lambda: self.stripe,
             f'apps.shops.shop_deletion_checks.{state}': lambda: self.archiver,
             f'apps.shops.shop_deletion_run.{state}': lambda: self.archiver,
         }.items():
             patcher = mock.patch(target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        # Courtier hors jeu : les e-mails partent au passage de `run_deletions`.
+        patcher = mock.patch.object(send_shop_deletion_notices, 'delay')
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def _populate(self, tag: str) -> dict[str, Any]:
         """Boutique complète, avec ses fichiers et un orphelin dans le bucket."""
@@ -171,15 +177,19 @@ class RequestTest(DeletionMixin, TestCase):
         self.assertFalse(cancel_shop_deletion(other['shop'].pk, other['owner']))
         self.assertEqual(self._state(request)[0], Status.SCHEDULED)
 
-    @override_settings(SHOP_DELETION_ENABLED=False)
-    def test_cancel_once_even_when_switched_off(self) -> None:
+    def test_switched_off_cancels_but_refuses_new_requests(self) -> None:
         request = request_shop_deletion(self.shop.pk, self.owner)
+        overrides = override_settings(SHOP_DELETION_ENABLED=False)
+        overrides.enable()
+        self.addCleanup(overrides.disable)
         self.assertTrue(cancel_shop_deletion(self.shop.pk, self.owner))
         self.assertFalse(cancel_shop_deletion(self.shop.pk, self.owner))
         self.assertEqual(self._state(request)[0], Status.CANCELLED)
         self.assertIsNotNone(request.finished_at)
         self.assertTrue(AuditLog.objects.filter(action='shop_deletion_cancelled'))
-        request_shop_deletion(self.shop.pk, self.owner)
+        with self.assertRaises(DeletionDisabled):
+            request_shop_deletion(self.shop.pk, self.owner)
+        self.assertEqual(DataRequest.objects.count(), 1)
 
     def test_cancelled_request_never_runs(self) -> None:
         request = self._due(self.data)
@@ -196,21 +206,22 @@ class RequestTest(DeletionMixin, TestCase):
         self.assertFalse(DataRequest.objects.exists())
 
     def test_paid_period_needs_a_dated_waiver(self) -> None:
-        end = timezone.now() + timedelta(days=20)
+        end = timezone.now().replace(microsecond=0) + timedelta(days=20)
         self._subscribe(self.data, end)
         with self.assertRaises(WaiverRequired) as caught:
             request_shop_deletion(self.shop.pk, self.owner)
         self.assertEqual(caught.exception.paid_until, end)
         request = request_shop_deletion(
-            self.shop.pk, self.owner, waive_paid_period=True
+            self.shop.pk, self.owner, waived_until=end
         )
         self.assertEqual(request.waived_until, end)
         self.assertIsNotNone(request.waived_at)
 
     def test_no_waiver_when_the_period_ends_before(self) -> None:
-        self._subscribe(self.data, timezone.now() + timedelta(days=3))
+        end = timezone.now() + timedelta(days=3)
+        self._subscribe(self.data, end)
         request = request_shop_deletion(
-            self.shop.pk, self.owner, waive_paid_period=True
+            self.shop.pk, self.owner, waived_until=end
         )
         self.assertIsNone(request.waived_at)
 
@@ -385,7 +396,7 @@ class RunTest(DeletionMixin, TestCase):
         self.assertIn(leftover, self.bucket.objects)
 
     def test_switched_off_before_due_date_is_silent(self) -> None:
-        self._due(self.data, due_at=timezone.now() + timedelta(days=1))
+        self._due(self.data, due_at=timezone.now() + timedelta(days=2))
         with override_settings(SHOP_DELETION_ENABLED=False):
             run_deletions()
         self.assertEqual(mail.outbox, [])
@@ -492,7 +503,7 @@ class StripeTest(DeletionMixin, TestCase):
         self._subscribe(self.data, self.end)
         request = self._waived()
         with mock.patch.object(
-            shop_deletion_run, '_stopped_at', side_effect=DatabaseError
+            shop_deletion_run, 'stopped_at', side_effect=DatabaseError
         ):
             run_deletions()
         self._state(request)

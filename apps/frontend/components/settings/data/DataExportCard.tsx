@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download } from 'lucide-react';
 import { SettingsCard } from '@/components/settings/SettingsCard';
@@ -10,10 +9,15 @@ import { notify } from '@/lib/notify';
 import { DataExportDialog } from './DataExportDialog';
 import { DataExportStatus } from './DataExportStatus';
 
+interface DataExportCardProps {
+  /** Fenêtre de demande, ouverte aussi depuis la suppression de la boutique. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
 /** « Télécharger mes données » : contenu de l'archive, état de la dernière demande, actions. */
-export function DataExportCard() {
+export function DataExportCard({ open, onOpenChange }: DataExportCardProps) {
   const t = useTranslations('settings.data.export');
-  const [open, setOpen] = useState(false);
   const { data: request, isPending, isError } = useDataExport();
   const download = useDownloadDataExport();
   const ready = request?.status === 'completed' ? request : null;
@@ -41,12 +45,12 @@ export function DataExportCard() {
               {t(download.isPending ? 'downloading' : 'download')}
             </Button>
           )}
-          <Button type="button" variant={ready ? 'outline' : 'default'} onClick={() => setOpen(true)} className="h-11 px-4">
+          <Button type="button" variant={ready ? 'outline' : 'default'} onClick={() => onOpenChange(true)} className="h-11 px-4">
             {t(request ? 'request_again' : 'request')}
           </Button>
         </div>
       )}
-      {open && <DataExportDialog replaces={!!ready} onClose={() => setOpen(false)} />}
+      {open && <DataExportDialog replaces={!!ready} onClose={() => onOpenChange(false)} />}
     </SettingsCard>
   );
 }
