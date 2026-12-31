@@ -6,6 +6,8 @@
  * - pied de page : « CGV » juste après « Mentions légales » ; inscription : lien vers /cgv ;
  * - confidentialité : sections numérotées de 1 à N sans trou, section zakat (12e) au § 5 avec l'ancre `#zakat`
  *   (lien de l'écran d'accord), chaque renvoi « § N » vers une section existante ;
+ * - confidentialité : délais annoncés pour l'archive et la suppression (12c) ; FAQ de l'accueil : ces réponses
+ *   tiennent dans leur volet, de hauteur limitée ;
  * - console propre, aucun élément interactif imbriqué.
  * Pages en français seulement : la langue ne change pas, le thème vient du système (`colorScheme`).
  */
@@ -60,6 +62,25 @@ async function checkSections(page, label, text) {
     `${label} /confidentialite : sections ${numbers.join(', ')}, « ${zakat} » (#zakat), renvois § ${refs.join(', ')}${dangling.length ? ` — sans section : ${dangling.join(', ')}` : ''}`);
 }
 
+/** Délais du lot 12c, vrais que la suppression soit ouverte ou non dans l'application. */
+function checkDelays(label, text) {
+  const missing = ['a lieu 7 jours plus tard', 'un délai d\'un mois au plus', 'disponible 48 heures', '7 jours au plus'].filter((s) => !text.includes(s));
+  report.check(missing.length === 0, `${label} /confidentialite : délais de suppression et d'archive${missing.length ? ` — absents : ${missing.join(', ')}` : ''}`);
+}
+
+/** FAQ de l'accueil : chaque réponse ouverte s'affiche en entier (le volet coupe ce qui dépasse). */
+async function checkFaq(page, label) {
+  await page.goto(`${BASE}/`);
+  await page.waitForLoadState('networkidle');
+  for (const question of ['À qui appartiennent mes données ?', 'Comment supprimer ma boutique ou mon compte ?']) {
+    const button = page.getByRole('button', { name: question });
+    await button.click();
+    const answer = page.locator('.faq-item.open .faq-a');
+    const [full, limit] = await answer.evaluate((el) => [el.scrollHeight, parseFloat(el.style.maxHeight)]);
+    report.check(await button.getAttribute('aria-expanded') === 'true' && full <= limit, `${label} / : FAQ « ${question} » entière (${full}px sur ${limit}px)`);
+  }
+}
+
 try {
   for (const viewport of VIEWPORTS) for (const theme of ['light', 'dark']) {
     const label = `${viewport.name}px ${theme}`;
@@ -86,7 +107,10 @@ try {
         const found = FORBIDDEN.filter((r) => r.test(text)).map(String);
         report.check(found.length === 0, `${label} ${path} : ni ancien éditeur ni numéro de TVA${found.length ? ` (${found.join(', ')})` : ''}`);
         report.check(!/[[\]]/.test(text), `${label} ${path} : aucun crochet dans le texte`);
-        if (path === '/confidentialite') await checkSections(page, label, text);
+        if (path === '/confidentialite') {
+          await checkSections(page, label, text);
+          checkDelays(label, text);
+        }
 
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         report.check(overflow <= 0, `${label} ${path} : aucun débordement horizontal (${overflow}px)`);
@@ -102,6 +126,9 @@ try {
         report.check(nested.length === 0, `${label} ${path} : aucun élément interactif imbriqué${nested.map((n) => `\n      ${n}`).join('')}`);
         await page.screenshot({ path: `results/legal-${path.slice(1)}-${viewport.name}-${theme}.png`, fullPage: true });
       }
+
+      watch.setLabel(`${label} /`);
+      await checkFaq(page, label);
 
       watch.setLabel(`${label} /register`);
       await page.goto(`${BASE}/register`);
