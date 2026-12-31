@@ -678,7 +678,10 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       - Pendant le délai, rien ne change pour le membre ; le propriétaire peut modifier ses droits ou le retirer, sans effet sur la demande
       - À l'échéance, tout est relu : devenu propriétaire ou administrateur de Mizan, demande close et compte intact ; retiré de l'équipe, compte supprimé quand même
       - E-mails (fr, sinon en) : demande, annulation, veille et fin au membre ; fin seulement au propriétaire, sans nommer le membre — migration `shops.0014`
-    - [ ] 12c-6 : textes (politique §8 et §11, CGV §3, §8 et §14, FAQ), rgpd.md, déploiement (celery-beat à recréer, versionnage)
+    - [ ] 12c-6 : textes, procédure et préparation du déploiement — testé en local le 30/12/2026, **non déployé**
+      - Politique de confidentialité (§8, §11) et FAQ : 7 jours, archive 48 h, adresse gardée 7 jours au plus, démarches dans l'application ; vraies que `SHOP_DELETION_ENABLED` soit actif ou non. Date de la politique à ajuster si le déploiement tarde
+      - CGV §3, §8 et §14 : texte préparé, **non publié** (docs/legal/cgv_projet_12d.md)
+      - Déploiement de `535898e` au `main` final : docs/exploitation/guide_deploiement_lot12c.md (staging, bucket, sauvegarde et T0, production interrupteur coupé, activation en dernier, retour arrière)
     - Décisions du 29/12/2026 :
       - Abonnement actif non résilié : suppression de la boutique bloquée, avec renvoi vers l'écran Abonnement. Abonnement déjà résilié, période payée en cours : demande acceptée si le propriétaire renonce expressément au temps restant, sans remboursement (CGV §11) ; l'arrêt chez Stripe se fait à l'échéance seulement
       - Sauvegarde avant une suppression automatique, trois protections : heure exacte notée avant l'exécution (restauration à un instant donné, 30 jours) ; archivage PostgreSQL contrôlé, suppression reportée s'il est en retard ; versionnage du bucket (anciennes versions supprimées à 30 jours, 1 jour pour `exports/`). La sauvegarde manuelle reste obligatoire pour les commandes `manage.py`
@@ -686,7 +689,7 @@ Spécification : `docs/specs/spec_stock_commun.md`.
       - Effacer un client : propriétaire et administrateurs
       - Membre suspendu : seule la suppression de son compte lui est ouverte
       - CGV : textes préparés en 12c, publiés avec 12d après relecture juridique (préavis de 30 jours, §18) ; politique et FAQ mises à jour dès le 12c
-  - [ ] 12d : article 14 des CGV (clause de sous-traitance), relecture juridique ; après 12b
+  - [ ] 12d : article 14 des CGV (clause de sous-traitance), relecture juridique ; après 12b. Projet de texte et points à trancher : docs/legal/cgv_projet_12d.md ; préavis de 30 jours avant l'entrée en vigueur
   - [x] 12e : zakat, donnée sensible (art. 9 RGPD), traitée avec un consentement explicite et daté (art. 9.2.a), donné avant la création de tout profil ; procédure dans docs/exploitation/rgpd.md (§8) ; testé en local, déployé en production le 26/12/2026 (`535898e`)
     - Migrations `zakat.0018` (`ZakatProfile.consented_at` ; rappel zakat par e-mail désactivé par défaut) et `zakat.0019` (données : profils vierges supprimés, profil avec une seule donnée saisie conservé, retour arrière sans effet) ; seed : accord donné à youssef (rappel activé) et à amira
     - Route `/zakat/consent/` : GET (état, ne crée rien), POST (accord `accept: true`, rappel facultatif non coché), DELETE (retrait) ; toutes les autres routes zakat répondent 403 `zakat_consent_required` sans accord, contrôle après la formule et le rôle, repris dans les services (ligne du profil verrouillée d'abord) ; aucun profil créé par une lecture ; rappels envoyés aux seuls profils avec accord ; ni l'accord ni le retrait ne sont journalisés
@@ -1240,7 +1243,7 @@ Ce fichier doit être modifié **dans le même commit** que la fonctionnalité q
 
 - [ ] Suivi des erreurs : Sentry inactif, pas de DSN (tâches détaillées dans la section Monitoring).
 - [ ] Alerte du plafond horaire SMTP OVH.
-- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (1 jour pour `exports/`, et abandon des envois inachevés, dès la mise en production du lot 12c-2) (procédure : docs/exploitation/sauvegardes.md). **Prérequis à la mise en production du lot 12c-4** (suppression de la boutique en libre-service).
+- [ ] Versionnage du bucket privé, avec nettoyage des anciennes versions à 30 jours (1 jour pour `exports/`, et abandon des envois inachevés, dès la mise en production du lot 12c-2) (règles : docs/exploitation/cycle_de_vie_bucket.json ; commandes : docs/exploitation/guide_deploiement_lot12c.md, étapes 4.1 et 5.1 ; à savoir avant : docs/exploitation/sauvegardes.md). **Prérequis à la mise en production du lot 12c-4** (suppression de la boutique en libre-service).
 
 ## Lot 14 : facture liée à une commande
 

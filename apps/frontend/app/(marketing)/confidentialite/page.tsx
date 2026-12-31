@@ -112,7 +112,8 @@ function RetentionAndRights() {
     <>
       <h2>8. Durées de conservation</h2>
       <ul>
-        <li><strong>Compte, boutique et activité</strong> : tant que votre compte existe. Après une demande de suppression, les données sont effacées dans un délai d&apos;un mois au plus, puis disparaissent des sauvegardes chiffrées au bout de 30 jours.</li>
+        <li><strong>Compte, boutique et activité</strong> : tant que votre compte existe. Demandée depuis l&apos;application, une suppression a lieu 7 jours plus tard, et vous pouvez l&apos;annuler jusque-là. Demandée par e-mail, ou en cas d&apos;incident technique, elle a lieu dans un délai d&apos;un mois au plus. Les données disparaissent ensuite des sauvegardes au bout de 30 jours environ.</li>
+        <li><strong>Archive de vos données, préparée à votre demande</strong> : disponible 48 heures dans l&apos;application, puis supprimée. Une copie technique peut subsister quelques jours dans notre stockage privé.</li>
         <li><strong>Journal d&apos;activité</strong> : conservé tant que la boutique existe, supprimé avec elle.</li>
         <li><strong>Données zakat</strong>, y compris leurs lignes du journal d&apos;activité : jusqu&apos;au retrait de votre consentement, votre départ de la boutique, votre passage au rôle d&apos;employé, ou la suppression de votre compte ou de la boutique ; puis 30 jours dans les sauvegardes chiffrées.</li>
         <li><strong>E-mails de documents envoyés à vos clients</strong> : 12 mois, puis suppression automatique. Le texte du message est effacé dès la fin de l&apos;envoi.</li>
@@ -121,7 +122,8 @@ function RetentionAndRights() {
         <li><strong>Adresse IP et navigateur des connexions</strong> : 90 jours.</li>
         <li><strong>Journaux techniques (dont les erreurs)</strong> : rotation automatique par volume, environ 50 Mo par service ; les lignes les plus anciennes sont écrasées.</li>
         <li><strong>Échanges avec le support</strong> : 3 ans après le dernier échange.</li>
-        <li><strong>Registre des demandes liées à vos droits</strong> : 5 ans, pour prouver qu&apos;elles ont été traitées. Il ne garde que la date, le type de demande, l&apos;identifiant du compte ou de la boutique et la suite donnée ; aucun contenu.</li>
+        <li><strong>Registre des demandes liées à vos droits</strong> : 5 ans, pour prouver qu&apos;elles ont été traitées. Il ne garde que le type de demande, ses dates, des identifiants techniques (compte, boutique, pages publiques), le nombre d&apos;éléments traités, votre éventuelle renonciation au temps d&apos;abonnement déjà payé et la suite donnée ; aucun contenu.</li>
+        <li><strong>Adresse e-mail liée à une demande de suppression</strong> : à la fin de la demande, votre adresse y est ajoutée, le temps de vous en envoyer l&apos;issue, puis effacée ; 7 jours au plus.</li>
       </ul>
 
       <h2>9. Cookies et stockage dans le navigateur</h2>
@@ -140,7 +142,14 @@ function RetentionAndRights() {
 
       <h2>11. Vos droits</h2>
       <p>Vous pouvez demander l&apos;accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation de leur traitement, ou vous opposer à un traitement fondé sur l&apos;intérêt légitime. Vous pouvez aussi définir des directives sur le sort de vos données après votre décès.</p>
-      <p>Une grande partie de vos informations se modifie directement dans <strong>Mon profil</strong> et <strong>Paramètres</strong>. Pour le reste, écrivez à <strong>{LEGAL.email}</strong> depuis l&apos;adresse de votre compte ; nous répondons dans un délai d&apos;un mois.</p>
+      <p>Plusieurs démarches se font directement dans l&apos;application :</p>
+      <ul>
+        <li><strong>Corriger vos informations</strong> : dans <strong>Mon profil</strong> et <strong>Paramètres</strong>.</li>
+        <li><strong>Télécharger les données de votre boutique</strong> : le propriétaire, dans <strong>Paramètres › Données et confidentialité</strong>.</li>
+        <li><strong>Effacer un de vos clients</strong> : le propriétaire ou un administrateur, depuis la fiche du client. Les commandes et les documents comptables sont conservés.</li>
+        <li><strong>Supprimer votre boutique ou votre compte</strong> : le propriétaire supprime sa boutique dans <strong>Paramètres › Données et confidentialité</strong>, et son compte avec elle s&apos;il ne sert pas dans une autre boutique ; un membre de l&apos;équipe supprime son compte dans <strong>Mon profil</strong>. Si l&apos;application ne vous le propose pas, écrivez-nous.</li>
+      </ul>
+      <p>Pour toute autre demande, ou si vous n&apos;avez pas accès à ces écrans, écrivez à <strong>{LEGAL.email}</strong> depuis l&apos;adresse de votre compte ; nous répondons dans un délai d&apos;un mois.</p>
       <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL (cnil.fr).</p>
 
       <h2>12. Modifications</h2>
@@ -156,7 +165,7 @@ export default function ConfidentialitePage() {
       <main className="wrap" lang="fr" dir="ltr">
         <article className="legal">
           <h1>Politique de confidentialité</h1>
-          <p>Dernière mise à jour : 23 décembre 2026</p>
+          <p>Dernière mise à jour : 30 décembre 2026</p>
           <p>Mizan est une application de gestion pour les commerçants. Cette page explique quelles données personnelles nous traitons, pourquoi, combien de temps, avec qui, et comment exercer vos droits.</p>
           <DataProcessing />
           <ZakatAndAccess />

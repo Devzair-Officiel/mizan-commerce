@@ -1,6 +1,6 @@
 # Politique de confidentialité
 
-Dernière mise à jour : 23 décembre 2026
+Dernière mise à jour : 30 décembre 2026
 
 Mizan est une application de gestion pour les commerçants. Cette page explique quelles données personnelles nous traitons, pourquoi, combien de temps, avec qui, et comment exercer vos droits.
 
@@ -69,7 +69,8 @@ Google et OpenAI sont des sociétés américaines. Stripe traite les données de
 
 ## 8. Durées de conservation
 
-- **Compte, boutique et activité** : tant que votre compte existe. Après une demande de suppression, les données sont effacées dans un délai d'un mois au plus, puis disparaissent des sauvegardes chiffrées au bout de 30 jours.
+- **Compte, boutique et activité** : tant que votre compte existe. Demandée depuis l'application, une suppression a lieu 7 jours plus tard, et vous pouvez l'annuler jusque-là. Demandée par e-mail, ou en cas d'incident technique, elle a lieu dans un délai d'un mois au plus. Les données disparaissent ensuite des sauvegardes au bout de 30 jours environ.
+- **Archive de vos données, préparée à votre demande** : disponible 48 heures dans l'application, puis supprimée. Une copie technique peut subsister quelques jours dans notre stockage privé.
 - **Journal d'activité** : conservé tant que la boutique existe, supprimé avec elle.
 - **Données zakat**, y compris leurs lignes du journal d'activité : jusqu'au retrait de votre consentement, votre départ de la boutique, votre passage au rôle d'employé, ou la suppression de votre compte ou de la boutique ; puis 30 jours dans les sauvegardes chiffrées.
 - **E-mails de documents envoyés à vos clients** : 12 mois, puis suppression automatique. Le texte du message est effacé dès la fin de l'envoi.
@@ -78,7 +79,8 @@ Google et OpenAI sont des sociétés américaines. Stripe traite les données de
 - **Adresse IP et navigateur des connexions** : 90 jours.
 - **Journaux techniques (dont les erreurs)** : rotation automatique par volume, environ 50 Mo par service ; les lignes les plus anciennes sont écrasées.
 - **Échanges avec le support** : 3 ans après le dernier échange.
-- **Registre des demandes liées à vos droits** : 5 ans, pour prouver qu'elles ont été traitées. Il ne garde que la date, le type de demande, l'identifiant du compte ou de la boutique et la suite donnée ; aucun contenu.
+- **Registre des demandes liées à vos droits** : 5 ans, pour prouver qu'elles ont été traitées. Il ne garde que le type de demande, ses dates, des identifiants techniques (compte, boutique, pages publiques), le nombre d'éléments traités, votre éventuelle renonciation au temps d'abonnement déjà payé et la suite donnée ; aucun contenu.
+- **Adresse e-mail liée à une demande de suppression** : à la fin de la demande, votre adresse y est ajoutée, le temps de vous en envoyer l'issue, puis effacée ; 7 jours au plus.
 
 ## 9. Cookies et stockage dans le navigateur
 
@@ -100,7 +102,14 @@ Connexion chiffrée (HTTPS), mots de passe hachés, jetons de connexion inaccess
 
 Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation de leur traitement, ou vous opposer à un traitement fondé sur l'intérêt légitime. Vous pouvez aussi définir des directives sur le sort de vos données après votre décès.
 
-Une grande partie de vos informations se modifie directement dans **Mon profil** et **Paramètres**. Pour le reste, écrivez à **support@mizan-commerce.com** depuis l'adresse de votre compte ; nous répondons dans un délai d'un mois.
+Plusieurs démarches se font directement dans l'application :
+
+- **Corriger vos informations** : dans **Mon profil** et **Paramètres**.
+- **Télécharger les données de votre boutique** : le propriétaire, dans **Paramètres › Données et confidentialité**.
+- **Effacer un de vos clients** : le propriétaire ou un administrateur, depuis la fiche du client. Les commandes et les documents comptables sont conservés.
+- **Supprimer votre boutique ou votre compte** : le propriétaire supprime sa boutique dans **Paramètres › Données et confidentialité**, et son compte avec elle s'il ne sert pas dans une autre boutique ; un membre de l'équipe supprime son compte dans **Mon profil**. Si l'application ne vous le propose pas, écrivez-nous.
+
+Pour toute autre demande, ou si vous n'avez pas accès à ces écrans, écrivez à **support@mizan-commerce.com** depuis l'adresse de votre compte ; nous répondons dans un délai d'un mois.
 
 Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL (cnil.fr).
 
