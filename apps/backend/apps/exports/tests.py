@@ -422,7 +422,7 @@ class OrdersExportOverpaymentTest(OrdersExportTestCase):
 
 
 class OrdersExportSeedOverpaymentTest(TestCase):
-    """Commande 2026-011 de la démo : 64,88 € encaissés 80,00 €.
+    """Commande n° 011 de la démo : 64,88 € encaissés 80,00 €.
 
     Reste dû 0,00, trop-perçu 15,12.
     """
@@ -436,12 +436,14 @@ class OrdersExportSeedOverpaymentTest(TestCase):
         cls.shop = Shop.objects.get(name='La Boutique de Youssef')
         subscribe(cls.shop, SubscriptionPlan.CODE_BOUTIQUE)
         cls.owner = ShopMember.objects.get(shop=cls.shop, role='owner').user
+        # Même année que generate_order_number() au moment du seed.
+        cls.order_number = f'{timezone.now().year}-011'
 
     def setUp(self):
         caches['throttle'].clear()
         self.client = APIClient()
         self.client.force_authenticate(user=self.owner)
-        self.query = {'search': '2026-011', 'lang': 'fr'}
+        self.query = {'search': self.order_number, 'lang': 'fr'}
 
     def get(self, output: str):
         response = self.client.get(reverse('exports-orders', kwargs={'output': output}), self.query)  # noqa: E501
@@ -452,7 +454,7 @@ class OrdersExportSeedOverpaymentTest(TestCase):
         body = b''.join(self.get('csv').streaming_content).decode('utf-8-sig')
         header, row = (line.split(';') for line in body.splitlines())
         self.assertEqual(header[10:], ['Reste dû', 'Trop-perçu'])
-        self.assertEqual((row[0], row[8], row[9], row[10], row[11]), ('2026-011', '64,88', '80,00', '0,00', '15,12'))  # noqa: E501
+        self.assertEqual((row[0], row[8], row[9], row[10], row[11]), (self.order_number, '64,88', '80,00', '0,00', '15,12'))  # noqa: E501
 
     def test_message_and_pdf_totals(self):
         text = self.get('whatsapp').data['text']
