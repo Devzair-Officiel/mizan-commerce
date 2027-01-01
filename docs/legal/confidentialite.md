@@ -1,6 +1,6 @@
 # Politique de confidentialité
 
-Dernière mise à jour : 30 décembre 2026
+Dernière mise à jour : 2 janvier 2027
 
 Mizan est une application de gestion pour les commerçants. Cette page explique quelles données personnelles nous traitons, pourquoi, combien de temps, avec qui, et comment exercer vos droits.
 
